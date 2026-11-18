@@ -248,6 +248,14 @@ public static class DependencyInjection
         services.AddSingleton<IContainerWorkflowRunner>(sp => sp.GetRequiredService<ContainerWorkflowBackgroundService>());
         services.AddHostedService(sp => sp.GetRequiredService<ContainerWorkflowBackgroundService>());
         services.AddSingleton<ClusterWorkloadRunner>();
+        // This deployment still runs reviewed inline Rust jobs on the dedicated persistent
+        // workers. Upstream v0.1.23 retains PersistentWorkloadRunner but no longer registers
+        // it; without this registration a `rust` RuntimeId falls through to the Kubernetes
+        // runtime registry and fails with "Unknown runtime 'rust'".
+        services.AddSingleton<PersistentWorkloadRunner>(sp => new PersistentWorkloadRunner(
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>(),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<ClusterWorkloadRunner>()));
         services.AddSingleton<k8s.IKubernetes>(sp => new k8s.Kubernetes(ClusterRuntime.Configuration(
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>().Value)));
         services.AddScoped<ClusterServiceConsole>();
@@ -258,7 +266,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IExecutionApprovals, DbExecutionApprovals>();
         services.AddSingleton<IWorkloadRunner>(sp => new ReviewedWorkloadRunner(
-            sp.GetRequiredService<ClusterWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()));
+            sp.GetRequiredService<PersistentWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()));
 
         // Field encryption at rest (AES via Data Protection). Portal/jobs decrypt in-process;
         // raw Postgres/MinIO without the DP key ring only see ciphertext.
