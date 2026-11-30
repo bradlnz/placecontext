@@ -22,7 +22,8 @@ Use your own infrastructure, models and tools. Follow each run from its incoming
 recorded output, with logs, retries and approval decisions available for inspection.
 
 [Website](https://placecontext.io) · [Get started](#get-started) ·
-[Workflow execution](#workflow-execution) · [Architecture](#architecture) · [Documentation](#documentation)
+[Workflow execution](#workflow-execution) · [SDKs](#connect-your-application-with-an-sdk) ·
+[Architecture](#architecture) · [Documentation](#documentation)
 
 ## From input to useful output
 
@@ -39,6 +40,7 @@ flowchart LR
 | --- | --- |
 | **Built-in data platform** | Connect sources, clean and map output into project tables, query with SQL and build charts. |
 | **Stateless functions** | Run focused code and container jobs with explicit inputs, isolated execution and recorded outputs. |
+| **Connected SDK workers** | Run your application's functions where they already live and coordinate them with agents and approvals. |
 | **Agents and decisions** | Give agents focused responsibilities, inspect evidence with Determine gates, and pause for human input. |
 | **Composable workflows** | Combine sequential stages, parallel branches and reusable sub-workflows in the canvas or YAML markup. |
 | **Inputs and scheduling** | Accept website submissions through your backend, queue work and schedule recurring runs. |
@@ -105,6 +107,29 @@ For source development and checks, see [Contributing](CONTRIBUTING.md#developmen
 Persistent state belongs in project data and artifact storage. Jobs must not depend on memory or
 files from a previous invocation. Delivery retries can repeat external writes; make those writes
 idempotent where required.
+
+## Connect your application with an SDK
+
+Keep business logic in your application and use PlaceContext to coordinate it. SDK workers are
+available in the source tree for **.NET, Python, Node.js, Ruby and Java**. They run inside your
+application or service, separately from the Kubernetes workers that execute isolated container jobs.
+
+1. **Declare and sync.** Define jobs, steps and human or agent actions in code. Sync the definitions
+   and input schemas to a PlaceContext project using its endpoint, project ID and API key.
+2. **Run a worker.** Start the SDK worker in your application. It polls PlaceContext over outbound
+   HTTPS in production; you do not need to expose an inbound port for the worker.
+3. **Start and follow a run.** Invoke a stable path such as `workflows/order` or `jobs/prepare`.
+   PlaceContext coordinates steps and approvals, records returned results and gives your app a
+   durable run reference for status and cancellation.
+
+The initial SDK workflow model supports sequential steps and conditions. Cancellation is
+cooperative: your application code must honour the cancellation signal.
+
+**Availability:** The 0.1.0 SDK packages are buildable from the repository for local installation.
+Package registry publication is a separate release step. For evaluation, run the current source
+build of PlaceContext alongside the SDK.
+
+[SDK setup and local packages](sdks/README.md) · [Runnable examples](sdks/README.md#run-examples)
 
 ## Jev reviews
 
@@ -249,6 +274,7 @@ Industry examples are illustrative patterns. The Website Enquiry walkthrough use
 | `src/PlaceContext.Infrastructure` | EF Core persistence, queues, model clients, workload runners and storage adapters. |
 | `src/PlaceContext.Host` | ASP.NET Core host, Blazor UI, management API, MCP and authentication endpoints. |
 | `src/PlaceContext.DesktopAgent` | Guest agent for browser/desktop automation. |
+| `sdks` | Connected application workers for .NET, Python, Node.js, Ruby and Java. |
 | `tests` | Layer-specific tests, browser checks and deployment checks. |
 | `deploy` | Release installers, Kubernetes resources and VM setup. |
 
@@ -273,7 +299,8 @@ and persistence boundaries. See [repository conventions](CONTRIBUTING.md#design-
 | Configure decisions and execution | [Platform reference](docs/platform-reference.md) |
 | Check data quality | [Data contracts and readiness checks](docs/job-data-saas-foundation.md) |
 | Integrate with other systems | [Management API](docs/management-api.md) · [Terraform](terraform/README.md) |
-| Add workers | [Clusters and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) · [Worker networking](src/PlaceContext.Host/Wiki/worker-networking.md) |
+| Run jobs inside your application | [Connected SDK workers](sdks/README.md) · [SDK examples](sdks/README.md#run-examples) |
+| Add Kubernetes workers | [Clusters and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) · [Worker networking](src/PlaceContext.Host/Wiki/worker-networking.md) |
 | Manage access | [Security and sharing](src/PlaceContext.Host/Wiki/security-and-sharing.md) · [SSO](src/PlaceContext.Host/Wiki/sso-and-oauth.md) |
 
 ## Open source and paid support
