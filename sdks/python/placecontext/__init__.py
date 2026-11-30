@@ -1,0 +1,271 @@
+"""Declare workflows, sync definitions, and execute functions in your application."""
+import asyncio
+import contextlib
+from dataclasses import dataclass
+from urllib.error import HTTPError
+import inspect
+import json
+import os
+import sys
+import threading
+import time
+import typing
+import urllib.request
+from urllib.parse import urlparse
+from uuid import UUID
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+@dataclass(frozen=True)
+class Config:
+    endpoint: str
+    project_id: str
+    api_key: str
+
+    def __post_init__(self):
+        parsed = urlparse(self.endpoint)
+        if (parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username
+                or parsed.query or parsed.fragment or not self.api_key or UUID(str(self.project_id)).int == 0):
+            raise ValueError("SDK configuration requires an HTTP(S) endpoint, project ID and API key")
+
+
+class CancellationToken:
+    def __init__(self):
+        self._event = threading.Event()
+
+    @property
+    def cancelled(self):
+        return self._event.is_set()
+
+    def raise_if_cancelled(self):
+        if self.cancelled:
+            raise asyncio.CancelledError("SDK invocation cancelled")
+
+    def wait(self, seconds):
+        self._event.wait(seconds)
+        self.raise_if_cancelled()
+
+
+class App:
+    def __init__(self, package, config=None):
+        self.package = package
+        self.config = config
+        self._placements = []
+        self._jobs, self._workflows, self._keys = {}, {}, set()
+
+    def _register(self, key, step, fn):
+        if key in self._keys:
+            raise ValueError(f"Duplicate declaration: {key}")
+        self._keys.add(key)
+        fn.__placecontext_step__ = step
+        return fn
+
+    def job(self, key=None, *, name=None, description=None):
+        def decorate(fn):
+            job_key = key or fn.__name__
+            hints = typing.get_type_hints(fn)
+            parameters, defaults = [], {}
+            for p in inspect.signature(fn).parameters.values():
+                if p.kind not in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY):
+                    raise ValueError("Jobs require named parameters; variadic and positional-only arguments are unsupported")
+                if hints.get(p.name) is CancellationToken:
+                    continue
+                kind = {str: "text", int: "integer", float: "number", bool: "checkbox"}.get(hints.get(p.name), "json")
+                parameters.append(dict(name=p.name, type=kind, required=p.default is p.empty))
+                if p.default is not p.empty:
+                    defaults[p.name] = p.default
+            self._register(job_key, dict(type="job", job=job_key), fn)
+            self._jobs[job_key] = (fn, dict(key=job_key, name=name or job_key, description=description or inspect.getdoc(fn),
+                parameters=parameters, defaults=defaults))
+            return fn
+        return decorate
+
+    def human(self, *, instructions, response_field, response_type="text", key=None):
+        return self._loop("humanInput", instructions, response_field, key=key, responseType=response_type, agentProvider="external")
+
+    def agent(self, *, instructions, response_field, key=None, provider="automatic", connection_id=None, model=None, agent_id=None):
+        return self._loop("agentInput", instructions, response_field, key=key, agentProvider=provider,
+            connectionId=connection_id, model=model, agentId=agent_id)
+
+    def agent_task(self, *, instructions, response_field, connection_id, model, key=None, agent_id=None):
+        return self._loop("agentTask", instructions, response_field, key=key, agentProvider="automatic",
+            connectionId=connection_id, model=model, agentId=agent_id)
+
+    def _loop(self, kind, instructions, response_field, *, key, **options):
+        def decorate(fn):
+            return self._register(key or fn.__name__, dict(type=kind, instructions=instructions,
+                responseField=response_field, **options), fn)
+        return decorate
+
+    def workflow(self, key=None, *, name=None, description=None):
+        def decorate(cls):
+            if not inspect.isclass(cls):
+                raise ValueError("@app.workflow decorates a class")
+            workflow_key = key or cls.__name__
+            self._register(workflow_key, None, cls)
+            self._workflows[workflow_key] = (cls, name or workflow_key, description or inspect.getdoc(cls))
+            for value in vars(cls).values():
+                fn = value.__func__ if isinstance(value, staticmethod) else value
+                placement = getattr(fn, "__placecontext_order__", None)
+                if placement is not None:
+                    self._placements.append((workflow_key, *placement, fn))
+            return cls
+        return decorate
+
+    def step(self, order, *, when=None):
+        def decorate(fn):
+            fn.__placecontext_order__ = (order, when)
+            return fn
+        return decorate
+
+    def manifest(self):
+        if any(workflow not in self._workflows for workflow, _, _, _ in self._placements):
+            raise ValueError("A step references an undeclared workflow")
+        workflows = []
+        for key, (_, name, description) in self._workflows.items():
+            steps = sorted((p for p in self._placements if p[0] == key), key=lambda p: p[1])
+            orders = [p[1] for p in steps]
+            if not steps or any(type(order) is not int or order < 1 for order in orders) or len(set(orders)) != len(orders):
+                raise ValueError(f"Workflow '{key}' requires steps with unique positive orders")
+            definitions = []
+            for _, _, condition, fn in steps:
+                value = getattr(fn, "__placecontext_step__", None)
+                if not isinstance(value, dict):
+                    raise ValueError("Steps require a job, human or agent declaration")
+                definitions.append(dict(value, when=condition))
+            workflows.append(dict(key=key, name=name, description=description, steps=definitions))
+        return dict(version=1, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
+
+    def _request(self, path, payload):
+        if self.config is None:
+            raise ValueError("Configure the SDK endpoint, project ID and API key first")
+        return self._post(self.config.endpoint, self.config.project_id, self.config.api_key, path, payload)
+
+    def invoke_path(self, path, inputs):
+        return self._request("code/invoke", dict(package=self.package, path=path, input=inputs))
+
+    def cancel(self, run):
+        return self._request("code/cancel", run)
+
+    def get_run(self, run):
+        return self._request("code/status", run)
+
+    def sync(self, url=None, project_id=None, api_key=None, *, overwrite=False):
+        if url is not None:
+            self.config = Config(url, project_id, api_key)
+        return self._request(f"code/sync?overwrite={str(overwrite is True).lower()}", self.manifest())
+
+    @staticmethod
+    def _post(url, project_id, api_key, path, payload):
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.query or parsed.fragment:
+            raise ValueError("Provide an HTTP(S) server URL without credentials, query, or fragment")
+        endpoint = f"{url.rstrip('/')}/api/v1/projects/{UUID(str(project_id))}/{path}"
+        request = urllib.request.Request(endpoint, json.dumps(payload, allow_nan=False).encode(),
+            {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}, method="POST")
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=60) as response:
+            return json.load(response)
+
+    async def invoke(self, key, payload, cancellation=None):
+        if not isinstance(payload, dict):
+            raise ValueError("Job input must be a JSON object")
+        fn, definition = self._jobs[key]
+        values = {**definition["defaults"], **payload}
+        arguments = {p["name"]: values[p["name"]] for p in definition["parameters"] if p["name"] in values}
+        token = cancellation or CancellationToken()
+        for name, hint in typing.get_type_hints(fn).items():
+            if name != "return" and hint is CancellationToken:
+                arguments[name] = token
+        token.raise_if_cancelled()
+        inspect.signature(fn).bind(**arguments)
+        with contextlib.redirect_stdout(sys.stderr):
+            result = fn(**arguments)
+            return await result if inspect.isawaitable(result) else result
+
+    def run(self):
+        """CLI for metadata sync, a connected worker, or local function invocation."""
+        if sys.argv[1:2] and sys.argv[1] in ("invoke-path", "cancel", "status"):
+            if len(sys.argv) != (5 if sys.argv[1] == "invoke-path" else 4):
+                raise ValueError("Usage: invoke-path URL PROJECT_ID PATH | cancel URL PROJECT_ID | status URL PROJECT_ID; JSON on stdin")
+            self.config = Config(sys.argv[2], sys.argv[3], os.environ["PLACECONTEXT_API_KEY"])
+            value = json.load(sys.stdin)
+            result = self.invoke_path(sys.argv[4], value) if sys.argv[1] == "invoke-path" else self.cancel(value) if sys.argv[1] == "cancel" else self.get_run(value)
+            print(json.dumps(result))
+            return
+        if sys.argv[1:2] == ["sync"]:
+            if len(sys.argv) not in (4, 5) or (len(sys.argv) == 5 and sys.argv[4] != "--overwrite"):
+                raise ValueError("Usage: sync URL PROJECT_ID [--overwrite]; set PLACECONTEXT_API_KEY")
+            print(json.dumps(self.sync(sys.argv[2], sys.argv[3], os.environ["PLACECONTEXT_API_KEY"], overwrite=len(sys.argv) == 5)))
+            return
+        if sys.argv[1:] == ["manifest"]:
+            print(json.dumps(self.manifest(), indent=2))
+            return
+        if sys.argv[1:2] == ["worker"]:
+            if len(sys.argv) not in (4, 5) or (len(sys.argv) == 5 and sys.argv[4] != "--once"):
+                raise ValueError("Usage: worker URL PROJECT_ID [--once]; set PLACECONTEXT_API_KEY")
+            self.serve(sys.argv[2], sys.argv[3], os.environ["PLACECONTEXT_API_KEY"], once=len(sys.argv) == 5)
+            return
+        if len(sys.argv) == 3 and sys.argv[1] == "invoke":
+            print(json.dumps(asyncio.run(self.invoke(sys.argv[2], json.load(sys.stdin))), allow_nan=False))
+            return
+        raise ValueError("Usage: manifest | sync URL PROJECT_ID [--overwrite] | worker URL PROJECT_ID [--once] | invoke FUNCTION")
+
+    def serve(self, url=None, project_id=None, api_key=None, *, once=False):
+        self.sync(url, project_id, api_key)
+        url, project_id, api_key = self.config.endpoint, self.config.project_id, self.config.api_key
+        print(f"SDK '{self.package}' connected. Functions execute in this process.", file=sys.stderr)
+        while True:
+            work = self._post(url, project_id, api_key, "sdk/claim", {"package": self.package}).get("work")
+            if work is None:
+                time.sleep(1)
+                continue
+            lease = {"id": work["id"], "lease": work["lease"]}
+            stop = threading.Event()
+            heartbeat_errors = []
+            cancellation = CancellationToken()
+            running = []
+            def heartbeat():
+                try:
+                    while not stop.wait(2):
+                        self._post(url, project_id, api_key, "sdk/heartbeat", lease)
+                except Exception as error:
+                    heartbeat_errors.append(error)
+                    cancellation._event.set()
+                    if running:
+                        loop, task = running[0]
+                        try:
+                            loop.call_soon_threadsafe(task.cancel)
+                        except RuntimeError:
+                            pass  # The function may already have closed its event loop.
+            thread = threading.Thread(target=heartbeat, daemon=True)
+            thread.start()
+            completed = dict(lease)
+            try:
+                async def execute():
+                    running.append((asyncio.get_running_loop(), asyncio.current_task()))
+                    return await self.invoke(work["function"], work["input"], cancellation)
+                completed["output"] = asyncio.run(execute())
+                json.dumps(completed, allow_nan=False)
+            except (Exception, asyncio.CancelledError) as error:
+                completed = dict(lease, error=str(error)[:4000])
+            finally:
+                stop.set()
+                thread.join()
+            if heartbeat_errors:
+                error = heartbeat_errors[0]
+                if not isinstance(error, HTTPError) or error.code != 409:
+                    raise error
+                print(f"SDK invocation cancelled: {work['id']}", file=sys.stderr)
+            else:
+                try:
+                    self._post(url, project_id, api_key, "sdk/complete", completed)
+                except HTTPError as error:
+                    if error.code != 409:
+                        raise
+                print(f"SDK finished {work['function']} ({work['id']}).", file=sys.stderr)
+            if once:
+                return

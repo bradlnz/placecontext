@@ -265,8 +265,9 @@ public static class DependencyInjection
         services.AddHttpClient("external-identity", client => { client.Timeout = TimeSpan.FromSeconds(30); client.MaxResponseContentBufferSize = 65_536; })
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IExecutionApprovals, DbExecutionApprovals>();
-        services.AddSingleton<IWorkloadRunner>(sp => new ReviewedWorkloadRunner(
-            sp.GetRequiredService<PersistentWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()));
+        services.AddSingleton<IWorkloadRunner>(sp => new CodeSync.SdkWorkloadRunner(sp.GetRequiredService<IServiceScopeFactory>(),
+            new ReviewedWorkloadRunner(sp.GetRequiredService<PersistentWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()),
+            sp.GetRequiredService<IWorkloadOutputBuffer>()));
 
         // Field encryption at rest (AES via Data Protection). Portal/jobs decrypt in-process;
         // raw Postgres/MinIO without the DP key ring only see ciphertext.
@@ -302,6 +303,8 @@ public static class DependencyInjection
         ConfigureRunCache();
         // Job / JobRun repositories.
         services.AddScoped<IJobRepository, EfJobRepository>();
+        services.AddScoped<Application.CodeSync.ISdkWorkQueue, CodeSync.EfSdkWorkQueue>();
+        services.AddScoped<Application.CodeSync.ICodeSyncStore, CodeSync.EfCodeSyncStore>();
         services.AddScoped<IJobRunRepository, EfJobRunRepository>();
         services.AddScoped<IJobRunHeartbeat, Scheduling.DbJobRunHeartbeat>();
         services.Configure<Comms.ClientCommsOptions>(

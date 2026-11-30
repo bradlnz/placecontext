@@ -17,6 +17,23 @@ public abstract class WorkloadSource
         get;
     }
 
+    /// <summary>A function executed by a connected SDK in its own application process.</summary>
+    public sealed class SdkWorkload : WorkloadSource
+    {
+        public SdkWorkload(string package, string function)
+        {
+            if (string.IsNullOrWhiteSpace(package) || string.IsNullOrWhiteSpace(function))
+            {
+                throw new ArgumentException("SDK package and function are required.");
+            }
+            Package = package;
+            Function = function;
+        }
+        public string Package { get; }
+        public string Function { get; }
+        public override string Label => $"SDK · {Package}/{Function}";
+    }
+
     // ── Variant: pre-built container image ───────────────────────────────────────────────────────
 
     /// <summary>Run a pre-built container image (existing behaviour).</summary>

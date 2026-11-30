@@ -5,13 +5,15 @@ namespace PlaceContext.Host.Tests;
 public sealed class DataWorkflowSaasFoundationTests
 {
     [Fact]
-    public void Workflow_editor_exposes_data_and_execution_readiness_without_a_second_product_section()
+    public void Workflow_details_show_metadata_without_a_definition_checks_section()
     {
         var root = HostRoot();
         var razor = File.ReadAllText(Path.Combine(root, "Components/Pages/JobChains.razor"));
         var editor = File.ReadAllText(Path.Combine(root, "Components/ViewModels/JobChains/JobChainsViewModel.Editor.cs"));
-        Assert.Contains("Definition checks", razor);
-        Assert.Contains("Vm.CheckReadiness", razor);
+        Assert.Contains("workflow-name-", razor);
+        Assert.Contains("workflow-description-", razor);
+        Assert.DoesNotContain("Definition checks", razor);
+        Assert.DoesNotContain("workflow-readiness", razor);
         Assert.Contains("WorkflowReadiness.Evaluate", editor);
         Assert.Contains("expectedUpdatedAt: _openedWorkflowUpdatedAt", editor);
         Assert.DoesNotContain("/monitor", razor);

@@ -31,16 +31,22 @@ public sealed class VirtualMachineLoginStoreTests
         await connection.OpenAsync();
         var tenant = new FakeCurrentTenant(Guid.NewGuid());
         var user = new User(Guid.NewGuid());
+        var otherUserId = Guid.NewGuid();
         var project = Guid.NewGuid();
         var otherProject = Guid.NewGuid();
-        await using (var setup = new NpgsqlCommand($"CREATE SCHEMA {schema}; CREATE TABLE projects (\"Id\" uuid PRIMARY KEY, \"TenantId\" uuid NOT NULL);" + DbVirtualMachineLoginStore.Schema, connection))
+        await using (var setup = new NpgsqlCommand($"CREATE SCHEMA {schema}; {PostgresProjectAccess.Schema}" + DbVirtualMachineLoginStore.Schema, connection))
         {
             await setup.ExecuteNonQueryAsync();
         }
         try
         {
-            await using (var insert = new NpgsqlCommand("INSERT INTO projects VALUES (@project,@tenant),(@other,@tenant)", connection))
+            await using (var insert = new NpgsqlCommand("""
+                INSERT INTO projects VALUES (@project,@tenant),(@other,@tenant);
+                INSERT INTO users ("Id", "TenantId", "Role") VALUES (@user,@tenant,'Owner'),(@otherUser,@tenant,'Owner');
+                """, connection))
             {
+                insert.Parameters.AddWithValue("user", user.UserId);
+                insert.Parameters.AddWithValue("otherUser", otherUserId);
                 insert.Parameters.AddWithValue("project", project);
                 insert.Parameters.AddWithValue("other", otherProject);
                 insert.Parameters.AddWithValue("tenant", tenant.TenantId);
@@ -58,7 +64,7 @@ public sealed class VirtualMachineLoginStoreTests
                 var encrypted = (byte[])(await raw.ExecuteScalarAsync())!;
                 Assert.False(archive.SequenceEqual(encrypted));
             }
-            var otherUser = new DbVirtualMachineLoginStore(options, tenant, new User(Guid.NewGuid()), new Permissions(true), encryption);
+            var otherUser = new DbVirtualMachineLoginStore(options, tenant, new User(otherUserId), new Permissions(true), encryption);
             Assert.Empty(await otherUser.ListAsync(project));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => otherUser.ReadAsync(project, profile.Id, "browser"));
             await otherUser.DeleteAsync(project, profile.Id);

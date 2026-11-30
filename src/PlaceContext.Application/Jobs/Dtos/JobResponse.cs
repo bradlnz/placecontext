@@ -35,4 +35,5 @@ public sealed record JobResponse(
     int RetryDelaySeconds,
     IReadOnlyList<Guid> McpConnectionIds,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? SdkPackage = null, string? SdkFunction = null);

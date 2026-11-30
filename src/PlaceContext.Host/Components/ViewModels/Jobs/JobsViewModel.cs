@@ -57,7 +57,8 @@ public sealed partial class JobsViewModel : PageViewModel
         Triggers?.Count(trigger => trigger.JobId == jobId && trigger.Enabled) ?? 0;
 
     public static string WorkloadLabel(JobView job) =>
-        job.MapSourceKind == JobSourceCatalog.Code
+        job.MapSourceKind == "sdk" ? $"SDK · {job.SdkPackage}/{job.SdkFunction}"
+            : job.MapSourceKind == JobSourceCatalog.Code
             ? $"{(string.IsNullOrWhiteSpace(job.MapRuntimeId) ? JobSourceCatalog.Code : job.MapRuntimeId)} code"
             : JobSourceCatalog.Container;
 
@@ -67,7 +68,8 @@ public sealed partial class JobsViewModel : PageViewModel
         EdMapSourceKind.Equals("code", StringComparison.OrdinalIgnoreCase)
             ? MapSourceMode.Code
             : MapSourceMode.Image;
-    public bool IsImageMap => MapMode == MapSourceMode.Image;
+    public bool IsSdkMap => EdMapSourceKind == "sdk";
+    public bool IsImageMap => !IsSdkMap && MapMode == MapSourceMode.Image;
     public bool IsCodeMap => MapMode == MapSourceMode.Code;
 
     public void SelectImageMap()

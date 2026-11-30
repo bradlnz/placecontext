@@ -295,11 +295,11 @@ public sealed partial class JobChainsViewModel
     // ── Run workflow ─────────────────────────────────────────────────────────────────────────────
     public bool SubmittingRun { get; private set; }
 
-    public Task RunChainAsync(JobChainView chain, IReadOnlyList<JobView>? jobs = null)
+    public Task RunChainAsync(JobChainView chain, IReadOnlyList<JobView>? jobs = null, IReadOnlyList<JobChainView>? workflows = null)
     {
         Message = null;
         ChainParameterPromptPlan plan;
-        try { plan = ChainParameterPromptPlan.Build(chain, jobs ?? Jobs ?? Array.Empty<JobView>(), Chains); }
+        try { plan = ChainParameterPromptPlan.Build(chain, jobs ?? Jobs ?? Array.Empty<JobView>(), workflows ?? Chains); }
         catch (ArgumentException ex) { Message = ex.Message; NotifyStateChanged(); return Task.CompletedTask; }
         RunPromptChain = chain;
         RunPromptSteps.Clear();

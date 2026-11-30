@@ -224,6 +224,8 @@ public sealed partial class JobsViewModel
     public string EdName { get; set; } = "";
     public string EdDescription { get; set; } = "";
     public string EdMapSourceKind { get; set; } = "image";
+    public string? EdSdkPackage { get; private set; }
+    public string? EdSdkFunction { get; private set; }
     public string EdMapImage { get; set; } = "";
     public string EdMapRuntimeId { get; set; } = "node";
     public string EdMapEntrypoint { get; set; } = "";
@@ -319,6 +321,8 @@ public sealed partial class JobsViewModel
         EdName = "";
         EdDescription = "";
         EdMapSourceKind = "image";
+        EdSdkPackage = null;
+        EdSdkFunction = null;
         EdMapImage = "";
         EdMapRuntimeId = "node";
         EdMapEntrypoint = "";
@@ -424,6 +428,8 @@ public sealed partial class JobsViewModel
         EdName = job.Name;
         EdDescription = job.Description ?? "";
         EdMapSourceKind = job.MapSourceKind;
+        EdSdkPackage = job.SdkPackage;
+        EdSdkFunction = job.SdkFunction;
         EdMapImage = job.MapImage ?? "";
         EdMapRuntimeId = job.MapRuntimeId ?? "node";
         EdMapEntrypoint = job.MapEntrypoint ?? "";
@@ -646,7 +652,8 @@ public sealed partial class JobsViewModel
                             : EdReturnFileName.Trim(),
                         RetryCount: EdRetryCount,
                         RetryDelaySeconds: EdRetryDelaySeconds,
-                        McpConnectionIds: mcpIds
+                        McpConnectionIds: mcpIds,
+                        SdkPackage: IsSdkMap ? EdSdkPackage : null, SdkFunction: IsSdkMap ? EdSdkFunction : null
                     );
 
                     await _svc.UpdateJobAsync(cmd);
@@ -689,7 +696,8 @@ public sealed partial class JobsViewModel
                             : EdReturnFileName.Trim(),
                         RetryCount: EdRetryCount,
                         RetryDelaySeconds: EdRetryDelaySeconds,
-                        McpConnectionIds: mcpIds
+                        McpConnectionIds: mcpIds,
+                        SdkPackage: IsSdkMap ? EdSdkPackage : null, SdkFunction: IsSdkMap ? EdSdkFunction : null
                     );
 
                     await _svc.CreateJobAsync(cmd);

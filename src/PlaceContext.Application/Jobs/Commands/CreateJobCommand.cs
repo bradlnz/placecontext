@@ -72,5 +72,6 @@ public sealed record CreateJobCommand(
     int RetryDelaySeconds = 0,
 
     /// <summary>MCP connection IDs the job can access. Injected as env vars at runtime.</summary>
-    IReadOnlyList<Guid>? McpConnectionIds = null)
+    IReadOnlyList<Guid>? McpConnectionIds = null,
+    string? SdkPackage = null, string? SdkFunction = null)
     : ICommand<JobView>;

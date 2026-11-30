@@ -18,10 +18,15 @@ public sealed record ChainParameterPromptPlan(
     {
         var steps = new List<(int Index, JobView Job)>();
         var executionIndex = 0;
+        var responseFields = new HashSet<string>(StringComparer.Ordinal);
         foreach (var stage in chain.Stages)
         {
             if (stage.Action is not null)
             {
+                if (stage.Action is LoopChainActionView loop && stage.Gate is null)
+                {
+                    responseFields.Add(loop.ResponseField);
+                }
                 executionIndex++;
                 continue;
             }
@@ -31,6 +36,10 @@ public sealed record ChainParameterPromptPlan(
                 var job = jobs.FirstOrDefault(item => item.Id == chainStep.JobId);
                 if (job is { Parameters.Count: 0 } && stage == chain.Stages[0])
                     job = job with { Parameters = RunInputDefaults.Infer(job.InputPayloads) };
+                if (job is not null)
+                {
+                    job = job with { Parameters = job.Parameters.Where(parameter => !responseFields.Contains(parameter.Name)).ToArray() };
+                }
                 if (job is { Parameters.Count: > 0 })
                 {
                     steps.Add((executionIndex, job));

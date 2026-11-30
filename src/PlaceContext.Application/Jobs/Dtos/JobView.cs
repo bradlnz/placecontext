@@ -57,4 +57,5 @@ public sealed record JobView(
     IReadOnlyList<Guid> McpConnectionIds,
 
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? SdkPackage = null, string? SdkFunction = null);

@@ -1,0 +1,198 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PlaceContext.Application.CodeSync;
+using PlaceContext.Application.Dtos;
+using PlaceContext.Application.Features;
+using PlaceContext.Application.Workload;
+using PlaceContext.Infrastructure.CodeSync;
+using PlaceContext.Infrastructure.Persistence;
+using PlaceContext.Infrastructure.Security;
+using PlaceContext.Infrastructure.Tests.AgentWorkflows;
+using PlaceContext.TestSupport;
+
+namespace PlaceContext.Infrastructure.Tests;
+public sealed class CodeSyncTests
+{
+    [AgentPostgresFact]
+    public async Task Sync_is_idempotent_conflict_safe_atomic_and_tenant_scoped()
+    {
+        var schema = "sdk_test_" + Guid.NewGuid().ToString("N");
+        var cs = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PLACECONTEXT_TEST_POSTGRES"))
+        {
+            SearchPath = schema
+        }.ConnectionString;
+        await using var connection = new NpgsqlConnection(cs);
+        await connection.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", connection))
+        {
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var tenant = Guid.NewGuid();
+        var project = Guid.NewGuid();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options;
+        var encryption = new DataProtectionEncryptor(new EphemeralDataProtectionProvider());
+        var clock = new FakeClock(DateTimeOffset.UtcNow);
+        AppDbContext Db(Guid? tenantId = null) => new(options, new FakeCurrentTenant(tenantId ?? tenant));
+        EfCodeSyncStore Store(AppDbContext db)
+        {
+            var jobs = new EfJobRepository(db, encryption);
+            var chains = new EfJobChainRepository(db);
+            return new(db, new CreateJobHandler(jobs, db, clock), new UpdateJobHandler(jobs, db, clock), new CreateJobChainHandler(chains, jobs, db, clock), new UpdateJobChainHandler(chains, jobs, db, clock));
+        }
+
+        async Task<CodeSyncResult> Sync(CodeManifest manifest, bool overwrite = false)
+        {
+            CodeManifestMapping.Validate(manifest);
+            await using var db = Db();
+            return await Store(db).ApplyAsync(project, manifest, overwrite, default);
+        }
+
+        try
+        {
+            await using (var seed = Db())
+            {
+                await seed.Database.MigrateAsync();
+                seed.Projects.Add(new() { Id = project, Name = "SDK test" });
+                await seed.SaveChangesAsync();
+            }
+
+            var manifest = new CodeManifest(1, "test", [new("prepare", "Prepare", null, [new JobParameterDto("customer", Required: false)], JsonSerializer.Deserialize<JsonElement>("{\"customer\":\"Ada\"}"))], [new("order", "Order", null, [new("job", Job: "prepare"), new("humanInput", Instructions: "Approve?", ResponseField: "approved", ResponseType: "yesNo"), new("agentInput", Instructions: "Review", ResponseField: "review", AgentProvider: "external"), new("job", Job: "prepare", When: "eq:approved:true")])]);
+            var first = await Sync(manifest);
+            Assert.All(first.Items, item => Assert.Equal("created", item.Status));
+            await using (var paths = Db())
+            {
+                Assert.Equal(first.Items[0].Id, await Store(paths).ResolveAsync(project, "test", "job", "prepare", default));
+                await Assert.ThrowsAsync<KeyNotFoundException>(() => Store(paths).ResolveAsync(project, "other", "job", "prepare", default));
+                await Assert.ThrowsAsync<KeyNotFoundException>(() => Store(paths).ResolveAsync(Guid.NewGuid(), "test", "job", "prepare", default));
+            }
+
+            var second = await Sync(manifest);
+            Assert.Equal(first.Items.Select(x => x.Id), second.Items.Select(x => x.Id));
+            Assert.All(second.Items, item => Assert.Equal("unchanged", item.Status));
+            await using (var edit = Db())
+            {
+                (await edit.Jobs.SingleAsync()).Name = "UI edit";
+                await edit.SaveChangesAsync();
+            }
+
+            await Assert.ThrowsAsync<CodeSyncConflictException>(() => Sync(manifest));
+            await using (var paths = Db())
+            {
+                await Assert.ThrowsAsync<CodeSyncConflictException>(() => Store(paths).ResolveAsync(project, "test", "job", "prepare", default));
+            }
+
+            var overwritten = await Sync(manifest, true);
+            Assert.Equal("updated", overwritten.Items[0].Status);
+            Assert.Equal(first.Items[0].Id, overwritten.Items[0].Id);
+            var changed = manifest with
+            {
+                Workflows = [manifest.Workflows[0] with
+                {
+                    Steps = [new("agentInput", Instructions: "New review", ResponseField: "review", AgentProvider: "external")]
+                }
+
+                ]
+            };
+            Assert.Equal("updated", (await Sync(changed)).Items[1].Status);
+            // The second invalid job fails after the first was saved inside the transaction.
+            var invalid = manifest with
+            {
+                Jobs = [manifest.Jobs[0] with
+                {
+                    Name = "Changed"
+                }, manifest.Jobs[0] with
+                {
+                    Key = "broken",
+                    RetryCount = -1
+                }
+
+                ]
+            };
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Sync(invalid));
+            await using (var check = Db())
+            {
+                Assert.Equal("Prepare", (await check.Jobs.SingleAsync()).Name);
+                Assert.Equal("sdk", (await check.Jobs.SingleAsync()).MapSourceKind);
+                Assert.Null((await check.Jobs.SingleAsync()).MapImage);
+                Assert.Single(await check.CodePackages.ToListAsync());
+            }
+
+            await using (var foreign = Db(Guid.NewGuid()))
+            {
+                Assert.Empty(await foreign.CodePackages.ToListAsync());
+                await Assert.ThrowsAsync<KeyNotFoundException>(() => Store(foreign).ResolveAsync(project, "test", "job", "prepare", default));
+                await Assert.ThrowsAsync<KeyNotFoundException>(() => Store(foreign).ApplyAsync(project, manifest, true, default));
+            }
+
+            // Omissions retain prior registrations, so reintroducing them cannot bypass conflict checks.
+            await Sync(manifest with { Jobs = [], Workflows = [] });
+            await using (var edit = Db())
+            {
+                (await edit.JobChains.SingleAsync()).Name = "UI workflow edit";
+                await edit.SaveChangesAsync();
+            }
+
+            await Assert.ThrowsAsync<CodeSyncConflictException>(() => Sync(changed));
+            var invocationRequest = new WorkloadRunRequest(null, "{\"customer\":\"Ada\"}", new Dictionary<string, string> { ["SECRET"] = "must-not-be-dispatched" }, [], Guid.NewGuid().ToString(), null, null, null, ProjectId: project, SdkPackage: "test", SdkFunction: "prepare");
+            Guid invocationId;
+            await using (var enqueue = Db())
+            {
+                invocationId = await new EfSdkWorkQueue(enqueue, encryption).EnqueueAsync(invocationRequest, default);
+                var stored = await enqueue.Set<SdkInvocationRow>().SingleAsync();
+                Assert.DoesNotContain("Ada", stored.Input);
+                Assert.DoesNotContain("must-not-be-dispatched", JsonSerializer.Serialize(stored));
+            }
+
+            async Task<SdkInvocation?> Claim(Guid? scopeTenant = null)
+            {
+                await using var db = Db(scopeTenant);
+                return await new EfSdkWorkQueue(db, encryption).ClaimAsync(project, "test", default);
+            }
+
+            Assert.Null(await Claim(Guid.NewGuid()));
+            var claims = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Claim()));
+            var invocation = Assert.Single(claims, claim => claim is not null)!;
+            Assert.Equal(invocationId, invocation.Id);
+            Assert.Equal("Ada", invocation.Input.GetProperty("customer").GetString());
+            var output = JsonSerializer.Deserialize<JsonElement>("{\"done\":true}");
+            await using (var finish = Db())
+            {
+                var queue = new EfSdkWorkQueue(finish, encryption);
+                Assert.False(await queue.CompleteAsync(project, invocation.Id, Guid.NewGuid(), output, null, default));
+                Assert.False(await queue.CompleteAsync(Guid.NewGuid(), invocation.Id, invocation.Lease, output, null, default));
+                Assert.True(await queue.HeartbeatAsync(project, invocation.Id, invocation.Lease, default));
+                Assert.True(await queue.CompleteAsync(project, invocation.Id, invocation.Lease, output, null, default));
+                Assert.True(await queue.CompleteAsync(project, invocation.Id, invocation.Lease, output, null, default));
+                Assert.False(await queue.CompleteAsync(project, invocation.Id, invocation.Lease, invocation.Input, null, default));
+                Assert.Equal(output.GetRawText(), (await queue.ResultAsync(invocation.Id, default))!.Artifact);
+            }
+
+            await using (var expiry = Db())
+            {
+                var queue = new EfSdkWorkQueue(expiry, encryption);
+                var staleId = await queue.EnqueueAsync(invocationRequest with { CorrelationId = Guid.NewGuid().ToString() }, default);
+                var stale = (await queue.ClaimAsync(project, "test", default))!;
+                await expiry.Set<SdkInvocationRow>().Where(x => x.Id == staleId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+                Assert.False(await queue.HeartbeatAsync(project, stale.Id, stale.Lease, default));
+                Assert.Equal(1, (await queue.ResultAsync(stale.Id, default))!.ExitCode);
+                Assert.False(await queue.CompleteAsync(project, stale.Id, stale.Lease, output, null, default));
+                Assert.Null(await queue.ClaimAsync(project, "test", default));
+                var cancelledRequest = invocationRequest with
+                {
+                    CorrelationId = Guid.NewGuid().ToString()
+                };
+                await queue.EnqueueAsync(cancelledRequest, default);
+                Assert.True(await queue.CancelAsync(cancelledRequest.CorrelationId, default));
+                Assert.Null(await queue.ClaimAsync(project, "test", default));
+            }
+        }
+        finally
+        {
+            await using var cleanup = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", connection);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+}

@@ -120,7 +120,7 @@ public sealed class WorkerNetworkingTests
         await connection.OpenAsync();
         await using (var setup = new NpgsqlCommand($"""
             CREATE SCHEMA "{schema}";
-            CREATE TABLE projects ("Id" uuid PRIMARY KEY, "TenantId" uuid NOT NULL);
+            {PostgresProjectAccess.Schema}
             CREATE TABLE jobs ("Id" uuid PRIMARY KEY, "TenantId" uuid NOT NULL, "ProjectId" uuid NOT NULL);
             """, connection))
         {

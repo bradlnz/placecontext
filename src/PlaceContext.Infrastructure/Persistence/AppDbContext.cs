@@ -79,6 +79,7 @@ public sealed class AppDbContext : DbContext, IUnitOfWork, IDataProtectionKeyCon
     public DbSet<JobSecretRow> JobSecrets => Set<JobSecretRow>();
     public DbSet<JobTriggerRow> JobTriggers => Set<JobTriggerRow>();
     public DbSet<JobChainRow> JobChains => Set<JobChainRow>();
+    public DbSet<CodePackageRow> CodePackages => Set<CodePackageRow>();
     public DbSet<ChainRunRow> ChainRuns => Set<ChainRunRow>();
     public DbSet<EventDefinitionRow> EventDefinitions => Set<EventDefinitionRow>();
     public DbSet<EventOccurrenceRow> EventOccurrences => Set<EventOccurrenceRow>();
@@ -437,6 +438,23 @@ public sealed class AppDbContext : DbContext, IUnitOfWork, IDataProtectionKeyCon
             e.ToTable("tool_calls");
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.At);
+            e.HasQueryFilter(x => _tenant.IsResolved && _tenant.TenantId != Guid.Empty && x.TenantId == _tenant.TenantId);
+        });
+
+        b.Entity<SdkInvocationRow>(e =>
+        {
+            e.ToTable("sdk_invocations");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantId, x.CorrelationId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.Package, x.Status });
+            e.HasQueryFilter(x => _tenant.IsResolved && _tenant.TenantId != Guid.Empty && x.TenantId == _tenant.TenantId);
+        });
+
+        b.Entity<CodePackageRow>(e =>
+        {
+            e.ToTable("code_packages");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.TenantId, x.ProjectId, x.Name }).IsUnique();
             e.HasQueryFilter(x => _tenant.IsResolved && _tenant.TenantId != Guid.Empty && x.TenantId == _tenant.TenantId);
         });
 

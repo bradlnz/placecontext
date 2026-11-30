@@ -5,11 +5,141 @@ using System.Text.Json.Nodes;
 using PlaceContext.Application.Build;
 using PlaceContext.Domain.ValueObjects;
 using PlaceContext.Application.Access;
+using PlaceContext.Domain.Entities;
+using PlaceContext.TestSupport;
+using System.Text.Json;
 
 namespace PlaceContext.Application.Tests;
 
 public sealed class WorkflowAgentRunnerTests
 {
+    [Fact]
+    public async Task Multiple_tool_calls_keep_result_ids_and_continue_after_invalid_arguments()
+    {
+        var calls = new JsonArray();
+        foreach (var (id, arguments) in new[] { ("first", "{}"), ("invalid", "not JSON"), ("last", "{}") })
+        {
+            var call = Call("job_authoring_guide", arguments)["tool_calls"]![0]!.DeepClone();
+            call["id"] = id;
+            calls.Add(call);
+        }
+        var model = new Gateway(new JsonObject { ["tool_calls"] = calls }, new JsonObject { ["content"] = "{\"done\":true}" });
+        var activity = new List<AgentActivity>();
+        await Runner(model).RunAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 0, Action(), null, default, activity.Add);
+        var results = model.Messages!.Where(message => message!["role"]!.GetValue<string>() == "tool").ToArray();
+        Assert.Equal(new[] { "first", "invalid", "last" }, results.Select(result => result!["tool_call_id"]!.GetValue<string>()));
+        Assert.NotNull(JsonNode.Parse(results[1]!["content"]!.GetValue<string>())!["error"]);
+        Assert.Equal(2, activity.Count(item => item.Kind == "tool_completed"));
+        Assert.Single(activity, item => item.Kind == "tool_failed");
+        Assert.Equal("completed", activity.Last().Kind);
+    }
+
+    [Fact]
+    public async Task Repeated_tool_calls_stop_at_twenty_turns_and_dispose_the_session()
+    {
+        var model = new Gateway(Enumerable.Range(0, 21).Select(_ => Call("job_authoring_guide", "{}")).ToArray());
+        var activity = new List<AgentActivity>();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Runner(model)
+            .RunAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 0, Action(), null, default, activity.Add));
+        Assert.Contains("20-turn limit", error.Message);
+        Assert.Equal(20, model.Requests.Count);
+        Assert.Equal(20, activity.Count(item => item.Kind == "tool_completed"));
+        Assert.Equal(2, model.Resets);
+        Assert.Equal("failed", activity.Last().Kind);
+        Assert.DoesNotContain(activity, item => item.Kind == "completed");
+    }
+
+    [Fact]
+    public async Task Oversized_context_stops_before_model_execution_and_disposes_the_session()
+    {
+        var model = new Gateway();
+        var activity = new List<AgentActivity>();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Runner(model)
+            .RunAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 0, Action(), new string('x', 12_000_001), default, activity.Add));
+        Assert.Contains("context exceeded", error.Message);
+        Assert.Empty(model.Requests);
+        Assert.Equal(2, model.Resets);
+        Assert.Equal("failed", activity.Last().Kind);
+        Assert.DoesNotContain(activity, item => item.Kind == "completed");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Agents_pass_evidence_through_tools_and_human_approval_without_repeating_completed_work(bool approved)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var chains = new InMemoryJobChainRepository();
+        var runs = new InMemoryChainRunRepository();
+        LoopChainAction TaskAction(string name) => new(LoopChainAction.TaskType, name, name,
+            agentProvider: LoopChainAction.AutomaticAgent, connectionId: Connection, model: "test-model");
+        var chain = JobChain.Create(Guid.NewGuid(), "Reviewed handoff", null,
+        [
+            ChainStage.ForAction(TaskAction("research")),
+            ChainStage.ForAction(TaskAction("review")),
+            ChainStage.ForAction(new LoopChainAction(LoopChainAction.HumanType, "Prepare the handoff?", "approved", LoopChainAction.YesNoResponse)),
+            new ChainStage([], new ConditionGate("eq:approved:true"), action: TaskAction("handoff"))
+        ], now);
+        await chains.AddAsync(chain);
+        var model = new Gateway(Call("job_authoring_guide", "{}"),
+            new JsonObject { ["content"] = "{\"eligible\":[\"demo-001\"]}" },
+            new JsonObject { ["content"] = "{\"passed\":true}" },
+            new JsonObject { ["content"] = "{\"account_ids\":[\"demo-001\"]}" });
+        RunJobChainHandler Handler() => new(chains, new InMemoryJobRepository(), runs,
+            new RecordingUnitOfWork(), new FakeClock(now), new BlockingJobs(),
+            permissions: new Permissions(true), agentRunner: Runner(model));
+        var paused = await Handler().HandleAsync(new(chain.Id,
+            "{\"evidence\":{\"account_id\":\"demo-001\"},\"approved\":true}"));
+
+        Assert.Equal("AwaitingInput", paused.Status);
+        Assert.Equal(3, model.Requests.Count);
+        Assert.Equal(4, model.Resets);
+        Assert.Contains(paused.Steps[0].AgentActivity!, activity => activity.Kind == "tool_completed" && activity.Tool == "job_authoring_guide");
+        Assert.Equal("tool", model.Requests[1].Last()!["role"]!.GetValue<string>());
+        var reviewRequest = model.Requests[2];
+        Assert.Equal(2, reviewRequest.Count);
+        var reviewInput = JsonNode.Parse(reviewRequest[1]!["content"]!.GetValue<string>())!;
+        Assert.Equal("demo-001", reviewInput["evidence"]!["account_id"]!.GetValue<string>());
+        Assert.Equal("demo-001", reviewInput["research"]!["eligible"]![0]!.GetValue<string>());
+
+        var stored = (await runs.GetByIdAsync(paused.Id))!;
+        var request = paused.InputRequest!;
+        var values = JsonSerializer.Serialize(new Dictionary<int, object> { [2] = new { approved } });
+        var overrides = ChainInputPayload.Apply(request, values, stored.ContinuationOverridesJson, stored.FinalOutput);
+        // The authenticated input endpoint persists this checkpoint before the continuation worker resumes it.
+        await runs.UpdateAsync(ChainRun.Rehydrate(stored.Id, stored.ChainId, stored.ProjectId, stored.ChainName,
+            ChainRunStatus.Waiting, stored.Steps, stored.FinalOutput, stored.StartedAt, null,
+            now, 2, JsonSerializer.Serialize(overrides), JsonSerializer.Serialize(request with
+            {
+                SubmittedBy = Guid.NewGuid(), SubmittedValues = values
+            })));
+        var completed = await Handler().HandleAsync(new(chain.Id, ChainRunId: paused.Id,
+            StepPayloadOverrides: overrides, ResumeFromStageIndex: 2));
+
+        Assert.Equal(paused.Id, completed.Id);
+        Assert.Equal("Succeeded", completed.Status);
+        Assert.Null(completed.InputRequest);
+        Assert.Equal(approved ? "Succeeded" : "Skipped", completed.Steps[3].Status);
+        Assert.Equal(approved ? 4 : 3, model.Requests.Count);
+        Assert.Equal(approved ? 6 : 4, model.Resets);
+        var result = JsonNode.Parse(completed.FinalOutput!)!.AsObject();
+        Assert.Equal("demo-001", result["evidence"]!["account_id"]!.GetValue<string>());
+        Assert.Equal("demo-001", result["research"]!["eligible"]![0]!.GetValue<string>());
+        Assert.True(result["review"]!["passed"]!.GetValue<bool>());
+        Assert.Equal(approved, result["approved"]!.GetValue<bool>());
+        Assert.Equal(approved, result.ContainsKey("handoff"));
+        if (approved)
+        {
+            var handoffRequest = model.Requests[3];
+            Assert.Equal(2, handoffRequest.Count);
+            var handoffInput = JsonNode.Parse(handoffRequest[1]!["content"]!.GetValue<string>())!;
+            Assert.True(handoffInput["approved"]!.GetValue<bool>());
+            Assert.True(handoffInput["review"]!["passed"]!.GetValue<bool>());
+            Assert.Equal("demo-001", handoffInput["research"]!["eligible"]![0]!.GetValue<string>());
+            Assert.Equal("demo-001", result["handoff"]!["account_ids"]![0]!.GetValue<string>());
+        }
+    }
+
     [Fact]
     public async Task Selected_project_agent_applies_access_and_configured_model()
     {
@@ -407,6 +537,7 @@ public sealed class WorkflowAgentRunnerTests
         public bool Block;
         public string? Progress;
         public JsonArray? Messages;
+        public List<JsonArray> Requests = [];
         public JsonArray? Tools;
         public TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ValueTask ResetSessionAsync() { Resets++; return ValueTask.CompletedTask; }
@@ -418,6 +549,7 @@ public sealed class WorkflowAgentRunnerTests
                 return new JsonObject { ["content"] = ApprovalReplies.Count > 0 ? ApprovalReplies.Dequeue() : ApprovalReply };
             }
             Messages = (JsonArray)messages.DeepClone(); Tools = tools;
+            Requests.Add(Messages);
             if (Progress is not null) report?.Invoke(Progress);
             Started.TrySetResult();
             if (Block) await Task.Delay(Timeout.Infinite, ct);

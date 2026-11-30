@@ -1,0 +1,269 @@
+require 'json'
+require 'net/http'
+require 'uri'
+
+module PlaceContext
+  Config = Struct.new(:endpoint, :project_id, :api_key, keyword_init: true) do
+    def initialize(endpoint:, project_id:, api_key:)
+      base = URI(endpoint)
+      unless %w[http https].include?(base.scheme) && base.host && !base.userinfo && !base.query && !base.fragment &&
+          /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i.match?(project_id) &&
+          project_id != '00000000-0000-0000-0000-000000000000' && !api_key.to_s.empty?
+        raise ArgumentError, 'SDK configuration requires an HTTP(S) endpoint, project ID and API key'
+      end
+      super
+      freeze
+    end
+  end
+
+  class RequestError < StandardError
+    attr_reader :status
+    def initialize(response)
+      @status = response.code.to_i
+      super("PlaceContext request failed (#{response.code}): #{response.body}")
+    end
+  end
+
+  class CancellationToken
+    def initialize
+      @mutex, @wake, @cancelled = Mutex.new, ConditionVariable.new, false
+    end
+    def cancel
+      @mutex.synchronize { @cancelled = true; @wake.broadcast }
+    end
+    def cancelled?
+      @mutex.synchronize { @cancelled }
+    end
+    def check!
+      raise 'SDK invocation cancelled' if cancelled?
+    end
+    def wait(seconds)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+      @mutex.synchronize do
+        until @cancelled
+          remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          break if remaining <= 0
+          @wake.wait(@mutex, remaining)
+        end
+      end
+      check!
+    end
+  end
+
+  class App
+    def initialize(package, config: nil)
+      @package = package
+      @config = config
+      @placements = []
+      @jobs, @workflows, @steps = {}, {}, {}
+    end
+
+    def register(key, step)
+      key = key.to_s
+      raise ArgumentError, "Duplicate declaration: #{key}" if @steps.key?(key)
+      @steps[key] = step
+      step
+    end
+
+    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, &block)
+      callable ||= block
+      raise ArgumentError, 'Job needs a callable' unless callable.respond_to?(:call)
+      step = register(key, { type: 'job', job: key.to_s })
+      place(key, order, when_condition)
+      @jobs[key.to_s] = [callable, { key: key.to_s, name: name, description: description, parameters: parameters,
+        defaults: defaults }]
+      step
+    end
+
+    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil)
+      place(key, order, when_condition)
+      register(key, { type: 'humanInput', instructions: instructions, responseField: response_field,
+        responseType: response_type, agentProvider: 'external' })
+    end
+
+    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil)
+      place(key, order, when_condition)
+      register(key, { type: 'agentInput', instructions: instructions, responseField: response_field,
+        agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
+    end
+
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil)
+      place(key, order, when_condition)
+      register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
+        agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
+    end
+
+    def place(key, order, condition)
+      @placements << [key.to_s, nil, order, condition] unless order.nil?
+    end
+
+    def workflow(key, type, name: key.to_s, description: nil)
+      raise ArgumentError, 'Workflow metadata belongs to a class' unless type.is_a?(Class)
+      register(key, nil)
+      @workflows[key.to_s] = { key: key.to_s, name: name, description: description }
+      references = type.constants(false).map { |constant| type.const_get(constant) }
+      @placements.each do |placement|
+        next unless references.any? { |value| value.equal?(@steps[placement[0]]) }
+        raise ArgumentError, 'A step already belongs to a workflow class' if placement[1]
+        placement[1] = key.to_s
+      end
+      type
+    end
+
+    def manifest
+      raise ArgumentError, 'A step references an undeclared workflow' if @placements.any? { |p| !@workflows.key?(p[1]) }
+      workflows = @workflows.values.map do |w|
+        placements = @placements.select { |p| p[1] == w[:key] }
+        orders = placements.map { |p| p[2] }
+        if orders.empty? || orders.any? { |n| !n.is_a?(Integer) || n < 1 } || orders.uniq.length != orders.length
+          raise ArgumentError, "Workflow '#{w[:key]}' requires steps with unique positive orders"
+        end
+        w.merge(steps: placements.sort_by { |p| p[2] }.map { |key, _, _, condition| @steps.fetch(key).merge(when: condition) })
+      end
+      { version: 1, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
+    end
+
+    def request(path, payload)
+      raise ArgumentError, 'Configure the SDK endpoint, project ID and API key first' unless @config
+      post(@config.endpoint, @config.project_id, @config.api_key, path, payload)
+    end
+
+    def invoke_path(path, input)
+      request('code/invoke', { package: @package, path: path, input: input })
+    end
+
+    def cancel(run)
+      request('code/cancel', run)
+    end
+
+    def get_run(run)
+      request('code/status', run)
+    end
+
+    def sync(url = nil, project_id = nil, api_key = nil, overwrite: false)
+      @config = Config.new(endpoint: url, project_id: project_id, api_key: api_key) if url
+      request("code/sync?overwrite=#{overwrite == true}", manifest)
+    end
+
+    def post(url, project_id, api_key, path, payload)
+      base = URI(url)
+      unless %w[http https].include?(base.scheme) && base.host && !base.userinfo && !base.query && !base.fragment
+        raise ArgumentError, 'Provide an HTTP(S) server URL without credentials, query, or fragment'
+      end
+      unless /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i.match?(project_id)
+        raise ArgumentError, 'Invalid project ID'
+      end
+      uri = URI("#{url.sub(%r{/$}, '')}/api/v1/projects/#{project_id}/#{path}")
+      request = Net::HTTP::Post.new(uri, { 'Authorization' => "Bearer #{api_key}", 'Content-Type' => 'application/json' })
+      request.body = JSON.generate(payload)
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: 10, read_timeout: 60) { |http| http.request(request) }
+      raise RequestError.new(response) unless response.is_a?(Net::HTTPSuccess)
+      JSON.parse(response.body)
+    end
+
+    def invoke(key, payload, cancellation: CancellationToken.new)
+      raise ArgumentError, 'Job input must be a JSON object' unless payload.is_a?(Hash)
+      callable, definition = @jobs.fetch(key.to_s)
+      values = definition[:defaults].transform_keys(&:to_s).merge(payload.transform_keys(&:to_s))
+      arguments = definition[:parameters].each_with_object({}) do |p, args|
+        name = p.fetch(:name).to_s
+        raise ArgumentError, "Missing input: #{name}" if p.fetch(:required, true) && !values.key?(name)
+        args[name.to_sym] = values[name] if values.key?(name)
+      end
+      arguments[:cancellation] = cancellation if callable.parameters.any? { |kind, name| [:key, :keyreq].include?(kind) && name == :cancellation }
+      cancellation.check!
+      previous = $stdout
+      begin
+        $stdout = $stderr
+        callable.call(**arguments)
+      ensure
+        $stdout = previous
+      end
+    end
+
+    def run
+      if ['invoke-path', 'cancel', 'status'].include?(ARGV.first)
+        raise ArgumentError, 'Usage: invoke-path URL PROJECT_ID PATH | cancel URL PROJECT_ID | status URL PROJECT_ID; JSON on stdin' unless ARGV.length == (ARGV.first == 'invoke-path' ? 4 : 3)
+        @config = Config.new(endpoint: ARGV[1], project_id: ARGV[2], api_key: ENV.fetch('PLACECONTEXT_API_KEY'))
+        input = JSON.parse($stdin.read)
+        result = ARGV.first == 'invoke-path' ? invoke_path(ARGV[3], input) : ARGV.first == 'cancel' ? cancel(input) : get_run(input)
+        puts JSON.generate(result)
+        return
+      end
+      if ARGV.first == 'sync'
+        unless [3, 4].include?(ARGV.length) && (ARGV.length == 3 || ARGV[3] == '--overwrite')
+          raise ArgumentError, 'Usage: sync URL PROJECT_ID [--overwrite]; set PLACECONTEXT_API_KEY'
+        end
+        puts JSON.generate(sync(ARGV[1], ARGV[2], ENV.fetch('PLACECONTEXT_API_KEY'), overwrite: ARGV[3] == '--overwrite'))
+        return
+      end
+      if ARGV == ['manifest']
+        puts JSON.pretty_generate(manifest)
+        return
+      end
+      if ARGV.first == 'worker'
+        unless [3, 4].include?(ARGV.length) && (ARGV.length == 3 || ARGV[3] == '--once')
+          raise ArgumentError, 'Usage: worker URL PROJECT_ID [--once]; set PLACECONTEXT_API_KEY'
+        end
+        serve(ARGV[1], ARGV[2], ENV.fetch('PLACECONTEXT_API_KEY'), once: ARGV[3] == '--once')
+        return
+      end
+      if ARGV.length == 2 && ARGV.first == 'invoke'
+        puts JSON.generate(invoke(ARGV[1], JSON.parse($stdin.read)))
+        return
+      end
+      raise ArgumentError, 'Usage: manifest | sync URL PROJECT_ID [--overwrite] | worker URL PROJECT_ID [--once] | invoke FUNCTION'
+    end
+
+    def serve(url = nil, project_id = nil, api_key = nil, once: false)
+      sync(url, project_id, api_key)
+      url, project_id, api_key = @config.endpoint, @config.project_id, @config.api_key
+      warn "SDK '#{@package}' connected. Functions execute in this process."
+      loop do
+        work = post(url, project_id, api_key, 'sdk/claim', { package: @package })['work']
+        unless work
+          sleep 1
+          next
+        end
+        lease = { id: work.fetch('id'), lease: work.fetch('lease') }
+        cancellation = CancellationToken.new
+        heartbeat_error = nil
+        stopped = false
+        mutex = Mutex.new
+        wake = ConditionVariable.new
+        heartbeat = Thread.new do
+          begin
+            loop do
+              break if mutex.synchronize { wake.wait(mutex, 2) unless stopped; stopped }
+              post(url, project_id, api_key, 'sdk/heartbeat', lease)
+            end
+          rescue StandardError => error
+            heartbeat_error = error
+            cancellation.cancel
+          end
+        end
+        begin
+          completed = lease.merge(output: invoke(work.fetch('function'), work.fetch('input'), cancellation: cancellation))
+          JSON.generate(completed)
+        rescue StandardError => error
+          completed = lease.merge(error: error.message[0, 4000])
+        ensure
+          mutex.synchronize { stopped = true; wake.signal }
+          heartbeat.join
+        end
+        if heartbeat_error.is_a?(RequestError) && heartbeat_error.status == 409
+          warn "SDK invocation cancelled: #{work['id']}"
+        else
+          raise heartbeat_error if heartbeat_error
+          begin
+            post(url, project_id, api_key, 'sdk/complete', completed)
+          rescue RequestError => error
+            raise unless error.status == 409
+          end
+          warn "SDK finished #{work['function']} (#{work['id']})."
+        end
+        return if once
+      end
+    end
+  end
+end

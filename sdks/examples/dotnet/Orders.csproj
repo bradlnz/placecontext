@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../dotnet/PlaceContext.Sdk/PlaceContext.Sdk.csproj" /></ItemGroup>
+</Project>

@@ -45,7 +45,6 @@ public sealed partial class JobChainsViewModel
                 EdStageActions[index] = stage.Action;
                 EdStagePolicies[index] = stage.ExecutionPolicy;
             }
-            Readiness = null;
             _markupSource = CurrentMarkup();
             MarkupError = null;
         }

@@ -9,7 +9,7 @@
 @using PlaceContext.Application.Build
 
 <PageTitle>PlaceContext — Dashboard</PageTitle>
-<div id="@Vm.ViewId" class="build-chat @(Vm.ShowHistory ? "history-open" : "") @(Vm.WorkspaceVisible ? "conversation-active" : "") @(Vm.WorkspaceOpen ? "workspace-preview-open" : "") @(Vm.ExpandedDashboardChartId is not null ? "dashboard-chart-expanded" : "")">
+<div id="@Vm.ViewId" class="build-chat @(Vm.ShowHistory ? "history-open" : "") @(Vm.WorkspaceVisible ? "conversation-active" : "") @(Vm.WorkspaceOpen ? "workspace-preview-open" : "") @(Vm.ExpandedDashboardChartId is not null ? "dashboard-chart-expanded" : "") @(Vm.PreviewItem?.Kind == "workflow-run" ? "workflow-run-open" : "")">
     @if (Vm.ShowHistory)
     {
         <aside id="@(Vm.ViewId + "-build-history")" class="chat-history" aria-label="Sessions">
@@ -56,8 +56,23 @@
         {
             <div class="conversation-loading" role="status" aria-live="polite" aria-atomic="true"><div><p>Loading session <span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span></p><div aria-hidden="true"><Skeleton Kind="list" Rows="3" /></div></div></div>
         }
-        <div id="@(Vm.ViewId + "-thread")" inert="@Vm.Loading" class="chat-content @(Vm.Conversation.Messages.Count == 0 ? "empty-chat" : "") @(!Vm.ChatOpen ? "dashboard-landing" : "")">
-            <div class="chat-messages" role="log" aria-label="Chat messages" aria-live="polite" aria-busy="@(Vm.Busy || Vm.Submitting ? "true" : "false")">
+        <div id="@(Vm.ViewId + "-thread")" inert="@Vm.Loading" class="chat-content @(Vm.Conversation.Messages.Count == 0 && !Vm.PreviewRunActive ? "empty-chat" : "") @(!Vm.ChatOpen && !Vm.PreviewRunActive ? "dashboard-landing" : "")">
+            @if (Vm.PreviewRunActive)
+            {
+                <div class="dctabs run-pane-tabs" role="tablist" aria-label="Workflow activity">
+                    <button @ref="_logsTab" id="@(Vm.ViewId + "-logs-tab")" type="button" class="dctab @(Vm.ShowRunLogs ? "active" : null)" role="tab" aria-selected="@(Vm.ShowRunLogs ? "true" : "false")" aria-controls="@(Vm.ViewId + "-activity")" tabindex="@(Vm.ShowRunLogs ? 0 : -1)" @onclick="() => Vm.ShowRunChat(false)" @onkeydown="OnRunTabKeyDownAsync">Logs</button>
+                    <button @ref="_chatTab" id="@(Vm.ViewId + "-chat-tab")" type="button" class="dctab @(!Vm.ShowRunLogs ? "active" : null)" role="tab" aria-selected="@(!Vm.ShowRunLogs ? "true" : "false")" aria-controls="@(Vm.ViewId + "-activity")" tabindex="@(!Vm.ShowRunLogs ? 0 : -1)" @onclick="() => Vm.ShowRunChat(true)" @onkeydown="OnRunTabKeyDownAsync">Chat</button>
+                </div>
+            }
+            <div id="@(Vm.ViewId + "-activity")" class="run-pane-content" role="@(Vm.PreviewRunActive ? "tabpanel" : null)" aria-labelledby="@(Vm.PreviewRunActive ? Vm.ViewId + (Vm.ShowRunLogs ? "-logs-tab" : "-chat-tab") : null)" tabindex="@(Vm.PreviewRunActive ? "0" : null)">
+            @if (Vm.ShowRunLogs)
+            {
+                <div class="preview-content run-logs" aria-label="Workflow logs">
+                    @if (Vm.PreviewRun is { } activeRun) { @StepOutput(activeRun) }
+                    else { <p class="preview-description" role="status">Waiting for a worker. Logs will appear when the workflow starts.</p> }
+                </div>
+            }
+            <div hidden="@Vm.ShowRunLogs" class="chat-messages" role="log" aria-label="Chat messages" aria-live="polite" aria-busy="@(Vm.Busy || Vm.Submitting ? "true" : "false")">
                 @if (!Vm.Loading && Vm.Conversation.Messages.Count == 0)
                 {
                     <div class="chat-welcome">
@@ -179,7 +194,7 @@
                         <button class="dcbtn primary" @onclick="Vm.OpenHumanInput">Review and respond</button>
                     </div>
                 }
-                @if (Vm.HumanInputNotice is { } inputNotice) { <p class="chat-notice" role="status">@inputNotice</p> }
+                @if (Vm.PreviewRunActive && Vm.HumanInputNotice is { } inputNotice) { <p class="chat-notice" role="status">@inputNotice</p> }
                 @if (Vm.Busy || Vm.Submitting)
                 {
                     <div class="thinking" role="status" aria-live="polite" aria-atomic="true">
@@ -189,7 +204,7 @@
                     </div>
                 }
             </div>
-            <div class="chat-bottom">
+            <div hidden="@Vm.ShowRunLogs" class="chat-bottom">
                 @if (Vm.Error is not null && Vm.Error != Vm.Conversation.Messages.LastOrDefault()?["content"]?.ToString())
                 { <p class="chat-notice error-notice" role="alert"><AppIcon Kind="warning" /> @Vm.Error</p> }
                 @if (Vm.Notice is not null) { <p class="chat-notice" role="status">@Vm.Notice</p> }
@@ -214,8 +229,9 @@
                 else { <div class="composer-note">@(Vm.Listening ? "Listening… Stop dictation to review and send." : "The assistant can make changes to this project. Review action results.")</div> }
                 </div>
             </div>
+            </div>
         </div>
-            <div class="build-divider" inert="@(Vm.Loading || !Vm.WorkspaceVisible)" role="separator" tabindex="0" aria-label="Resize chat and workspace" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" aria-controls="@(Vm.ViewId + "-thread " + Vm.ViewId + "-workspace")" title="Drag to resize · arrow keys to adjust"></div>
+            <div class="build-divider" inert="@(Vm.Loading || !Vm.WorkspaceVisible)" role="separator" tabindex="0" aria-label="Resize activity and workspace" aria-orientation="vertical" aria-valuemin="30" aria-valuemax="70" aria-valuenow="50" aria-controls="@(Vm.ViewId + "-thread " + Vm.ViewId + "-workspace")" title="Drag to resize · arrow keys to adjust"></div>
             <section id="@(Vm.ViewId + "-workspace")" class="build-workspace" aria-label="Dashboard workspace" inert="@(Vm.Loading || !Vm.WorkspaceVisible)">
                 <header class="preview-heading">
                     <h2>@(Vm.WorkflowPickerOpen ? "Run a workflow" : Vm.PreviewArtifact?.Title ?? Vm.PreviewChart?.Spec.Title ?? Vm.PreviewItem?.Name ?? "Workspace")</h2>
@@ -279,7 +295,7 @@
                 }
                 else if (Vm.PreviewItem is { } preview)
                 {
-                    <div class="preview-content @(Vm.PreviewWorkflow is not null ? "preview-workflow" : "")">
+                    <div class="preview-content @(Vm.PreviewWorkflow is not null || Vm.PreviewRunActive ? "preview-workflow" : "")">
                         @if (Vm.PreviewLoading) { <Skeleton Kind="list" Rows="3" /> }
                         else if (Vm.PreviewError is not null) { <p role="alert">@Vm.PreviewError</p><button class="dcbtn" @onclick="() => Vm.OpenPreviewAsync(preview)">Try again</button> }
                         else if (preview.Kind == "workflow-run")
@@ -313,7 +329,11 @@
                                         <button class="dcbtn" aria-pressed="@(!Vm.ShowPreviewResult)" @onclick="Vm.ShowRunSteps">Steps and logs</button>
                                     </div>
                                 }
-                                @if (Vm.ShowPreviewResult)
+                                @if (Vm.PreviewRunActive)
+                                {
+                                    <ChainPipeline Run="run" InspectActions="true" OnStepClick="Vm.SelectPreviewStepAsync" />
+                                }
+                                else if (Vm.ShowPreviewResult)
                                 {
                                     <section class="preview-step-output" aria-label="Workflow result" role="region">
                                         <h3>Workflow result · @run.Status</h3>
@@ -339,32 +359,9 @@
                                         }
                                     }
                                 </nav>
-                                @if (Vm.PreviewStep is { } selected)
-                                {
-                                    <section class="preview-step-output" aria-label="Step output" @key="(run.Id, selected.Index)">
-                                        <SubWorkflowRunLink ProjectId="ProjectId" Step="selected" />
-                                        <h3>Step @(selected.Index + 1) · @selected.JobName</h3>
-                                        @if (selected.ActionType == "qemu")
-                                        { <VirtualMachineReplay Run="run" Step="selected.Index" /> }
-                                        @if (selected.Error is { } stepError) { <p role="alert">@stepError</p> }
-                                        @if (selected.Output is { } output) { <RunOutput Value="@Vm.Presentation.Json(output)" Label="Step output" /> }
-                                        @if (selected.Provider is { } provider) { <p class="preview-description">@provider @selected.ExternalId</p> }
-                                        @if (selected.AgentActivity is { Count: > 0 })
-                                        { <WorkflowAgentActivity Step="selected" OnRunClick="Vm.OpenPreviewStepLogsAsync" /> }
-                                        @if (Vm.PreviewStepError is { } outputError) { <p role="alert">@outputError</p> }
-                                        @if (Vm.PreviewStepRun is { } jobRun)
-                                        {
-                                            @foreach (var shard in jobRun.ShardResults.Where(x => x.Artifact is not null))
-                                            { <RunOutput Value="@Vm.Presentation.Json(shard.Artifact!)" Label="@($"Shard {shard.Index + 1} output")" /> }
-                                            @if (jobRun.ReduceResult?.Artifact is { } reduced) { <RunOutput Value="@Vm.Presentation.Json(reduced)" Label="Reduce output" /> }
-                                            <JobRunLogs @key="jobRun.Id" Run="jobRun" />
-                                        }
-                                        else if (selected.Output is null && selected.AgentActivity is not { Count: > 0 } && Vm.PreviewStepError is null)
-                                        { <p class="preview-description">@(selected.Status is "Pending" or "Running" ? "Waiting for step output… Updates appear here as the step runs." : "No output was recorded for this step.")</p> }
-                                    </section>
+                                @StepOutput(run)
                                 }
-                                }
-                                @if (!Vm.ShowPreviewResult && run.FinalOutput is { Length: > 0 } finalOutput)
+                                @if (!Vm.PreviewRunActive && !Vm.ShowPreviewResult && run.FinalOutput is { Length: > 0 } finalOutput)
                                 { <details class="job-source"><summary>@(run.FinishedAt is null ? "Current workflow output" : "Final workflow output")</summary><RunOutput Value="@Vm.Presentation.Json(finalOutput)" /></details> }
                             }
                             else if (Vm.PreviewSubmission is { } receipt)
@@ -372,6 +369,8 @@
                                 <p class="preview-description">Submitted @Vm.Presentation.DateTime(receipt.SubmittedAt)</p>
                                 @if (receipt.Error is { } error) { <p role="alert">@error</p> }
                                 <p class="preview-description">@(receipt.FinishedAt is null ? "Waiting for a worker. Steps and output will appear here automatically." : "This submission ended before a workflow run was available.")</p>
+                                @if (Vm.PreviewRunActive && Vm.PreviewWorkflow is { } queuedWorkflow)
+                                { <ChainCanvas Stages="queuedWorkflow.Stages" ReadOnly="true" /> }
                             }
                         }
                         else if (Vm.PreviewWorkflow is { } workflow)
@@ -483,6 +482,10 @@
 {
     <div class="dcmodal-overlay"><section class="dcmodal" role="dialog" aria-modal="true" aria-labelledby="@(Vm.ViewId + "-delete-chat-title")"><div class="dcmodal-head"><h3 id="@(Vm.ViewId + "-delete-chat-title")">Delete session?</h3></div><div class="dcmodal-body">This removes the session and its images. Project memory and completed actions are kept.</div><div class="dcmodal-foot"><button class="dcbtn" @onclick="() => Vm.ConfirmDelete = false">Cancel</button><button class="dcbtn" @onclick="Vm.DeleteAsync">Delete</button></div></section></div>
 }
+@if (Vm.WorkflowReviewId is { } reviewWorkflowId)
+{
+    <JobChains @key="reviewWorkflowId" ProjectId="ProjectId" WorkflowRouteId="reviewWorkflowId" EditorDepth="1" OnClose="Vm.CloseWorkflowReviewAsync" />
+}
 @if (Vm.WorkflowRunPrompt is { } runPrompt)
 {
     <WorkflowRunDialog Vm="runPrompt" />
@@ -536,6 +539,50 @@
 }
 
 @code {
+    private ElementReference _logsTab, _chatTab;
+    private async Task OnRunTabKeyDownAsync(KeyboardEventArgs args)
+    {
+        bool? showChat = args.Key switch
+        {
+            "ArrowLeft" or "ArrowRight" => Vm.ShowRunLogs,
+            "Home" => false,
+            "End" => true,
+            _ => null
+        };
+        if (showChat is not { } selected) return;
+        Vm.ShowRunChat(selected);
+        await (selected ? _chatTab : _logsTab).FocusAsync();
+    }
+
+    private RenderFragment StepOutput(ChainRunView run) => @<text>
+    @if (Vm.PreviewStep is { } selected)
+    {
+        <section class="preview-step-output" aria-label="Step output" @key="(run.Id, selected.Index)">
+            <SubWorkflowRunLink ProjectId="ProjectId" Step="selected" />
+            <h3>Step @(selected.Index + 1) · @selected.JobName</h3>
+            @if (selected.ActionType == "qemu")
+            { <VirtualMachineReplay Run="run" Step="selected.Index" /> }
+            @if (selected.Error is { } stepError) { <p role="alert">@stepError</p> }
+            @if (selected.Output is { } output) { <RunOutput Value="@Vm.Presentation.Json(output)" Label="Step output" /> }
+            @if (selected.Provider is { } provider) { <p class="preview-description">@provider @selected.ExternalId</p> }
+            @if (selected.AgentActivity is { Count: > 0 })
+            { <WorkflowAgentActivity Step="selected" OnRunClick="Vm.OpenPreviewStepLogsAsync" /> }
+            @if (Vm.PreviewStepError is { } outputError) { <p role="alert">@outputError</p> }
+            @if (Vm.PreviewStepRun is { } jobRun)
+            {
+                @foreach (var shard in jobRun.ShardResults.Where(x => x.Artifact is not null))
+                { <RunOutput Value="@Vm.Presentation.Json(shard.Artifact!)" Label="@($"Shard {shard.Index + 1} output")" /> }
+                @if (jobRun.ReduceResult?.Artifact is { } reduced) { <RunOutput Value="@Vm.Presentation.Json(reduced)" Label="Reduce output" /> }
+                <JobRunLogs @key="jobRun.Id" Run="jobRun" />
+            }
+            else if (selected.Output is null && selected.AgentActivity is not { Count: > 0 } && Vm.PreviewStepError is null)
+            { <p class="preview-description">@(selected.Status is "Pending" or "Running" ? "Waiting for step output… Updates appear here as the step runs." : "No output was recorded for this step.")</p> }
+        </section>
+    }
+    else if (Vm.PreviewRunActive)
+    { <p class="preview-description" role="status">Waiting for step output… Updates appear here as the workflow runs.</p> }
+    </text>;
+
     [Parameter] public Guid ProjectId { get; set; }
     [Parameter] public Guid? RunId { get; set; }
     [Parameter] public Guid? SubmissionId { get; set; }
@@ -599,7 +646,7 @@
             if (ct.IsCancellationRequested) return;
             _ = RefreshChartsAsync(ct);
         }
-        if (_focusComposer && Vm.ChatOpen)
+        if (_focusComposer && Vm.ChatOpen && !Vm.ShowRunLogs)
         {
             _focusComposer = false;
             await _composer.FocusAsync();

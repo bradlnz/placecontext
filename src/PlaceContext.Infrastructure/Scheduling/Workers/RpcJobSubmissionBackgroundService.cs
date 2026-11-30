@@ -20,7 +20,7 @@ public sealed class RpcJobSubmissionBackgroundService(
     ILogger<RpcJobSubmissionBackgroundService> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(2);
     private readonly int _maxConcurrent = Math.Clamp(
         configuration.GetValue<int?>("PlaceContext:Scheduling:MaxConcurrentApiJobs") ?? 4, 1, 64);
     private readonly string _instanceId = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -151,10 +151,12 @@ public sealed class RpcJobSubmissionBackgroundService(
                     : encryptor.Unprotect(run.ProtectedPayload, IDataEncryptor.Purpose.PendingRun);
                 var runner = scope.ServiceProvider.GetRequiredService<IJobRunner>();
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var heartbeat = HeartbeatAsync(run.Id, linked.Token);
+                using var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var heartbeat = HeartbeatAsync(run.Id, execution, linked.Token);
                 try
                 {
-                    var result = await runner.RunAsync(run.JobId, input, run.RunId, ct: ct);
+                    execution.Token.ThrowIfCancellationRequested();
+                    var result = await runner.RunAsync(run.JobId, input, run.RunId, ct: execution.Token);
                     await FinishAsync(run, result.Status, ct);
                 }
                 finally
@@ -165,6 +167,10 @@ public sealed class RpcJobSubmissionBackgroundService(
                         await heartbeat;
                     }
                     catch (OperationCanceledException) { }
+                    if (execution.IsCancellationRequested && !ct.IsCancellationRequested)
+                    {
+                        await service.CancelJobRunAsync(run.RunId, ct);
+                    }
                 }
             }
             finally
@@ -220,7 +226,7 @@ public sealed class RpcJobSubmissionBackgroundService(
                     THEN now() ELSE NULL END,
                 "ClaimedBy" = NULL, "ClaimedAt" = NULL
             WHERE "Id" = {run.Id} AND "TenantId" = {run.TenantId}
-              AND "RunId" = {run.RunId} AND "ClaimedBy" = {_instanceId}
+              AND "RunId" = {run.RunId} AND "ClaimedBy" = {_instanceId} AND "Status" = 'Running'
             """, ct);
     }
 
@@ -240,23 +246,28 @@ public sealed class RpcJobSubmissionBackgroundService(
                 "NextAttemptAt" = now() + interval '10 seconds',
                 "FinishedAt" = CASE WHEN "Attempts" + 1 >= 3 THEN now() ELSE NULL END
             WHERE "Id" = {run.Id} AND "TenantId" = {run.TenantId}
-              AND "RunId" = {run.RunId} AND "ClaimedBy" = {_instanceId}
+              AND "RunId" = {run.RunId} AND "ClaimedBy" = {_instanceId} AND "Status" = 'Running'
             """, ct);
     }
 
-    private async Task HeartbeatAsync(Guid id, CancellationToken ct)
+    private async Task HeartbeatAsync(Guid id, CancellationTokenSource execution, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(HeartbeatInterval);
-        while (await timer.WaitForNextTickAsync(ct))
+        do
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE rpc_job_submissions SET "HeartbeatAt" = now()
-                    WHERE "Id" = {id} AND "ClaimedBy" = {_instanceId}
+                    WHERE "Id" = {id} AND "ClaimedBy" = {_instanceId} AND "Status" = 'Running'
                     """, ct);
+                if (updated == 0)
+                {
+                    await execution.CancelAsync();
+                    return;
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -267,6 +278,7 @@ public sealed class RpcJobSubmissionBackgroundService(
                 logger.LogWarning(ex, "Could not heartbeat job {Id}.", id);
             }
         }
+        while (await timer.WaitForNextTickAsync(ct));
     }
 
     private sealed record Claimed(Guid Id, Guid TenantId, Guid ProjectId,

@@ -11,9 +11,7 @@ namespace PlaceContext.Infrastructure.Tests;
 /// - Docker (or compatible runtime) installed and reachable on the PATH.
 /// - Any accessible container image (tests use "alpine" as a generic stand-in).
 ///
-/// SKIPPED in CI because the infrastructure integration suite is not run in the standard
-/// <c>dotnet test</c> pass (consistent with the repo's pattern for Docker-dependent tests).
-/// Run them manually when validating the adapter against a live docker daemon.
+/// Opt in with PLACECONTEXT_CONTAINER_SMOKE=1 when validating against a live Docker daemon.
 /// </summary>
 public class ContainerWorkloadRunnerTests
 {
@@ -28,7 +26,7 @@ public class ContainerWorkloadRunnerTests
         return new ContainerWorkloadRunner(Options.Create(opts));
     }
 
-    [Fact(Skip = "Requires Docker daemon and 'alpine' image pulled locally")]
+    [ContainerDockerFact]
     public async Task Success_exit_returns_exit_zero_and_captures_stdout()
     {
         var sut = BuildSut();
@@ -47,7 +45,7 @@ public class ContainerWorkloadRunnerTests
         Assert.NotNull(result);
     }
 
-    [Fact(Skip = "Requires Docker daemon and 'alpine' image pulled locally")]
+    [ContainerDockerFact]
     public async Task Artifact_file_is_read_when_present()
     {
         var sut = BuildSut();
@@ -65,7 +63,7 @@ public class ContainerWorkloadRunnerTests
         Assert.NotNull(result);
     }
 
-    [Fact(Skip = "Requires Docker daemon")]
+    [ContainerDockerFact]
     public async Task CancellationToken_cancels_long_running_container()
     {
         var sut = BuildSut();
@@ -83,7 +81,7 @@ public class ContainerWorkloadRunnerTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.RunAsync(request, cts.Token));
     }
 
-    [Fact(Skip = "Requires Docker daemon and 'node:22-slim' image pulled locally")]
+    [ContainerDockerFact]
     public async Task CodeWorkload_node_runs_source_and_returns_artifact()
     {
         var sut = BuildSut();
@@ -110,7 +108,7 @@ public class ContainerWorkloadRunnerTests
         Assert.NotNull(result.Artifact);
     }
 
-    [Fact(Skip = "Requires Docker daemon and internet access (builds a warm image from PyPI)")]
+    [ContainerDockerFact]
     public async Task A_manifest_workload_bakes_the_warm_image_once_and_reuses_it_afterwards()
     {
         var sut = BuildSut();

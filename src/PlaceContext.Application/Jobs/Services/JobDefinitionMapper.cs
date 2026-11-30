@@ -26,7 +26,7 @@ public static class JobDefinitionMapper
         r.ReturnFileName,
         r.RetryCount,
         r.RetryDelaySeconds,
-        McpConnectionIds: r.McpConnectionIds);
+        McpConnectionIds: r.McpConnectionIds, SdkPackage: r.SdkPackage, SdkFunction: r.SdkFunction);
 
     public static UpdateJobCommand ToUpdateCommand(Guid jobId, JobRequest r) => new(
         jobId, r.Name, r.Description,
@@ -47,7 +47,7 @@ public static class JobDefinitionMapper
         r.ReturnFileName,
         r.RetryCount,
         r.RetryDelaySeconds,
-        McpConnectionIds: r.McpConnectionIds);
+        McpConnectionIds: r.McpConnectionIds, SdkPackage: r.SdkPackage, SdkFunction: r.SdkFunction);
 
     private static IReadOnlyList<CodeFileDto>? ToCodeFiles(IReadOnlyList<JobCodeFile>? files)
         => files?.Select(f => new CodeFileDto(f.Path, f.Content)).ToList();
@@ -80,6 +80,6 @@ public static class JobDefinitionMapper
         v.RetryCount,
         v.RetryDelaySeconds,
         v.McpConnectionIds.ToList(),
-        v.CreatedAt, v.UpdatedAt);
+        v.CreatedAt, v.UpdatedAt, v.SdkPackage, v.SdkFunction);
 
 }

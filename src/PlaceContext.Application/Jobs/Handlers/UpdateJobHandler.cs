@@ -26,7 +26,7 @@ public sealed class UpdateJobHandler : ICommandHandler<UpdateJobCommand, JobView
 
         var mapSource = WorkloadSourceResolver.ResolveRequired(
             command.MapImage, command.MapRuntimeId, command.MapSource, command.MapEntrypoint, command.MapFiles,
-            parameterContext: "Map");
+            parameterContext: "Map", sdkPackage: command.SdkPackage, sdkFunction: command.SdkFunction);
 
         var mapSpec = new MapSpec(mapSource, command.InputPayloads, command.MapEnv);
 

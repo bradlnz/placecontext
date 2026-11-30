@@ -17,7 +17,10 @@ public sealed partial class BuildChatViewModel
     public JobChainSubmission? PreviewSubmission { get; private set; }
     public string? PreviewRunStatus => PreviewRun?.Status ?? PreviewSubmission?.Status;
     private CancellationTokenSource? _previewPolling;
-    private bool PreviewRunActive => PreviewRunStatus is "Queued" or "Running" or "Waiting" or "Retrying" or "AwaitingInput";
+    public bool PreviewRunActive => PreviewRunStatus is "Queued" or "Running" or "Waiting" or "Retrying" or "AwaitingInput";
+    private bool _runChatOpen;
+    public bool ShowRunLogs => PreviewRunActive && !_runChatOpen;
+    public void ShowRunChat(bool show) { _runChatOpen = show; NotifyStateChanged(); }
     private int? _previewStepIndex;
     private Guid? _previewChildRunId;
     private int _previewStepVersion;
@@ -35,6 +38,7 @@ public sealed partial class BuildChatViewModel
             return;
         }
         ShowPreviewResult = false;
+        _runChatOpen = false;
         _previewStepIndex = step.Index;
         _previewChildRunId = null;
         PreviewStepRun = null;
@@ -171,7 +175,7 @@ public sealed partial class BuildChatViewModel
         var call = Conversation.Messages.OfType<JsonNode>().SelectMany(Calls)
                     .FirstOrDefault(x => x["id"]?.ToString() == callId);
         var function = call?["function"]?["name"]?.ToString();
-        if (function is not ("project_context" or "list_workflows" or "get_workflow" or "save_workflow"
+        if (function is not ("project_context" or "list_workflows" or "get_workflow" or "save_workflow" or "create_data_pipeline"
             or "list_jobs" or "get_job" or "save_job" or "run_workflow" or "list_workflow_runs" or "list_artifacts"))
         {
             return [];
@@ -196,7 +200,7 @@ public sealed partial class BuildChatViewModel
                 }
                 string? Read(string key) => obj.FirstOrDefault(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value?.ToString();
                 var name = Read("name") ?? Read("chainName") ?? Read("title");
-                if (Guid.TryParse(Read("id"), out var parsed) && parsed != Guid.Empty)
+                if (Guid.TryParse(Read(function == "create_data_pipeline" ? "workflowId" : "id"), out var parsed) && parsed != Guid.Empty)
                 {
                     items.Add(new(parsed, kind, name ?? (kind == "workflow-run" ? "Workflow run" : kind == "workflow" ? "Workflow" : "Job"),
                         Guid.TryParse(Read("chainId"), out var workflowId) ? workflowId : null,
@@ -213,7 +217,7 @@ public sealed partial class BuildChatViewModel
                     return;
                 }
                 Add(value, function == "list_artifacts" ? "artifact" : function is "run_workflow" or "list_workflow_runs" ? "workflow-run"
-                    : function.Contains("workflow", StringComparison.Ordinal) ? "workflow" : "job");
+                    : function == "create_data_pipeline" || function.Contains("workflow", StringComparison.Ordinal) ? "workflow" : "job");
             }
             ApplyToolContext();
             return items.DistinctBy(x => (x.Kind, x.Id)).ToArray();
@@ -347,6 +351,7 @@ public sealed partial class BuildChatViewModel
             }
             var run = await service.GetChainRunAsync(item.Id, ct);
             JobChainSubmission? receipt = null;
+            JobChainView? queuedWorkflow = null;
             var name = run?.ChainName ?? "Workflow run";
             var workflowId = run?.ChainId ?? Guid.Empty;
             if (run is not null && (run.Id != item.Id || run.ProjectId != projectId || (item.WorkflowId is { } expected && run.ChainId != expected)))
@@ -365,6 +370,7 @@ public sealed partial class BuildChatViewModel
                     .SingleOrDefault(x => x.Id == receipt.ChainId && x.ProjectId == projectId) ?? throw new InvalidOperationException();
                 name = workflow.Name;
                 workflowId = workflow.Id;
+                queuedWorkflow = workflow;
             }
             var canRespond = submissions is not null && await permissions.HasAsync(Permission.JobsRun, ct);
             if (version != _previewVersion || ct.IsCancellationRequested)
@@ -372,6 +378,7 @@ public sealed partial class BuildChatViewModel
                 return;
             }
             PreviewRun = run;
+            PreviewWorkflow = queuedWorkflow;
             if (run?.FinishedAt is not null && _resultOpenedForRun != run.Id)
             {
                 ShowPreviewResult = true;
@@ -393,6 +400,7 @@ public sealed partial class BuildChatViewModel
                 return;
             }
             PreviewRun = null;
+            PreviewWorkflow = null;
             PreviewSubmission = null;
             PreviewStepRun = null;
             PreviewError = "Could not load this run. It may have been removed or access is restricted. Try again to reconnect.";
@@ -418,6 +426,7 @@ public sealed partial class BuildChatViewModel
 
     public void ClosePreview()
     {
+        WorkflowReviewId = null;
         WorkflowSelectedForRun = PreparingWorkflowRun = false;
         WorkflowRunPrompt = null;
         WorkflowRunError = null;
@@ -439,6 +448,7 @@ public sealed partial class BuildChatViewModel
         _previewPolling?.Dispose();
         _previewPolling = null;
         ShowPreviewResult = false;
+        _runChatOpen = false;
         _resultOpenedForRun = null;
         PreviewRun = null;
         SyncHumanInput();
@@ -455,6 +465,7 @@ public sealed partial class BuildChatViewModel
     }
     private void ResetWorkspace()
     {
+        _reviewedWorkflowCall = null;
         CloseTileEditor();
         _handledWorkflowPicker = 0;
         AgentOpen = false;
@@ -477,7 +488,7 @@ public sealed partial class BuildChatViewModel
     }
     private async Task AutoPreviewAsync()
     {
-        if (AgentOpen || WorkflowPickerOpen || PreviewLoading || _workspaceVisible == false)
+        if (AgentOpen || WorkflowPickerOpen || WorkflowReviewId is not null || PreviewLoading || _workspaceVisible == false)
         {
             return;
         }
@@ -487,6 +498,24 @@ public sealed partial class BuildChatViewModel
             _handledWorkflowPicker = Conversation.Messages.Count;
             await OpenWorkflowPickerAsync();
             return;
+        }
+        if (!Busy)
+        {
+            foreach (var message in Conversation.Messages.OfType<JsonNode>().Reverse().TakeWhile(x => Role(x) != "user").Where(x => Role(x) == "tool"))
+            {
+                var items = ResultItems(message);
+                if (items.Any(x => x.Kind == "workflow-run")) break;
+                var call = message["tool_call_id"]?.ToString();
+                if (!Conversation.Messages.OfType<JsonNode>().SelectMany(Calls).Any(x => x["id"]?.ToString() == call
+                    && x["function"]?["name"]?.ToString() is "save_workflow" or "create_data_pipeline")) continue;
+                if (call == _reviewedWorkflowCall) break;
+                if (items.FirstOrDefault(x => x.Kind == "workflow") is not { } workflow) continue;
+                _reviewedWorkflowCall = call;
+                await OpenPreviewAsync(workflow);
+                if (PreviewWorkflow?.Id == workflow.Id) WorkflowReviewId = workflow.Id;
+                NotifyStateChanged();
+                return;
+            }
         }
         foreach (var message in Conversation.Messages.OfType<JsonNode>().Reverse().Where(x => Role(x) == "tool"))
         {

@@ -29,19 +29,8 @@ public sealed partial class JobChainsViewModel
     public string EditorView { get; set; } = "canvas";
     public string EdName { get; set; } = "";
     public string EdDescription { get; set; } = "";
-    public WorkflowReadinessReport? Readiness
-    {
-        get; private set;
-    }
-
     private IReadOnlyList<JobChainStageView> SaveableStageViews() => BuildCanvasStageViews()
         .Where(stage => stage.Jobs.Count > 0 || stage.Action is not null).ToArray();
-
-    public void CheckReadiness()
-    {
-        Readiness = WorkflowReadiness.Evaluate(ProjectId, SaveableStageViews(), Jobs ?? []);
-        NotifyStateChanged();
-    }
 
     private DateTimeOffset? _openedWorkflowUpdatedAt;
     public List<List<Guid>> EdStages { get; } = new();
@@ -185,7 +174,6 @@ public sealed partial class JobChainsViewModel
     {
         NavigateToWorkflow(null);
         _openedWorkflowUpdatedAt = null;
-        Readiness = null;
         EditChainId = null;
         EdName = name ?? "";
         EdDescription = "";
@@ -221,7 +209,6 @@ public sealed partial class JobChainsViewModel
         ChainRuns = null;
         EditChainId = chain.Id;
         _openedWorkflowUpdatedAt = chain.UpdatedAt;
-        Readiness = null;
         EdName = chain.Name;
         EdDescription = chain.Description ?? "";
         EdStages.Clear();
@@ -341,7 +328,7 @@ public sealed partial class JobChainsViewModel
         {
             return;
         }
-        _navigation.NavigateTo(uri, replace: true);
+        _navigation.NavigateTo(uri);
     }
 
     private static string NormalizeEditorView(string? view) => view?.ToLowerInvariant() switch
@@ -1275,11 +1262,12 @@ public sealed partial class JobChainsViewModel
         // If the metadata catalogue is loaded, fail closed on unresolved source jobs.
         // Test-only/minimal callers without a catalogue still rely on server-side
         // CreateJobChainHandler.ValidateStepsAsync for authoritative job ownership.
-        Readiness = Jobs is null ? null
+        var readiness = Jobs is null ? null
             : WorkflowReadiness.Evaluate(ProjectId, SaveableStageViews(), Jobs);
-        if (Readiness is { Ready: false })
+        if (readiness is { Ready: false })
         {
-            EditorError = "Resolve the readiness errors before saving this workflow.";
+            EditorError = string.Join(" ", readiness.Findings.Where(finding => finding.Severity == "error")
+                .Select(finding => $"{finding.Title}: {finding.Detail}"));
             NotifyStateChanged();
             return;
         }

@@ -1,0 +1,372 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace PlaceContext.Sdk;
+
+public sealed class PlaceContextApp
+{
+    private readonly string package;
+    private SdkConfig? _config;
+    private readonly List<(string Key, string Workflow, StepAttribute Step)> _placements = [];
+
+    public PlaceContextApp(string package, SdkConfig? config = null)
+    {
+        this.package = package;
+        if (config is not null) { Configure(config); }
+    }
+
+    public PlaceContextApp Configure(SdkConfig config)
+    {
+        config.Validate();
+        _config = config;
+        return this;
+    }
+
+    private Task<JsonNode> RequestAsync(string path, JsonNode payload, CancellationToken ct = default)
+    {
+        var config = _config ?? throw new InvalidOperationException("Configure the SDK endpoint, project ID and API key first.");
+        return PostAsync(config.Endpoint, config.ProjectId, config.ApiKey, path, payload, ct);
+    }
+
+    public Task<JsonNode> SyncAsync(bool overwrite = false, CancellationToken ct = default)
+        => RequestAsync($"code/sync?overwrite={overwrite.ToString().ToLowerInvariant()}", Manifest(), ct);
+
+    public Task<JsonNode> InvokePathAsync(string path, object input, CancellationToken ct = default)
+        => RequestAsync("code/invoke", new JsonObject { ["package"] = package, ["path"] = path,
+            ["input"] = JsonSerializer.SerializeToNode(input, Json) }, ct);
+
+    public Task<JsonNode> CancelAsync(JsonNode run, CancellationToken ct = default)
+        => RequestAsync("code/cancel", run.DeepClone(), ct);
+
+    public Task<JsonNode> GetRunAsync(JsonNode run, CancellationToken ct = default)
+        => RequestAsync("code/status", run.DeepClone(), ct);
+
+    private readonly Dictionary<string, (MethodInfo Method, object? Target, JsonObject Definition)> _jobs = [];
+    private readonly Dictionary<string, WorkflowAttribute> _workflows = [];
+    private readonly Dictionary<string, JsonObject?> _steps = [];
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public PlaceContextApp Register<T>(T? target = default)
+    {
+        var workflow = typeof(T).GetCustomAttribute<WorkflowAttribute>();
+        if (workflow is not null)
+        {
+            _steps.Add(workflow.Key, null);
+            _workflows.Add(workflow.Key, workflow);
+        }
+        foreach (var method in typeof(T).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
+        {
+            var declarations = method.GetCustomAttributes().Where(a => a is JobAttribute
+                or HumanInTheLoopAttribute or AgentInTheLoopAttribute or AgentTaskAttribute).ToArray();
+            if (declarations.Length == 0)
+            {
+                if (method.GetCustomAttributes<StepAttribute>().Any()) { throw new ArgumentException("Steps require a job, human or agent declaration."); }
+                continue;
+            }
+            if (declarations.Length != 1 || method.ContainsGenericParameters || (!method.IsStatic && target is null))
+            {
+                throw new ArgumentException($"{method.Name} needs one declaration and a target for instance methods; generic methods are unsupported.");
+            }
+            var key = declarations[0] switch
+            {
+                JobAttribute value => value.Key,
+                HumanInTheLoopAttribute value => value.Key,
+                AgentInTheLoopAttribute value => value.Key,
+                AgentTaskAttribute value => value.Key,
+                _ => throw new ArgumentException("Unknown declaration.")
+            };
+            foreach (var placement in method.GetCustomAttributes<StepAttribute>())
+            {
+                if (workflow is null) { throw new ArgumentException("Step methods require a [Workflow] class."); }
+                _placements.Add((key, workflow.Key, placement));
+            }
+            switch (declarations[0])
+            {
+                case JobAttribute job:
+                    var parameters = new JsonArray();
+                    var defaults = new JsonObject();
+                    foreach (var p in method.GetParameters())
+                    {
+                        if (p.ParameterType == typeof(CancellationToken)) { continue; }
+                        if (p.ParameterType.IsByRef || p.GetCustomAttribute<ParamArrayAttribute>() is not null)
+                        {
+                            throw new ArgumentException("Jobs require named value parameters.");
+                        }
+                        parameters.Add(new JsonObject { ["name"] = p.Name, ["type"] = InputType(p.ParameterType), ["required"] = !p.HasDefaultValue });
+                        if (p.HasDefaultValue)
+                        {
+                            defaults[p.Name!] = JsonSerializer.SerializeToNode(p.DefaultValue, Json);
+                        }
+                    }
+                    _steps.Add(job.Key, new JsonObject { ["type"] = "job", ["job"] = job.Key });
+                    _jobs.Add(job.Key, (method, target, new JsonObject { ["key"] = job.Key, ["name"] = job.Name ?? job.Key,
+                        ["description"] = job.Description, ["parameters"] = parameters, ["defaults"] = defaults }));
+                    break;
+                case HumanInTheLoopAttribute human:
+                    _steps.Add(human.Key, new JsonObject { ["type"] = "humanInput", ["instructions"] = human.Instructions,
+                        ["responseField"] = human.ResponseField, ["responseType"] = human.ResponseType, ["agentProvider"] = "external" });
+                    break;
+                case AgentInTheLoopAttribute agent:
+                    _steps.Add(agent.Key, new JsonObject { ["type"] = "agentInput", ["instructions"] = agent.Instructions,
+                        ["responseField"] = agent.ResponseField, ["agentProvider"] = agent.Provider, ["connectionId"] = agent.ConnectionId,
+                        ["model"] = agent.Model, ["agentId"] = agent.AgentId });
+                    break;
+                case AgentTaskAttribute task:
+                    _steps.Add(task.Key, new JsonObject { ["type"] = "agentTask", ["instructions"] = task.Instructions,
+                        ["responseField"] = task.ResponseField, ["agentProvider"] = "automatic", ["connectionId"] = task.ConnectionId,
+                        ["model"] = task.Model, ["agentId"] = task.AgentId });
+                    break;
+            }
+        }
+        return this;
+    }
+
+    private static string InputType(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(string))
+        {
+            return "text";
+        }
+        if (type == typeof(bool))
+        {
+            return "checkbox";
+        }
+        if (type == typeof(Guid))
+        {
+            return "uuid";
+        }
+        if (type == typeof(DateOnly))
+        {
+            return "date";
+        }
+        if (type == typeof(int) || type == typeof(long) || type == typeof(short))
+        {
+            return "integer";
+        }
+        if (type == typeof(double) || type == typeof(float) || type == typeof(decimal))
+        {
+            return "number";
+        }
+        return "json";
+    }
+
+    public JsonObject Manifest()
+    {
+        if (_placements.Any(p => !_workflows.ContainsKey(p.Workflow)))
+        {
+            throw new ArgumentException("A step references an undeclared workflow.");
+        }
+        var workflows = new JsonArray();
+        foreach (var (key, attribute) in _workflows)
+        {
+            var steps = _placements.Where(p => p.Workflow == key).OrderBy(p => p.Step.Order).ToArray();
+            if (steps.Length == 0 || steps.Any(p => p.Step.Order < 1) || steps.Select(p => p.Step.Order).Distinct().Count() != steps.Length)
+            {
+                throw new ArgumentException($"Workflow '{key}' requires steps with unique positive orders.");
+            }
+            var definitions = new JsonArray();
+            foreach (var (stepKey, _, step) in steps)
+            {
+                var definition = _steps[stepKey]!.DeepClone().AsObject();
+                definition["when"] = step.When;
+                definitions.Add(definition);
+            }
+            workflows.Add(new JsonObject { ["key"] = key, ["name"] = attribute.Name ?? key,
+                ["description"] = attribute.Description, ["steps"] = definitions });
+        }
+        return new JsonObject { ["version"] = 1, ["package"] = package,
+            ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
+    }
+
+    public async Task<JsonNode> SyncAsync(string url, Guid projectId, string apiKey, bool overwrite = false, CancellationToken ct = default)
+    {
+        Configure(new(url, projectId, apiKey));
+        return await SyncAsync(overwrite, ct);
+    }
+
+    private static async Task<JsonNode> PostAsync(string url, Guid projectId, string apiKey, string path, JsonNode payload, CancellationToken ct)
+    {
+        var uri = new Uri(url);
+        if (uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Provide an HTTP(S) server URL without credentials, query, or fragment.");
+        }
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{url.TrimEnd('/')}/api/v1/projects/{projectId}/{path}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        request.Content = JsonContent.Create(payload);
+        using var response = await http.SendAsync(request, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException($"PlaceContext request failed ({(int)response.StatusCode}): {body}", null, response.StatusCode);
+        }
+        return JsonNode.Parse(body)!;
+    }
+
+    public async Task<object?> InvokeAsync(string key, JsonElement payload, CancellationToken ct = default)
+    {
+        if (payload.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("Job input must be a JSON object.");
+        }
+        var (method, target, _) = _jobs[key];
+        var arguments = method.GetParameters().Select(p => p.ParameterType == typeof(CancellationToken) ? (object)ct : payload.TryGetProperty(p.Name!, out var value)
+            ? value.Deserialize(p.ParameterType, Json) : p.HasDefaultValue ? p.DefaultValue
+            : throw new ArgumentException($"Missing input: {p.Name}")).ToArray();
+        var stdout = Console.Out;
+        try
+        {
+            Console.SetOut(Console.Error);
+            var result = method.Invoke(target, arguments);
+            if (result is Task task)
+            {
+                await task;
+                return task.GetType().GetProperty("Result")?.GetValue(task);
+            }
+            return result;
+        }
+        finally
+        {
+            Console.SetOut(stdout);
+        }
+    }
+
+    public async Task RunAsync(string[] args)
+    {
+        if (args.FirstOrDefault() is "invoke-path" or "cancel" or "status")
+        {
+            if (args.Length != (args[0] == "invoke-path" ? 4 : 3))
+            {
+                throw new ArgumentException("Usage: invoke-path URL PROJECT_ID PATH | cancel URL PROJECT_ID | status URL PROJECT_ID; JSON on stdin.");
+            }
+            Configure(new(args[1], Guid.Parse(args[2]), Environment.GetEnvironmentVariable("PLACECONTEXT_API_KEY") ?? ""));
+            var input = JsonNode.Parse(await Console.In.ReadToEndAsync())!;
+            var response = args[0] == "invoke-path" ? await InvokePathAsync(args[3], input)
+                : args[0] == "cancel" ? await CancelAsync(input) : await GetRunAsync(input);
+            Console.WriteLine(response.ToJsonString());
+            return;
+        }
+        if (args.FirstOrDefault() == "sync")
+        {
+            if (args.Length is not (3 or 4) || (args.Length == 4 && args[3] != "--overwrite"))
+            {
+                throw new ArgumentException("Usage: sync URL PROJECT_ID [--overwrite]; set PLACECONTEXT_API_KEY.");
+            }
+            var key = Environment.GetEnvironmentVariable("PLACECONTEXT_API_KEY")
+                ?? throw new InvalidOperationException("Set PLACECONTEXT_API_KEY.");
+            Console.WriteLine(await SyncAsync(args[1], Guid.Parse(args[2]), key, args.Length == 4));
+            return;
+        }
+        if (args.SequenceEqual(new[] { "manifest" }))
+        {
+            Console.WriteLine(Manifest().ToJsonString());
+            return;
+        }
+        if (args.FirstOrDefault() == "worker")
+        {
+            if (args.Length is not (3 or 4) || (args.Length == 4 && args[3] != "--once"))
+            {
+                throw new ArgumentException("Usage: worker URL PROJECT_ID [--once]; set PLACECONTEXT_API_KEY.");
+            }
+            using var stop = new CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+            try
+            {
+                await ServeAsync(args[1], Guid.Parse(args[2]), Environment.GetEnvironmentVariable("PLACECONTEXT_API_KEY")
+                    ?? throw new InvalidOperationException("Set PLACECONTEXT_API_KEY."), args.Length == 4, stop.Token);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            return;
+        }
+        if (args.Length == 2 && args[0] == "invoke")
+        {
+            var input = await Console.In.ReadToEndAsync();
+            Console.WriteLine(JsonSerializer.Serialize(await InvokeAsync(args[1], JsonSerializer.Deserialize<JsonElement>(input)), Json));
+            return;
+        }
+        throw new ArgumentException("Usage: manifest | sync URL PROJECT_ID [--overwrite] | worker URL PROJECT_ID [--once] | invoke FUNCTION");
+    }
+
+    public Task ServeAsync(bool once = false, CancellationToken ct = default)
+    {
+        var config = _config ?? throw new InvalidOperationException("Configure the SDK endpoint, project ID and API key first.");
+        return ServeAsync(config.Endpoint, config.ProjectId, config.ApiKey, once, ct);
+    }
+
+    public async Task ServeAsync(string url, Guid projectId, string apiKey, bool once = false, CancellationToken ct = default)
+    {
+        await SyncAsync(url, projectId, apiKey, ct: ct);
+        Console.Error.WriteLine($"SDK '{package}' connected. Functions execute in this process.");
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var claim = await PostAsync(url, projectId, apiKey, "sdk/claim", new JsonObject { ["package"] = package }, ct);
+            if (claim["work"] is not JsonObject work)
+            {
+                await Task.Delay(1000, ct);
+                continue;
+            }
+            JsonObject Lease() => new() { ["id"] = work["id"]!.DeepClone(), ["lease"] = work["lease"]!.DeepClone() };
+            using var invocationStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            Exception? heartbeatError = null;
+            using var heartbeatStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            async Task HeartbeatAsync()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        await Task.Delay(2000, heartbeatStop.Token);
+                        await PostAsync(url, projectId, apiKey, "sdk/heartbeat", Lease(), heartbeatStop.Token);
+                    }
+                }
+                catch (OperationCanceledException) when (heartbeatStop.IsCancellationRequested) { }
+                catch (Exception error)
+                {
+                    heartbeatError = error;
+                    await invocationStop.CancelAsync();
+                }
+            }
+            var heartbeat = HeartbeatAsync();
+            var completed = Lease();
+            try
+            {
+                var result = await Task.Run(() => InvokeAsync(work["function"]!.GetValue<string>(), work["input"]!.Deserialize<JsonElement>(), invocationStop.Token), ct);
+                completed["output"] = JsonSerializer.SerializeToNode(result, Json);
+            }
+            catch (Exception ex)
+            {
+                var message = ex.GetBaseException().Message;
+                completed["error"] = message[..Math.Min(message.Length, 4000)];
+            }
+            finally
+            {
+                await heartbeatStop.CancelAsync();
+                try { await heartbeat; }
+                catch (OperationCanceledException) when (heartbeatStop.IsCancellationRequested) { }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (heartbeatError is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict })
+            {
+                Console.Error.WriteLine($"SDK invocation cancelled: {work["id"]}.");
+            }
+            else if (heartbeatError is not null) { throw heartbeatError; }
+            else
+            {
+                try { await PostAsync(url, projectId, apiKey, "sdk/complete", completed, ct); }
+                catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Conflict) { }
+                Console.Error.WriteLine($"SDK finished {work["function"]} ({work["id"]}).");
+            }
+            if (once)
+            {
+                return;
+            }
+        }
+    }
+}

@@ -60,6 +60,12 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 }
 .preview-run-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
 .preview-run-status { font-size:13px; font-weight:600; }
+.run-pane-tabs { flex:none; margin-bottom:0; padding:0 12px; }
+.run-pane-tabs .dctab { min-height:44px; }
+.run-pane-tabs .dctab:focus-visible { outline-offset:-3px; }
+.run-pane-content { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
+.empty-chat .run-pane-content { flex:none; overflow:visible; }
+.run-logs .preview-step-output { border:0; padding:0; }
 .preview-run-steps { display:flex; flex-direction:column; gap:6px; margin:16px 0; }
 .preview-run-step { display:grid; grid-template-columns:26px minmax(0, 1fr) auto; align-items:center; gap:10px; width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); text-align:left; cursor:pointer; font:inherit; font-size:12px; }
 .preview-run-step strong { font-weight:500; overflow-wrap:anywhere; }
@@ -76,6 +82,7 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 .preview-workflow ::deep .chain-canvas { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .preview-workflow ::deep .canvas-toolbar,.preview-workflow ::deep .canvas-legend { flex: none; }
 .preview-workflow ::deep .canvas-viewport { flex: 1; min-height: 0; height: 0; }
+.preview-workflow ::deep .run-canvas .canvas-viewport { overflow-y:auto; }
 .preview-description { color: var(--text-3); font-size: 12px; line-height: 1.7; }
 .result-items { display: grid; gap: 8px; margin: 12px 0; }
 .result-items:empty { display: none; }
@@ -102,6 +109,9 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 @container (max-width: 899px) {
     .workspace-preview-open .chat-content { display: none; }
     .workspace-preview-open .build-workspace { visibility: visible; opacity: 1; }
+    .workflow-run-open .build-body { flex-direction:column; }
+    .workflow-run-open .chat-content { display:flex; flex:0 0 45%; }
+    .workflow-run-open .build-workspace { min-height:0; }
 }
 .dashboard-chart-expanded .chat-content,.dashboard-chart-expanded .build-divider { display:none; }
 .dashboard-chart-expanded .build-workspace { visibility:visible; opacity:1; }

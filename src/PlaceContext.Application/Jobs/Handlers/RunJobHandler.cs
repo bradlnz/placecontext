@@ -614,6 +614,9 @@ public sealed class RunJobHandler : ICommandHandler<RunJobCommand, JobRunDetailV
     {
         return source switch
         {
+            WorkloadSource.SdkWorkload sdk => new WorkloadRunRequest(
+                null, stdinPayload, env, artifactMounts, correlationId, null, null, null,
+                TimeoutSeconds: timeoutSeconds, SdkPackage: sdk.Package, SdkFunction: sdk.Function),
             WorkloadSource.ImageWorkload img => new WorkloadRunRequest(
                 Image: img.Image,
                 StdinPayload: stdinPayload,

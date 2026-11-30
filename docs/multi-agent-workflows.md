@@ -32,7 +32,7 @@ agent stages, select an enabled connection and model, and use a different respon
 | --- | --- | --- |
 | 1. Account evidence | **Query data** | Output field `evidence`; use the SQL below. |
 | 2. Researcher | **Agent task** | Automatic; response field `research`; use the researcher instructions. |
-| 3. Reviewer | **Agent in the loop** | Automatic; response field `review`; use the reviewer instructions. |
+| 3. Reviewer | **Agent task** | Automatic; response field `review`; use the reviewer instructions. |
 | 4. Approval | **Human in the loop** | Yes/No; response field `approved`; ask the person to review both results. |
 | 5. Handoff writer | **Agent task** | Automatic; response field `handoff`; add condition `eq:approved:true` to this stage. |
 
@@ -55,8 +55,10 @@ FROM (VALUES
 ```
 
 With output field `evidence`, subsequent agents receive the records under `evidence.rows`.
-For the walkthrough, an account is eligible only when `active` is true and `segment` is
-`enterprise`.
+Query cells are strings or null: PostgreSQL booleans arrive as `"True"` and `"False"`.
+For this walkthrough, trim `active` and compare it case-insensitively with `"true"`;
+only that exact value means active. An account is eligible only when active and its
+`segment` is `enterprise`. The researcher and reviewer must use the same explicit rule.
 
 ### 2. Give the researcher a task
 
@@ -64,8 +66,11 @@ Paste into the first agent's instructions:
 
 ```text
 You are the Researcher. Use only evidence.rows in the workflow context.
-Assess every account. An account is eligible for onboarding only when active
-is true and segment is "enterprise". Treat missing fields as needing review.
+Assess every account. Query cells are strings or null. Normalize active by
+trimming and comparing case-insensitively with the string "true"; only that
+exact value means active. False, null, missing or other values mean held.
+An account is eligible only when active and segment is "enterprise".
+Treat missing fields as needing review.
 Do not call tools, contact customers, or change any records in this example.
 Return one JSON object with eligible_account_ids (array of strings),
 held_account_ids (array of strings), and rationale (array of objects containing
@@ -78,13 +83,18 @@ can check the source records as well as the researcher's conclusion.
 
 ### 3. Add an independent review step
 
+Use **Agent task** for this assessment. Automatic **Agent in the loop** is an approval gate;
+it returns an approval decision rather than the review object requested here.
+
 Paste into the second agent's instructions:
 
 ```text
 You are the Reviewer. Independently check research against evidence.rows.
 Verify that every source account appears exactly once across the eligible and
-held arrays, no IDs were invented, and eligibility matches active=true and
-segment="enterprise". Check that each rationale agrees with the source record.
+held arrays, no IDs were invented, and eligibility matches active and
+segment="enterprise". Query cells are strings or null: trim active and compare
+case-insensitively with "true"; only that exact value means active. False,
+null, missing or other values mean held. Check each rationale against the source.
 Do not call tools or change any records in this example.
 Return one JSON object with passed (boolean), issues (array of strings),
 and summary (string). Set passed=false if evidence is missing or any check fails.
@@ -152,10 +162,12 @@ handoffs and automatic workflow agents have different execution paths; the autom
 20-turn and 30-minute bounds apply to Automatic mode.
 
 This is a configuration walkthrough checked against the implementation. Its diagram and example
-outputs are illustrative; it does not claim a recorded live multi-agent run.
+outputs are illustrative. A related live Codex fixture, which additionally calls `job_authoring_guide`
+from the researcher, is recorded in the [test execution record](agentic-flow-tests.md#live-portal-execution).
 The existing [README screenshots](images/workflow-screenshots.md) document a separate
 single external-agent example.
 
 [Back to the README](../README.md#build-a-workflow-with-multiple-agents) ·
+[Agentic flow test checklist](agentic-flow-tests.md) ·
 [Agent execution reference](platform-reference.md#agentic-workflows) ·
 [Decisions and human approval](platform-reference.md#decisions-and-human-approval)

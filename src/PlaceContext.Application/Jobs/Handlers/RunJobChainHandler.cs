@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 using PlaceContext.Application.Access;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Billing;
@@ -73,6 +74,7 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
     private readonly IRunAllowance? _allowance;
     private readonly IExecutionCapacity? _capacity;
     private readonly IWorkflowAgentRunner? _agentRunner;
+    private readonly IServiceScopeFactory? _scopes;
     private readonly ICurrentUser? _currentUser;
     private readonly PlaceContext.Application.ProjectData.IProjectDataReader? _dataReader;
 
@@ -87,8 +89,9 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
         IVirtualMachineEnvironmentRunner? qemu = null, IVirtualMachineReplayStore? qemuReplay = null,
         IChainQuestionGenerator? questions = null, IOutcomeReviewer? jev = null,
         IRunAllowance? allowance = null,
-        IExecutionCapacity? capacity = null, IWorkflowAgentRunner? agentRunner = null, ICurrentUser? currentUser = null, PlaceContext.Application.ProjectData.IProjectDataReader? dataReader = null, IContainerWorkflowRunner? containers = null, IDispatcher? dispatcher = null)
+        IExecutionCapacity? capacity = null, IWorkflowAgentRunner? agentRunner = null, ICurrentUser? currentUser = null, PlaceContext.Application.ProjectData.IProjectDataReader? dataReader = null, IContainerWorkflowRunner? containers = null, IDispatcher? dispatcher = null, IServiceScopeFactory? scopes = null)
     {
+        _scopes = scopes;
         _dispatcher = dispatcher;
         _containers = containers;
         _dataMappings = dataMappings;
@@ -1557,10 +1560,13 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
     private async Task<System.Text.Json.Nodes.JsonNode?> RunAgentUntilCancelledAsync(
         LoopChainAction action, ChainRun run, int step, string? payload, CancellationToken ct)
     {
-        if (_agentRunner is null) throw new InvalidOperationException("Automatic workflow agents are not configured.");
+        // Agent queries run concurrently with cancellation polling and progress writes on the parent scope.
+        await using var scope = _scopes?.CreateAsyncScope();
+        var agent = scope?.ServiceProvider.GetRequiredService<IWorkflowAgentRunner>() ?? _agentRunner
+            ?? throw new InvalidOperationException("Automatic workflow agents are not configured.");
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var progress = new System.Collections.Concurrent.ConcurrentQueue<AgentActivity>();
-        var task = _agentRunner.RunAsync(run.ProjectId, run.ChainId, run.Id, step, action, payload, execution.Token, progress.Enqueue);
+        var task = agent.RunAsync(run.ProjectId, run.ChainId, run.Id, step, action, payload, execution.Token, progress.Enqueue);
         async Task FlushAsync()
         {
             var changed = false;

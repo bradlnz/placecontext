@@ -1,4 +1,5 @@
 using PlaceContext.Application.Access.Models;
+using Microsoft.Extensions.DependencyInjection;
 using PlaceContext.Application.Build;
 using PlaceContext.Application.Billing;
 using PlaceContext.Application.Communications;
@@ -1901,14 +1902,81 @@ public class JobChainTests
         if (!cancel) Assert.Equal("completed", result.Steps[0].AgentActivity!.Last().Kind);
     }
 
-    private sealed class ProgressWorkflowAgent : IWorkflowAgentRunner
+    [Theory]
+    [InlineData("Succeeded")]
+    [InlineData("Failed")]
+    [InlineData("Cancelled")]
+    public async Task Agent_has_a_separate_scope_while_progress_is_saved_and_is_disposed_after_execution(string outcome)
     {
+        var agents = new List<ProgressWorkflowAgent>();
+        var services = new ServiceCollection();
+        services.AddScoped<IWorkflowAgentRunner>(_ =>
+        {
+            var agent = new ProgressWorkflowAgent();
+            agents.Add(agent);
+            return agent;
+        });
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var parent = provider.CreateAsyncScope();
+        var parentAgent = parent.ServiceProvider.GetRequiredService<IWorkflowAgentRunner>();
+        var chains = new InMemoryJobChainRepository();
+        var chain = JobChain.Create(ProjectId, "isolated agent", null,
+            [ChainStage.ForAction(new LoopChainAction(LoopChainAction.TaskType, "Build", "result",
+                agentProvider: LoopChainAction.AutomaticAgent, connectionId: Guid.NewGuid(), model: "test"))], T0);
+        await chains.AddAsync(chain);
+        var runs = new InMemoryChainRunRepository();
+        var handler = new RunJobChainHandler(chains, new InMemoryJobRepository(), runs, new RecordingUnitOfWork(),
+            new FakeClock(T0), new FakeJobRunner(new FakeRunDispatcher()), agentRunner: parentAgent,
+            scopes: provider.GetRequiredService<IServiceScopeFactory>());
+        var id = Guid.NewGuid();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var execution = handler.HandleAsync(new RunJobChainCommand(chain.Id, ChainRunId: id), timeout.Token);
+        try
+        {
+            Assert.Equal(2, agents.Count);
+            var active = agents[1];
+            Assert.NotSame(parentAgent, active);
+            ChainRun? saved;
+            do
+            {
+                await Task.Delay(20, timeout.Token);
+                saved = await runs.GetByIdAsync(id);
+            } while (saved?.Steps[0].AgentActivity?.Any(e => e.Kind == "model") != true);
+            Assert.False(execution.IsCompleted);
+            Assert.False(active.Disposed);
+            if (outcome == "Cancelled") saved.Complete(ChainRunStatus.Cancelled, saved.FinalOutput, T0);
+            else
+            {
+                active.Fail = outcome == "Failed";
+                active.Release.SetResult();
+            }
+            var result = await execution;
+            Assert.Equal(outcome, result.Status);
+            Assert.True(active.Disposed);
+            Assert.False(agents[0].Disposed);
+            Assert.Equal(outcome == "Cancelled", active.CancellationObserved);
+        }
+        finally
+        {
+            await timeout.CancelAsync();
+            try { await execution; } catch (OperationCanceledException) { }
+        }
+    }
+
+    private sealed class ProgressWorkflowAgent : IWorkflowAgentRunner, IAsyncDisposable
+    {
+        public bool Disposed { get; private set; }
+        public bool Fail { get; set; }
+        public bool CancellationObserved { get; private set; }
+        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<System.Text.Json.Nodes.JsonNode> RunAsync(Guid projectId, Guid workflowId, Guid runId,
             int stepIndex, LoopChainAction action, string? payload, CancellationToken ct, Action<AgentActivity>? report = null)
         {
             report?.Invoke(new(T0, "model", "Waiting for model", Turn: 1));
-            await Release.Task.WaitAsync(ct);
+            try { await Release.Task.WaitAsync(ct); }
+            catch (OperationCanceledException) { CancellationObserved = true; throw; }
+            if (Fail) throw new InvalidOperationException("Agent unavailable");
             report?.Invoke(new(T0, "completed", "Result ready"));
             return new System.Text.Json.Nodes.JsonObject { ["done"] = true };
         }

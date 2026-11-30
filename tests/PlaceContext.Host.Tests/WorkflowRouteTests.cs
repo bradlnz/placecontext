@@ -53,6 +53,7 @@ public sealed class WorkflowRouteTests
         await vm.LoadPageAsync(chain.ProjectId, null);
         Assert.False(vm.ShowEditor);
         Assert.Equal(2, navigation.Visits.Count);
+        Assert.All(navigation.ReplacedEntries, replace => Assert.False(replace));
     }
 
     [Theory]
@@ -80,6 +81,19 @@ public sealed class WorkflowRouteTests
     private static string Path(JobChainView chain) => $"/project/{chain.ProjectId}/workflows/{chain.Id}";
 
     [Fact]
+    public async Task Saving_a_missing_job_explains_the_error_in_the_editor()
+    {
+        var chain = Chain() with { Stages = [new([new(Guid.NewGuid(), "Missing job")])] };
+        var vm = Create(chain, new Navigation(Path(chain)));
+        await vm.LoadPageAsync(chain.ProjectId, chain.Id);
+
+        await vm.SaveChainAsync(closeEditor: false);
+
+        Assert.True(vm.ShowEditor);
+        Assert.Equal("Unresolved job: A workflow step points to a missing or inaccessible job.", vm.EditorError);
+    }
+
+    [Fact]
     public async Task Opening_a_run_from_history_uses_the_full_run_route()
     {
         var chain = Chain();
@@ -90,6 +104,7 @@ public sealed class WorkflowRouteTests
         await vm.OpenChainRunAsync(run);
         Assert.Equal(run, vm.OpenRun);
         Assert.Equal($"{Path(chain)}/runs/{run.Id}", Assert.Single(navigation.Visits));
+        Assert.False(Assert.Single(navigation.ReplacedEntries));
         await vm.OpenChainRunAsync(run with { ProjectId = Guid.NewGuid() });
         Assert.Single(navigation.Visits);
     }
@@ -125,10 +140,12 @@ public sealed class WorkflowRouteTests
     private sealed class Navigation : NavigationManager
     {
         public List<string> Visits { get; } = [];
+        public List<bool> ReplacedEntries { get; } = [];
         public Navigation(string path) => Initialize("http://localhost:7700/", "http://localhost:7700" + path);
         protected override void NavigateToCore(string uri, NavigationOptions options)
         {
             Visits.Add(uri);
+            ReplacedEntries.Add(options.ReplaceHistoryEntry);
             Uri = ToAbsoluteUri(uri).AbsoluteUri;
             NotifyLocationChanged(false);
         }

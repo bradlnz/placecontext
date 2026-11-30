@@ -86,6 +86,12 @@ Communications** and your send permission.
 
 Open a workflow's **Runs** tab to watch the pipeline update in real time. Select a step to see its
 live output and logs. Failed workflows can be replayed from a failed step.
+Use Tab to focus a run in the history, then Enter or Space to open it. On small screens,
+the run canvas and output stack vertically; scroll down to reach the output.
+
+The run form populates job parameters and saved example values, including the entry jobs of
+nested sub-workflows. Missing UUIDs and integer IDs are generated; fill in other required values
+before submitting. Selecting a workflow or opening its input form does not start a run.
 
 Run details use the stacked workflow canvas, with status colours, durations, and errors on
 each job. True and false paths rejoin in the same place as the editor, and jobs that did not

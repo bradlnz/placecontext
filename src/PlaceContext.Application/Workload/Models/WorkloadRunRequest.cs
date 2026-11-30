@@ -46,4 +46,4 @@ public sealed record WorkloadRunRequest(
     bool AllowNetworkEgress = true,
     int? TimeoutSeconds = null,
     PlaceContext.Domain.ValueObjects.WorkerNetworkPolicy? Network = null,
-    Guid? ProjectId = null);
+    Guid? ProjectId = null, string? SdkPackage = null, string? SdkFunction = null);

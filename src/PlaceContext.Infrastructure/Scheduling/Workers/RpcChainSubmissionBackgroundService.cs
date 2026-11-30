@@ -27,7 +27,7 @@ namespace PlaceContext.Infrastructure.Scheduling;
 public class RpcChainSubmissionBackgroundService : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(2);
     private readonly int _maxConcurrentChains;
     private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(1);
     private readonly IServiceScopeFactory _scopes;
@@ -243,22 +243,24 @@ public class RpcChainSubmissionBackgroundService : BackgroundService
                     ICommandHandler<RunJobChainCommand, ChainRunView>>();
 
                 using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var heartbeat = HeartbeatAsync(submission.Id, heartbeatCts.Token);
+                using var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var heartbeat = HeartbeatAsync(submission.Id, execution, heartbeatCts.Token);
                 ChainRunView result;
                 try
                 {
                     async Task<ChainRunView> RunSubmissionAsync()
                     {
+                        execution.Token.ThrowIfCancellationRequested();
                         if (submission.ReplayOfRunId is { } original)
                         {
                             var replay = scope.ServiceProvider.GetRequiredService<
                                 ICommandHandler<ReplayJobChainCommand, ChainRunView>>();
                             return await replay.HandleAsync(new ReplayJobChainCommand(
                                 submission.ChainId, original, submission.ReplayFromStepIndex,
-                                payload, stepOverrides, submission.ChainRunId), ct);
+                                payload, stepOverrides, submission.ChainRunId), execution.Token);
                         }
                         return await handler.HandleAsync(new RunJobChainCommand(
-                            submission.ChainId, payload, submission.ChainRunId, stepOverrides), ct);
+                            submission.ChainId, payload, submission.ChainRunId, stepOverrides), execution.Token);
                     }
                     result = await RunSubmissionAsync();
                 }
@@ -270,6 +272,11 @@ public class RpcChainSubmissionBackgroundService : BackgroundService
                         await heartbeat;
                     }
                     catch (OperationCanceledException) { }
+                    if (execution.IsCancellationRequested && !ct.IsCancellationRequested)
+                    {
+                        await scope.ServiceProvider.GetRequiredService<IDispatcher>()
+                            .Send(new CancelChainRunCommand(submission.ChainRunId), ct);
+                    }
                 }
 
                 await ReflectRunStatusAsync(submission.Id, result, ct);
@@ -319,20 +326,25 @@ public class RpcChainSubmissionBackgroundService : BackgroundService
         }
     }
 
-    private async Task HeartbeatAsync(Guid id, CancellationToken ct)
+    private async Task HeartbeatAsync(Guid id, CancellationTokenSource execution, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(HeartbeatInterval);
-        while (await timer.WaitForNextTickAsync(ct))
+        do
         {
             try
             {
                 await using var scope = _scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                await db.Database.ExecuteSqlInterpolatedAsync(
+                var updated = await db.Database.ExecuteSqlInterpolatedAsync(
                     $"""
                     UPDATE rpc_chain_submissions SET "HeartbeatAt" = now()
-                    WHERE "Id" = {id} AND "ClaimedBy" = {_instanceId}
+                    WHERE "Id" = {id} AND "ClaimedBy" = {_instanceId} AND "Status" = 'Running'
                     """, ct);
+                if (updated == 0)
+                {
+                    await execution.CancelAsync();
+                    return;
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -343,6 +355,7 @@ public class RpcChainSubmissionBackgroundService : BackgroundService
                 _log.LogWarning(ex, "Could not heartbeat RPC chain submission {TrackingId}.", id);
             }
         }
+        while (await timer.WaitForNextTickAsync(ct));
     }
 
     private async Task<TenantInfo?> LoadTenantAsync(Guid id, CancellationToken ct)

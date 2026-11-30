@@ -5,3 +5,8 @@
 .split-grip { display:flex; position:relative; z-index:1; padding:6px 0; border:1px solid var(--border); border-radius:4px; background:var(--panel); color:var(--text-2); pointer-events:none; }
 .split-handle:hover::after, .split-handle.dragging::after, .split-handle:focus-visible::after { background:var(--brand-2); }
 .split-handle:focus-visible { outline:2px solid var(--brand-2); outline-offset:-2px; }
+
+@media (max-width: 700px) {
+    .workflow-editor-split { grid-template-columns:minmax(0, 1fr); grid-template-rows:repeat(2, minmax(280px, 1fr)); gap:12px; overflow:auto; }
+    .split-handle { display:none; }
+}

@@ -66,8 +66,16 @@ internal static class WorkloadSourceResolver
         string? source,
         string? entrypoint,
         IReadOnlyList<CodeFileDto>? files,
-        string parameterContext)
+        string parameterContext, string? sdkPackage = null, string? sdkFunction = null)
     {
+        if (sdkPackage is not null || sdkFunction is not null)
+        {
+            if (image is not null || runtimeId is not null || source is not null || files is { Count: > 0 } || entrypoint is not null)
+            {
+                throw new ArgumentException("SDK functions cannot also specify platform code or an image.");
+            }
+            return new WorkloadSource.SdkWorkload(sdkPackage!, sdkFunction!);
+        }
         var result = Resolve(image, runtimeId, source, entrypoint, files, parameterContext);
         if (result is null)
         {

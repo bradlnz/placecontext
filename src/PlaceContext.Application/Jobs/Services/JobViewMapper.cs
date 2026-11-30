@@ -42,7 +42,9 @@ internal static class JobViewMapper
         RetryDelaySeconds: job.RetryDelaySeconds,
         McpConnectionIds: job.McpConnectionIds.ToList(),
         CreatedAt: job.CreatedAt,
-        UpdatedAt: job.UpdatedAt);
+        UpdatedAt: job.UpdatedAt,
+        SdkPackage: (job.MapSpec.Source as WorkloadSource.SdkWorkload)?.Package,
+        SdkFunction: (job.MapSpec.Source as WorkloadSource.SdkWorkload)?.Function);
 
     public static JobRunView ToSummaryView(JobRun run) => new(
         Id: run.Id,
@@ -122,6 +124,7 @@ internal static class JobViewMapper
     {
         WorkloadSource.ImageWorkload => "image",
         WorkloadSource.CodeWorkload => "code",
+        WorkloadSource.SdkWorkload => "sdk",
         _ => "unknown",
     };
 }

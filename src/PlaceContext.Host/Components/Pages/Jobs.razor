@@ -518,14 +518,19 @@ else
                 <div class="workload-head">
                     <span class="dcform-title">Workload</span>
                     <div class="dcseg">
-                        <button type="button" class="@(Vm.IsImageMap ? "on" : "")"
+                        <button disabled="@Vm.IsSdkMap" type="button" class="@(Vm.IsImageMap ? "on" : "")"
                                 @onclick="Vm.SelectImageMap">Container image</button>
-                        <button type="button" class="@(Vm.IsCodeMap ? "on" : "")"
+                        <button disabled="@Vm.IsSdkMap" type="button" class="@(Vm.IsCodeMap ? "on" : "")"
                                 @onclick="Vm.SelectCodeMap">Inline code</button>
                     </div>
                 </div>
 
-                @if (Vm.IsImageMap)
+                @if (Vm.IsSdkMap)
+                {
+                    <p>Runs in the connected SDK: <strong>@Vm.EdSdkPackage / @Vm.EdSdkFunction</strong>.</p>
+                    <p>Keep your SDK worker running to receive calls and return results. Changes here require an explicit overwrite on the next code sync.</p>
+                }
+                else if (Vm.IsImageMap)
                 {
                     <div class="dcfield">
                         <label>Image <span class="req">*</span></label>

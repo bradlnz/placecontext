@@ -6,6 +6,23 @@ namespace PlaceContext.Host.Tests;
 
 public sealed class ParameterPromptStateTests
 {
+    [Theory]
+    [InlineData("humanInput")]
+    [InlineData("agentInput")]
+    public void Later_input_defaults_cannot_overwrite_a_workflow_response(string kind)
+    {
+        var job = Job("Complete", new("customer"), new("approved", Type: "checkbox"))
+            with { InputPayloads = ["{\"customer\":\"Ada\",\"approved\":false}"] };
+        var chain = new JobChainView(Guid.NewGuid(), job.ProjectId, "Approval", null,
+            [new([], Action: new LoopChainActionView(kind, "Approve?", "approved")), new([new(job.Id, job.Name)])], DateTimeOffset.UtcNow);
+        var plan = ChainParameterPromptPlan.Build(chain, [job]);
+        Assert.Equal("customer", Assert.Single(Assert.Single(plan.Steps).Job.Parameters).Name);
+        var state = new ParameterPromptState();
+        state.Reset(plan.Defaults);
+        Assert.DoesNotContain("approved", state.ToStepPayloadOverrides(plan.Steps)[1]);
+        Assert.Equal(2, job.Parameters.Count);
+    }
+
     [Fact]
     public void Workflow_inputs_follow_nested_entry_branches_without_prompting_for_downstream_outputs()
     {

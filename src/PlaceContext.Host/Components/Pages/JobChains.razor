@@ -101,7 +101,7 @@ else if (EditorDepth == 0)
                     <div class="dcmodal-head" inert="@Vm.ShowWorkflowAssistant">
                         <div class="flex-min">
                             <div class="title-14">@(string.IsNullOrWhiteSpace(Vm.EdName) ? "New workflow" : Vm.EdName) <span class="workflow-step-count">@Vm.EdStages.Count steps</span></div>
-                            <div class="sub-115">@(Vm.IsDetailsView ? "Edit the workflow name, description and definition checks." : Vm.IsCanvasView ? "Edit YAML or configure steps on the canvas. Save workflow to keep your changes." : Vm.IsSchedulesView ? "Choose when this workflow runs." : Vm.IsRunsView ? "Execution history, inputs, and job logs." : "Steps run in order. Jobs within a parallel stage run together.")</div>
+                            <div class="sub-115">@(Vm.IsDetailsView ? "Edit the workflow name and description." : Vm.IsCanvasView ? "Edit YAML or configure steps on the canvas. Save workflow to keep your changes." : Vm.IsSchedulesView ? "Choose when this workflow runs." : Vm.IsRunsView ? "Execution history, inputs, and job logs." : "Steps run in order. Jobs within a parallel stage run together.")</div>
                         </div>
                         <div class="workflow-canvas-actions">
                             @if (Vm.EditChainId.HasValue && Vm.Chains?.FirstOrDefault(chain => chain.Id == Vm.EditChainId) is { } canvasWorkflow)
@@ -139,7 +139,7 @@ else if (EditorDepth == 0)
                                 <header class="workflow-details-heading">
                                     <span class="workflow-eyebrow">Overview</span>
                                     <h2>Workflow details</h2>
-                                    <p>Describe the workflow and review its definition before running.</p>
+                                    <p>Give the workflow a name and description.</p>
                                 </header>
                                 <div class="workflow-details-grid">
                                     <section class="workflow-details-card" aria-labelledby="workflow-general-@EditorDepth">
@@ -157,38 +157,6 @@ else if (EditorDepth == 0)
                                         </div>
                                         <p class="workflow-details-save-note">Changes are applied with Save workflow.</p>
                                     </section>
-                            <section class="workflow-readiness" aria-label="Workflow readiness checks">
-                                <div class="workflow-readiness-head">
-                                    <div><h3>Definition checks</h3><p>Review jobs, source configuration and human gates.</p></div>
-                                    <button type="button" class="dcbtn" disabled="@Vm.Saving" @onclick="Vm.CheckReadiness"><AppIcon Kind="test" /> Check</button>
-                                </div>
-                                @if (Vm.Readiness is { } preflight)
-                                {
-                                    <div class="workflow-readiness-summary @(preflight.Ready ? "ready" : "blocked")" role="status">
-                                        <AppIcon Kind="@(preflight.Ready ? "check" : "warning")" />
-                                        @(preflight.Ready ? "Definition checks passed" : $"{preflight.ErrorCount} issues need fixing")
-                                        <span>@preflight.UniqueJobCount job(s) · @preflight.StageCount stages · @preflight.WarningCount warnings</span>
-                                    </div>
-                                    @if (preflight.Findings.Count > 0)
-                                    {
-                                        <ul class="workflow-readiness-findings">
-                                            @foreach (var issue in preflight.Findings)
-                                            {
-                                                <li class="@issue.Severity"><strong>@issue.Title</strong><span>@issue.Detail</span></li>
-                                            }
-                                        </ul>
-                                    }
-                                    <small class="workflow-readiness-note">Checks cover the workflow definition. Live connections and job execution are tested separately.</small>
-                                }
-                                else
-                                {
-                                    <div class="workflow-readiness-empty">
-                                        <AppIcon Kind="test" />
-                                        <strong>Ready to check</strong>
-                                        <p>Check the current definition to see any issues before saving.</p>
-                                    </div>
-                                }
-                            </section>
                                 </div>
                             </div>
                         }
@@ -244,8 +212,8 @@ else if (EditorDepth == 0)
                                     {
                                         @foreach (var run in Vm.ChainRuns.OrderByDescending(run => run.Status == "AwaitingInput").ThenByDescending(run => run.StartedAt))
                                         {
-                                            <div class="dccard run-card" @onclick="@(() => Vm.OpenChainRunAsync(run))">
-                                                <div class="run-row">
+                                            <div class="dccard run-card">
+                                                <button type="button" class="run-row" aria-label="@($"Open {run.Status} run from {Vm.Presentation.DateTime(run.StartedAt)}")" @onclick="@(() => Vm.OpenChainRunAsync(run))">
                                                     <span class="status-chip" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
                                                     @if (run.Status == "AwaitingInput")
                                                     {
@@ -267,12 +235,11 @@ else if (EditorDepth == 0)
                                                     {
                                                         <span class="running-note">running…</span>
                                                     }
-                                                    @if (Vm.IsChainRunActive(run.Status))
-                                                    {
-                                                        <button class="dcbtn btn-2-8 text-bad" @onclick:stopPropagation="true"
-                                                                @onclick="@(() => Vm.CancelChainRunAsync(run.Id))">Cancel</button>
-                                                    }
-                                                </div>
+                                                </button>
+                                                @if (Vm.IsChainRunActive(run.Status))
+                                                {
+                                                    <button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(run.Id))">Cancel</button>
+                                                }
                                             </div>
                                         }
                                     }
@@ -316,7 +283,7 @@ else if (EditorDepth == 0)
 
                                     <div class="running-steps-panel">
                                         <div class="running-steps-head">
-                                            <span>Running steps</span>
+                                            <span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
                                             <span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
                                         </div>
                                     <ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"

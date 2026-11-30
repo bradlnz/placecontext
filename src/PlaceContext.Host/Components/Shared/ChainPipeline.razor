@@ -4,9 +4,10 @@
 
 @if (Vm.Layout is { } layout)
 {
-    <p class="run-layout-note">@(Vm.UsesRecordedLayout
-        ? "Recorded execution order · select a step to inspect its activity and logs. Historical conditions are not recorded."
-        : "Current workflow layout · recorded results from this run. Select a step to inspect its activity and logs.")</p>
+    @if (Vm.UsesRecordedLayout)
+    {
+        <p class="run-layout-note">Recorded execution order · select a step to inspect its activity and logs. Historical conditions are not recorded.</p>
+    }
     <ChainCanvas Stages="layout" RunSteps="Vm.RunSteps" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
 }
 

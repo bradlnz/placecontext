@@ -24,6 +24,49 @@ there is no `?tenant=` parameter.
 JSON is camelCase (`mapImage`, `isGraphified`, `concurrencyLimit`). Timestamps
 are RFC 3339 strings. Request bodies are `application/json`.
 
+## Code SDK sync
+
+`POST /api/v1/projects/{projectId}/code/sync` accepts a version 1 manifest with
+`package`, `jobs`, and `workflows`. It uses the management API key and
+requires `projects.view`, `jobs.edit` and `chains.manage`. See
+[`sdks/README.md`](../sdks/README.md) for the five language packages and examples.
+
+Jobs carry stable `key`, display `name`, optional `description`, `parameters` and
+an object of `defaults`. Workflows carry stable `key`, display `name`, optional
+`description`, and ordered `steps`. Supported step `type` values are `job`,
+`humanInput`, `agentInput`, and `agentTask`; `when` uses the existing condition syntax.
+
+Responses contain `package` and `items`: each item has `kind`, `key`, `id`, and
+`status` (`created`, `updated`, `unchanged`). IDs stay stable across updates.
+Sync does not start runs. A UI edit/deletion returns `409` with an `error` message;
+after review, `?overwrite=true` explicitly replaces UI changes. Omitted definitions
+are retained. Invalid manifests return `400`; all writes roll back together.
+
+SDK jobs use `mapSourceKind: "sdk"` with `sdkPackage` and `sdkFunction`; they execute
+in the connected application process. They have no image or uploaded code.
+
+`POST /api/v1/projects/{projectId}/sdk/claim` takes `{ "package": "orders" }` and
+returns `{ "accepted": true, "work": null }` when idle, or a work object containing
+`id`, `lease`, `function`, `input`, and `deadline`. `/sdk/heartbeat` takes `id` and
+`lease`; `/sdk/complete` additionally takes JSON `output` or an `error` string.
+These endpoints require the management key and `jobs.run`. Invalid/expired leases
+return 409. SDK clients heartbeat every two seconds; the server grants 45-second
+leases and never automatically redelivers expired executions. Results are recorded
+in ordinary job/workflow history. Source code and application credentials stay in
+the SDK process.
+
+`POST /api/v1/projects/{projectId}/code/invoke` accepts `{ "package": "orders", "path": "workflows/order", "input": {} }`.
+Paths are `jobs/{key}` or `workflows/{key}`, scoped to the project and code package.
+The SDK generates workflow steps from class/method attributes before sync.
+Invocations resolve registered IDs and reject definitions changed outside sync (409).
+They return a durable reference: `kind`, `definitionId`, `runId`, `trackingId`, `status`.
+
+`POST .../code/status` and `POST .../code/cancel` accept that reference.
+These endpoints require `jobs.run` and verify tenant/project access. Cancellation
+revokes queued submissions and stops active runs, including human/agent waits.
+SDK workers receive cancellation on heartbeat (409) and signal application code;
+application cancellation is cooperative. Cancellation requests are idempotent.
+
 ## Authentication
 
 Two independent schemes exist. A request can only use the scheme(s) an endpoint
@@ -31,7 +74,7 @@ opts into.
 
 ### Workspace API key (`ApiKey`)
 
-Used by **projects, jobs and schedules**. Configured on the host as
+Used by **projects, jobs, schedules and code SDK sync**. Configured on the host as
 `PlaceContext:Api:Key` and sent as either:
 
 ```http

@@ -56,7 +56,7 @@ public sealed class WorkflowAgentActivityTests
         var activity = new AgentActivity(now, "tool_completed", "Tool completed", 1, "run_job", jobRun.JobId, jobRun.Id);
         var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Test", "Succeeded",
             [new(0, 0, 0, Guid.Empty, "Agent task", null, "Succeeded", now, now, AgentActivity: [activity with { Kind = "job_started" }, activity])], "{}", now, now);
-        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(jobRun), null!, null!, null!), null!, null!, null!);
+        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(jobRun), null!, null!, null!), null!, null!, new WorkflowTestNavigation());
         await vm.OpenChainRunAsync(run);
         Assert.Equal("Completed", Assert.Single(vm.LogSteps).Status);
         await vm.OpenAgentJobRunAsync(jobRun.Id);
@@ -74,7 +74,7 @@ public sealed class WorkflowAgentActivityTests
         var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Test", "Running",
             [new(0, 0, 0, Guid.Empty, "Agent task", null, "Running", now, null,
                 AgentActivity: [new(now, "job_started", "Job submitted", 1, "run_job", child.JobId, child.Id)])], "{}", now, null);
-        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(child), null!, null!, null!), null!, null!, null!);
+        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(child), null!, null!, null!), null!, null!, new WorkflowTestNavigation());
         try
         {
             await vm.OpenChainRunAsync(run);
@@ -94,7 +94,7 @@ public sealed class WorkflowAgentActivityTests
         var job = new ChainStepRunView(0, 0, 0, child.JobId, "Prepare", child.Id, "Succeeded", now, now);
         var agent = new ChainStepRunView(1, 1, 0, Guid.Empty, "Agent", null, "Failed", now, now, ActionType: LoopChainAction.TaskType);
         var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Test", "Failed", [job, agent], "{}", now, now);
-        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(child), null!, null!, null!), null!, null!, null!);
+        var vm = new JobChainsViewModel(new PlaceContextService(new Dispatcher(child), null!, null!, null!), null!, null!, new WorkflowTestNavigation());
         await vm.OpenChainRunAsync(run);
         await vm.OpenExecutionStepAsync(job);
         Assert.Equal(job, vm.ExecutionStep);

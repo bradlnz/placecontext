@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/sdks/">
+    <Project Path="sdks/dotnet/PlaceContext.Sdk/PlaceContext.Sdk.csproj" />
+    <Project Path="sdks/examples/dotnet/Orders.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/PlaceContext.Application/PlaceContext.Application.csproj" />
     <Project Path="src/PlaceContext.Domain/PlaceContext.Domain.csproj" />

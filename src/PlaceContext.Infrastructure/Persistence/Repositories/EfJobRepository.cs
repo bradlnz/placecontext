@@ -142,6 +142,7 @@ public sealed class EfJobRepository : IJobRepository
     private static (string Kind, string? Image, string? RuntimeId, string? Source, string? FilesJson, string? Entrypoint)
         SerialiseSource(WorkloadSource source) => source switch
         {
+            WorkloadSource.SdkWorkload sdk => ("sdk", null, null, JsonSerializer.Serialize(sdk), null, null),
             WorkloadSource.ImageWorkload img => ("image", img.Image, null, null, null, null),
             WorkloadSource.CodeWorkload code => (
                 "code", null, code.RuntimeId,
@@ -214,6 +215,7 @@ public sealed class EfJobRepository : IJobRepository
         string? image, string? runtimeId, string? source, string? filesJson, string? entrypoint)
         => kind switch
         {
+            "sdk" => JsonSerializer.Deserialize<WorkloadSource.SdkWorkload>(source!)!,
             "image" => new WorkloadSource.ImageWorkload(
                 image ?? throw new InvalidOperationException($"{context} image is null for ImageWorkload row.")),
             "code" => DeserialiseCode(context,

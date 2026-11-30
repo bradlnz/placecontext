@@ -10,7 +10,14 @@
                     <div class="title-14">Run @Vm.RunPromptChain.Name</div>
                     <div class="sub-115">
                         Review the input fields before running. Missing UUIDs and integer IDs are generated automatically; supplied values are kept.
-                        Jobs and containers must pass AI safety review before execution.
+                        @if (Vm.RunPromptSteps.Any(step => step.Job.MapSourceKind == "sdk"))
+                        {
+                            <span>SDK functions execute in your connected application. Keep its worker running.</span>
+                        }
+                        @if (Vm.RunPromptSteps.Any(step => step.Job.MapSourceKind != "sdk"))
+                        {
+                            <span>Jobs and containers must pass AI safety review before execution.</span>
+                        }
                     </div>
                 </div>
                 <button aria-label="Close" class="dcslide-x" @onclick="() => Vm.CancelRunPrompt()"><AppIcon Kind="close" /></button>

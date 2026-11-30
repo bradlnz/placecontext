@@ -39,6 +39,7 @@ public sealed partial class BuildChatTests
 {
     private static IServiceCollection PageServices(BuildChatViewModel vm) =>
         new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton<IJSRuntime, NoJs>()
+            .AddTransient<ChainPipelineViewModel>().AddTransient<ChainCanvasViewModel>()
             .AddTransient(_ => new ExecutionApprovalViewModel(new NoExecutionApprovals(), new Permissions()));
 
     private sealed class NoExecutionApprovals : IExecutionApprovals
@@ -1032,6 +1033,44 @@ public sealed partial class BuildChatTests
         await loading;
         Assert.False(vm.WorkflowPickerOpen);
         Assert.Empty(vm.AvailableWorkflows);
+        await vm.DisposePageAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Dashboard_run_populates_nested_workflow_fields_and_saved_defaults(bool declared)
+    {
+        await using var fixture = new Fixture();
+        await fixture.SeedAsync();
+        var job = WorkflowRunInputTests.InputJob(fixture.ProjectId, declared);
+        var child = new JobChainView(Guid.NewGuid(), fixture.ProjectId, "Intake", null,
+            [new([new(job.Id, job.Name)])], DateTimeOffset.UtcNow);
+        var workflow = child with { Id = Guid.NewGuid(), Name = "Parent", Stages = [new([], Action: new SubWorkflowChainActionView(child.Id, child.Name))] };
+        var dispatcher = new ToolDispatcher(fixture.ProjectId)
+        {
+            Workflow = workflow,
+            Jobs = [job],
+            PendingWorkflows = new()
+        };
+        dispatcher.PendingWorkflows.SetResult([workflow, child]);
+        var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+            new(dispatcher, null!, null!, null!), fixture.Permissions);
+        await vm.LoadAsync(fixture.ProjectId);
+        await vm.StartWorkflowChatAsync();
+        await vm.SelectWorkflowAsync(workflow.Id);
+        await vm.PrepareWorkflowRunAsync();
+
+        Assert.Null(vm.WorkflowRunError);
+        var form = Assert.IsType<JobChainsViewModel>(vm.WorkflowRunPrompt);
+        Assert.Empty(form.RunPromptSteps);
+        Assert.Equal(new[] { "question", "count", "enabled" }, form.RunInputFields.Select(field => field.Name));
+        Assert.Equal("Example question", form.RunInputFields[0].Value);
+        Assert.Equal("3", form.RunInputFields[1].Value);
+        Assert.False(bool.Parse(form.RunInputFields[2].Value));
+        Assert.Equal(new[] { "text", "integer", "checkbox" }, form.RunInputFields.Select(field => field.Type));
+        Assert.All(form.RunInputFields, field => Assert.NotNull(field.Definition));
+        Assert.Equal(0, dispatcher.Commands);
         await vm.DisposePageAsync();
     }
 

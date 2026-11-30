@@ -84,7 +84,7 @@ public sealed class WorkflowSqlStudioTests
         var projectId = Guid.NewGuid();
         var dispatcher = new Dispatcher();
         var vm = new JobChainsViewModel(
-            new PlaceContextService(dispatcher, null!, null!, null!), null!, null!, null!);
+            new PlaceContextService(dispatcher, null!, null!, null!), null!, null!, new WorkflowTestNavigation());
         vm.Initialize(projectId);
         vm.NewChain();
 
@@ -118,7 +118,7 @@ public sealed class WorkflowSqlStudioTests
     {
         var dispatcher = new Dispatcher();
         var vm = new JobChainsViewModel(
-            new PlaceContextService(dispatcher, null!, null!, null!), null!, null!, null!);
+            new PlaceContextService(dispatcher, null!, null!, null!), null!, null!, new WorkflowTestNavigation());
         vm.Initialize(Guid.NewGuid());
         vm.NewChain();
         vm.OpenQueryDataAction(0);

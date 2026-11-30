@@ -15,6 +15,16 @@ public sealed partial class BuildChatViewModel
     public bool PreparingWorkflowRun { get; private set; }
     public JobChainsViewModel? WorkflowRunPrompt { get; private set; }
     public string? WorkflowRunError { get; private set; }
+    public Guid? WorkflowReviewId { get; private set; }
+    private string? _reviewedWorkflowCall;
+
+    public async Task CloseWorkflowReviewAsync()
+    {
+        WorkflowReviewId = null;
+        if (PreviewItem is { Kind: "workflow" } item) await OpenPreviewAsync(item);
+        NotifyStateChanged();
+    }
+
     public IReadOnlyList<JobChainView> AvailableWorkflows { get; private set; } = [];
     private int _workflowPickerVersion;
     private int _handledWorkflowPicker;
@@ -117,10 +127,12 @@ public sealed partial class BuildChatViewModel
             if (selectedAgent?.WorkflowAccess is not ("run" or "manage"))
                 throw new UnauthorizedAccessException("The selected agent does not have workflow run access.");
             var jobs = await service.ListJobsAsync(workflow.ProjectId);
+            var workflows = await service.ListJobChainsAsync(workflow.ProjectId);
             if (version != _previewVersion) return;
             var prompt = new JobChainsViewModel(service, operations!, permissions, navigation!, submissions);
             prompt.Initialize(workflow.ProjectId);
-            await prompt.RunChainAsync(workflow, jobs);
+            await prompt.RunChainAsync(workflow, jobs, workflows);
+            WorkflowRunError = prompt.Message;
             WorkflowRunPrompt = prompt;
         }
         catch (Exception ex)

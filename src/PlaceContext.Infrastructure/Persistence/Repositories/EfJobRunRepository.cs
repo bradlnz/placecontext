@@ -309,6 +309,7 @@ public sealed class EfJobRunRepository : IJobRunRepository
 
     private static SourceJson ToSourceJson(WorkloadSource source) => source switch
     {
+        WorkloadSource.SdkWorkload sdk => new SourceJson { Kind = "sdk", Source = JsonSerializer.Serialize(sdk) },
         WorkloadSource.ImageWorkload img => new SourceJson { Kind = "image", Image = img.Image },
         WorkloadSource.CodeWorkload code => new SourceJson
         {
@@ -323,6 +324,7 @@ public sealed class EfJobRunRepository : IJobRunRepository
 
     private static WorkloadSource DeserialiseSourceJson(SourceJson sj) => sj.Kind switch
     {
+        "sdk" => JsonSerializer.Deserialize<WorkloadSource.SdkWorkload>(sj.Source!)!,
         "image" => new WorkloadSource.ImageWorkload(sj.Image ?? "unknown"),
         "code" => sj.Files is { Count: > 0 }
             ? new WorkloadSource.CodeWorkload(

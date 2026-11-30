@@ -6,6 +6,7 @@ using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
 using PlaceContext.Application;
+using PlaceContext.Application.Build;
 using PlaceContext.Domain.ValueObjects;
 using PlaceContext.Host.Components.Shared;
 using PlaceContext.Host.Components.ViewModels;
@@ -80,7 +81,8 @@ public sealed class WorkflowConditionalPathTests
     [Fact]
     public async Task Adding_an_automatic_gate_at_the_end_creates_its_true_path_stage()
     {
-        var vm = new JobChainsViewModel(new PlaceContextService(new RecordingDispatcher(), null!, null!, null!), null!, null!, new Navigation());
+        var vm = new JobChainsViewModel(new PlaceContextService(new RecordingDispatcher(), null!, null!, null!), null!, null!, new Navigation(),
+            reviewCredentials: new ReviewCredentials());
         vm.NewChain(); vm.AddStage(Guid.NewGuid()); vm.OpenStageNodePicker(1);
         await vm.ChooseAutomaticGateNode();
         Assert.True(vm.IsAutomaticGateEditor); vm.GateReviewQuestion = "Ready?";
@@ -358,6 +360,12 @@ public sealed class WorkflowConditionalPathTests
         Assert.Contains("Rejoin", html);
         Assert.Contains("Edit false path", html);
         Assert.Contains("Add parallel job", html);
+    }
+
+    private sealed class ReviewCredentials : IModelCredentialsResolver
+    {
+        public Task<ModelCredentials> ResolveAsync(Guid? projectId, CancellationToken ct = default) =>
+            Task.FromResult(new ModelCredentials("test-key", "test-model"));
     }
 
     private sealed class Navigation : NavigationManager
