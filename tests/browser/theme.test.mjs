@@ -29,6 +29,7 @@ for (const stored of [null, 'dark', 'light', 'invalid', 'unavailable']) {
             window, document,
             Element: class {},
             MutationObserver: class { observe() {} },
+            ResizeObserver: class { observe() {} },
             localStorage: {
                 getItem() {
                     if (stored === 'unavailable') throw new Error('Storage disabled');
