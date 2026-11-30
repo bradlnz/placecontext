@@ -123,13 +123,22 @@ public sealed partial class BuildChatViewModel
 
     public async Task RefreshDashboardChartsAsync(CancellationToken ct = default)
     {
-        if (ChartsRefreshing || ChartQuerySaving || DisplayedTiles.Charts.Count == 0) return;
+        var layout = DisplayedTiles;
+        if (ChartsRefreshing || ChartQuerySaving || layout.Charts.Count == 0) return;
         ChartsRefreshing = true;
         var version = _chartVersion;
         var projectId = Conversation.ProjectId;
         try
         {
-            foreach (var chart in DisplayedTiles.Charts.Where(c => !DisplayedTiles.HiddenTiles.Contains(c.Id.ToString())).ToArray())
+            var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
+            if (ReferenceEquals(layout, _jobRunTiles))
+            {
+                if (visibleCharts.Length > 0)
+                    await RefreshJobRunTilesAsync(visibleCharts, projectId, version, ct);
+                return;
+            }
+
+            foreach (var chart in visibleCharts)
             {
                 ct.ThrowIfCancellationRequested();
                 DashboardChartResult result;
@@ -139,9 +148,6 @@ public sealed partial class BuildChatViewModel
                     var definition = ChartSpec.TryParse(chart.ChartJson)!;
                     var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
                         definition.Title ?? "Chart", definition.Type, chart.Sql, ct);
-                    if (chart == _jobRunTiles.Charts[1] && spec is not null)
-                        spec = spec with { Labels = spec.Labels.Skip(2).ToArray(),
-                            Series = [new("Runs", spec.Series[0].Values.Skip(2).ToArray())] };
                     result = new(spec, DateTimeOffset.UtcNow);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -168,5 +174,48 @@ public sealed partial class BuildChatViewModel
                 NotifyStateChanged();
             }
         }
+    }
+
+    private async Task RefreshJobRunTilesAsync(DashboardChart[] visibleCharts, Guid projectId,
+        int version, CancellationToken ct)
+    {
+        var statusChart = _jobRunTiles.Charts[0];
+        var outcomesChart = _jobRunTiles.Charts[1];
+        DashboardChartResult status;
+        DashboardChartResult outcomes;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            var statusDefinition = ChartSpec.TryParse(statusChart.ChartJson)!;
+            var outcomesDefinition = ChartSpec.TryParse(outcomesChart.ChartJson)!;
+            // Both charts are views of the same job counts and must use one snapshot.
+            var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
+                statusDefinition.Title!, statusDefinition.Type, sql: null, ct);
+            var updatedAt = DateTimeOffset.UtcNow;
+            status = new(spec, updatedAt);
+            outcomes = new(spec is null ? null : outcomesDefinition with
+            {
+                Labels = spec.Labels.Skip(2).ToArray(),
+                Series = [new(spec.Series[0].Name, spec.Series[0].Values.Skip(2).ToArray())]
+            }, updatedAt);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            status = outcomes = new(null, null,
+                "Could not refresh this chart. Check data access and the query; it will retry automatically.");
+        }
+
+        if (version != _chartVersion || ct.IsCancellationRequested || !ReferenceEquals(DisplayedTiles, _jobRunTiles))
+            return;
+
+        foreach (var chart in visibleCharts)
+        {
+            var result = chart == outcomesChart ? outcomes : status;
+            DashboardChartResults[chart.Id] = result;
+            if (ExpandedDashboardChartId == chart.Id && result.Spec is { } current)
+                PreviewChart = new(current, chart.Source, chart.Live, chart.Sql);
+        }
+        // The caller's final notification publishes both tiles together.
     }
 }

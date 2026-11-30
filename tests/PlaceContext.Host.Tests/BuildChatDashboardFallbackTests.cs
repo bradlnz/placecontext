@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging;
 using PlaceContext.Application;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Build;
+using PlaceContext.Application.Cqrs;
+using PlaceContext.Application.Jobs;
 using PlaceContext.Application.Features;
 using PlaceContext.Host.Components.ViewModels;
 using PlaceContext.Infrastructure.Persistence;
@@ -33,11 +35,22 @@ public sealed partial class BuildChatTests
         var dispatcher = new ToolDispatcher(fixture.ProjectId);
         dispatcher.Counts["Failed"] = 2;
         dispatcher.Counts["Succeeded"] = 7;
+        var counting = new RunChartCountingDispatcher(dispatcher);
         var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
-            new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
+            new PlaceContextService(counting, null!, null!, null!), fixture.Permissions);
         await vm.LoadAsync(fixture.ProjectId);
         vm.Conversation.Model = "";
+        var readsBeforeRefresh = counting.CountReads;
+        var visibleChartCountsAtRender = new List<int>();
+        vm.Attach(() =>
+        {
+            visibleChartCountsAtRender.Add(vm.DisplayedTiles.Charts.Count(chart => vm.DashboardChartResults.ContainsKey(chart.Id)));
+            return Task.CompletedTask;
+        });
         await vm.RefreshDashboardChartsAsync();
+        vm.Detach();
+        Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
+        Assert.Equal(new[] { 2 }, visibleChartCountsAtRender);
         Assert.False(vm.HasSelectedModel);
         Assert.False(vm.CanStartChat);
         Assert.Equal(2, vm.DashboardTileKeys.Count());
@@ -46,6 +59,9 @@ public sealed partial class BuildChatTests
         Assert.Equal(new double[] { 3, 0, 2, 7 }, vm.DashboardChartResults[charts[0].Id].Spec!.Series[0].Values);
         Assert.Equal(new[] { "Failed (24h)", "Succeeded (24h)" }, vm.DashboardChartResults[charts[1].Id].Spec!.Labels);
         Assert.Equal(new double[] { 2, 7 }, vm.DashboardChartResults[charts[1].Id].Spec!.Series[0].Values);
+        Assert.Equal("pie", vm.DashboardChartResults[charts[1].Id].Spec!.Type);
+        Assert.Equal("Job outcomes (24 hours)", vm.DashboardChartResults[charts[1].Id].Spec!.Title);
+        Assert.Equal(vm.DashboardChartResults[charts[0].Id].UpdatedAt, vm.DashboardChartResults[charts[1].Id].UpdatedAt);
         Assert.Equal(noConnections ? "/settings/models" : $"/project/{fixture.ProjectId}/dashboard/settings/agent", vm.AddModelHref);
 
         await using var provider = PageServices(vm).BuildServiceProvider();
@@ -60,10 +76,14 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("dashboard-resize", html);
 
         dispatcher.Counts.Clear();
+        readsBeforeRefresh = counting.CountReads;
         await vm.RefreshDashboardChartsAsync();
+        Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
         Assert.All(charts, chart => Assert.All(vm.DashboardChartResults[chart.Id].Spec!.Series[0].Values, value => Assert.Equal(0, value)));
         fixture.Permissions.Denied = Permission.JobsView;
+        readsBeforeRefresh = counting.CountReads;
         await vm.RefreshDashboardChartsAsync();
+        Assert.Equal(readsBeforeRefresh, counting.CountReads);
         Assert.All(charts, chart => { Assert.Null(vm.DashboardChartResults[chart.Id].Spec); Assert.NotNull(vm.DashboardChartResults[chart.Id].Error); });
         fixture.Permissions.Denied = null;
         Assert.Equal(savedChart, Assert.Single((await fixture.Store.GetSettingsAsync(fixture.ProjectId)).Charts));
@@ -78,5 +98,19 @@ public sealed partial class BuildChatTests
             Assert.NotNull(vm.DashboardChartResults[savedChart.Id].Spec);
         }
         await vm.DisposePageAsync();
+    }
+
+    private sealed class RunChartCountingDispatcher(IDispatcher inner) : IDispatcher
+    {
+        public int CountReads { get; private set; }
+
+        public Task<TResult> Send<TResult>(ICommand<TResult> command, CancellationToken ct = default)
+            => inner.Send(command, ct);
+
+        public Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken ct = default)
+        {
+            if (query is GetProjectRunCountsQuery) CountReads++;
+            return inner.Query(query, ct);
+        }
     }
 }

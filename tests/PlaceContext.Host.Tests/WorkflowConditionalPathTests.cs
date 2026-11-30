@@ -393,6 +393,7 @@ public sealed class WorkflowConditionalPathTests
         }
         public Task<T> Query<T>(IQuery<T> query, CancellationToken ct = default) => Task.FromResult((T)(object)(query switch
         {
+            PollChainRunsQuery => (object)Array.Empty<ChainRunPollView>(),
             ListChainRunsQuery => (object)Array.Empty<ChainRunView>(),
             ListJobChainsQuery => Array.Empty<JobChainView>(),
             _ => throw new NotSupportedException(),

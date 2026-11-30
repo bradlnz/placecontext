@@ -290,6 +290,10 @@ public sealed class PlaceContextService
     public Task<ChainRunView> ReplayJobChainAsync(ReplayJobChainCommand command, CancellationToken ct = default)
         => _dispatcher.Send(command, ct);
 
+    public Task<IReadOnlyList<ChainRunPollView>> PollChainRunsAsync(
+        Guid chainId, IReadOnlyDictionary<Guid, string> knownRevisions, CancellationToken ct = default)
+        => _dispatcher.Query(new PollChainRunsQuery(chainId, knownRevisions), ct);
+
     public Task<IReadOnlyList<ChainRunView>> ListChainRunsAsync(Guid chainId, int take = 20, CancellationToken ct = default)
         => _dispatcher.Query(new ListChainRunsQuery(chainId, take), ct);
 

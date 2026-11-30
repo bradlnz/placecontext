@@ -63,6 +63,61 @@ public sealed class EfChainRunRepository : IChainRunRepository
         return rows.Select(ToDomain).ToList();
     }
 
+    public async Task<IReadOnlyList<ChainRunPollSnapshot>> PollForChainAsync(
+        Guid chainId, int take, IReadOnlyDictionary<Guid, string> knownRevisions, CancellationToken ct = default)
+    {
+        if (!_db.Database.IsNpgsql())
+        {
+            return (await ListForChainAsync(chainId, take, ct))
+                .Select(run => new ChainRunPollSnapshot(run.Id, null, run)).ToArray();
+        }
+
+        // Keep the normal scoped EF predicate. xmin is PostgreSQL's row version, including updates
+        // made by SQL workers (for example input submission); there is no application-side counter
+        // to miss or schema column to migrate. This query does not retrieve any encrypted payloads.
+        var scoped = _db.ChainRuns.AsNoTracking().Where(row => row.ChainId == chainId);
+        var revisions = _db.Database.SqlQuery<RunRevision>(
+            $"""SELECT "Id", xmin::text AS "Revision" FROM chain_runs""");
+        var recent = scoped.OrderByDescending(row => row.StartedAt).ThenByDescending(row => row.Id)
+            .Take(Math.Clamp(take, 1, 200));
+        var stamps = await (from row in recent
+                            join stamp in revisions on row.Id equals stamp.Id
+                            orderby row.StartedAt descending, row.Id descending
+                            select stamp).ToListAsync(ct);
+        var changedIds = stamps.Where(stamp => !knownRevisions.TryGetValue(stamp.Id, out var known)
+                                              || known != stamp.Revision)
+            .Select(stamp => stamp.Id).ToArray();
+        if (changedIds.Length == 0)
+        {
+            return stamps.Select(stamp => new ChainRunPollSnapshot(stamp.Id, stamp.Revision, null)).ToArray();
+        }
+
+        var changed = (await scoped.Where(row => changedIds.Contains(row.Id)).ToListAsync(ct))
+            .ToDictionary(row => row.Id);
+        var result = new List<ChainRunPollSnapshot>(stamps.Count);
+        foreach (var stamp in stamps)
+        {
+            if (changed.TryGetValue(stamp.Id, out var row))
+            {
+                // If a worker wrote between the stamp and detail queries, the next poll rereads
+                // that entry once; it cannot permanently hide the newer revision.
+                result.Add(new(stamp.Id, stamp.Revision, ToDomain(row)));
+                continue;
+            }
+            if (knownRevisions.TryGetValue(stamp.Id, out var known) && known == stamp.Revision)
+            {
+                result.Add(new(stamp.Id, stamp.Revision, null));
+            }
+        }
+        return result;
+    }
+
+    private sealed class RunRevision
+    {
+        public Guid Id { get; set; }
+        public string Revision { get; set; } = "";
+    }
+
     public async Task<IReadOnlyList<ChainRun>> ListRecentAsync(int take, CancellationToken ct = default)
     {
         var rows = await _db.ChainRuns.AsNoTracking()

@@ -134,6 +134,7 @@ public sealed class SubWorkflowEditingTests
         {
             ListJobChainsQuery => (object)new[] { Parent, Child },
             ListJobsQuery => Array.Empty<JobView>(),
+            PollChainRunsQuery => (object)Array.Empty<ChainRunPollView>(),
             ListChainRunsQuery => Array.Empty<ChainRunView>(),
             _ => throw new NotSupportedException(query.GetType().Name)
         }));

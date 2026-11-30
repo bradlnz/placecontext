@@ -1878,7 +1878,8 @@ public sealed partial class BuildChatTests
             ["content"] = "{\"ready\":true}",
             ["tool_calls"] = JsonNode.Parse("""[{"id":"inspect","function":{"name":"list_jobs","arguments":"{}"}}]""")
         });
-        vm.Conversation.Messages.Add(new JsonObject { ["role"] = "tool", ["content"] = "{\"jobs\":[{\"name\":\"Example\"}]}" });
+        for (var i = 0; i < 30; i++)
+            vm.Conversation.Messages.Add(new JsonObject { ["role"] = "tool", ["content"] = "{\"jobs\":[{\"name\":\"Example\"}]}" });
         var services = PageServices(vm).AddTransient<RunOutputViewModel>();
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
@@ -1917,8 +1918,11 @@ public sealed partial class BuildChatTests
         Assert.Contains("aria-label=\"Suggested answers\"", html);
         Assert.Contains("&lt;script&gt;answer&lt;/script&gt;</button>", html);
         Assert.Contains("Use Python</button>", html);
-        Assert.Contains("aria-label=\"Action result JSON\"", html);
-        Assert.Contains("aria-label=\"Tool arguments JSON\"", html);
+        // The transcript and desktop workspace both offer the same 30 disclosures.
+        Assert.Equal(60, System.Text.RegularExpressions.Regex.Matches(html, "<details class=\"tool-result\"").Count);
+        Assert.Contains("<details class=\"tool-call\"", html);
+        Assert.DoesNotContain("aria-label=\"Action result JSON\"", html);
+        Assert.DoesNotContain("aria-label=\"Tool arguments JSON\"", html);
         Assert.Contains("aria-label=\"Assistant JSON response\"", html);
         Assert.Contains("class=\"run-output\"", html);
         Assert.DoesNotContain("<pre>", html);

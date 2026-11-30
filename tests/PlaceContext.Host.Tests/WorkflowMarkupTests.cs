@@ -198,6 +198,7 @@ public sealed class WorkflowMarkupTests
         public int Saves;
         public Task<T> Query<T>(IQuery<T> query, CancellationToken ct = default) => Task.FromResult((T)(object)(query switch
         {
+            PollChainRunsQuery => (object)Array.Empty<ChainRunPollView>(),
             ListChainRunsQuery => (object)Array.Empty<ChainRunView>(), ListJobChainsQuery => new[] { Workflow }, _ => throw new NotSupportedException()
         }));
         public Task<T> Send<T>(ICommand<T> command, CancellationToken ct = default)

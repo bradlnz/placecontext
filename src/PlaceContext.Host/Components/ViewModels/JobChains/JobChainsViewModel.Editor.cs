@@ -207,6 +207,7 @@ public sealed partial class JobChainsViewModel
         _pageVersion++;
         StopPolling();
         ChainRuns = null;
+        _runRevisions = new();
         EditChainId = chain.Id;
         _openedWorkflowUpdatedAt = chain.UpdatedAt;
         EdName = chain.Name;

@@ -97,13 +97,13 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 .workspace-empty ::deep svg { width: 32px; height: 32px; }
 .workspace-empty h3 { color: var(--text); font-size: 18px; margin: 20px 0 10px; }
 .workspace-empty p { font-size: 13px; line-height: 1.7; }
-.workspace-content>.tool-result { margin-top: 20px; background: var(--panel); }
+.workspace-content ::deep > .tool-result { margin-top: 20px; background: var(--panel); }
 @container (min-width: 900px) {
     .conversation-active .build-divider { display: block; }
     .conversation-active .chat-content { flex-basis: calc(var(--chat-width, 50%) - 4px); }
     .conversation-active .build-workspace { visibility: visible; opacity: 1; }
     .conversation-active .chat-messages { padding: 24px; }
-    .conversation-active .chat-messages>.tool-result { display: none; }
+    .conversation-active .chat-messages ::deep > .tool-result { display: none; }
     .conversation-active .chat-bottom { width: calc(100% - 40px); }
 }
 @container (max-width: 899px) {

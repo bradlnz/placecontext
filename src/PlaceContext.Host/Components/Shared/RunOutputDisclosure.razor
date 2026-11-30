@@ -1,0 +1,19 @@
+<details class="@CssClass" open="@_expanded" data-run-output-disclosure>
+    <summary @onclick="Toggle" @onclick:preventDefault>@Summary</summary>
+    @if (_expanded)
+    {
+        @ChildContent
+    }
+</details>
+
+@code {
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter, EditorRequired] public RenderFragment Summary { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private bool _expanded;
+
+    // The summary still receives native mouse/keyboard clicks. Its default toggle
+    // is replaced so that open state and the lifetime of the editor stay in sync.
+    private void Toggle() => _expanded = !_expanded;
+}
