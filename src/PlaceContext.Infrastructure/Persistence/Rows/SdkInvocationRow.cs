@@ -12,6 +12,7 @@ public sealed class SdkInvocationRow : ITenantOwned
     public string Input { get; set; } = "";
     public string? Output { get; set; }
     public string? Error { get; set; }
+	public Guid? DataReaderUserId { get; set; }
     public Guid? Lease { get; set; }
     public DateTimeOffset? LeaseExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

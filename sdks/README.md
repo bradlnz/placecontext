@@ -93,6 +93,8 @@ Jev and automatic agent execution do not wait for an external response and canno
 
 Apps declaring response deadlines send manifest version 4. Upgrade all API replicas and workflow executors before syncing these apps; drain timed runs before rolling back. Apps without deadlines still send versions 1–3 as appropriate.
 
+The .NET SDK can read [approved named queries in the current project](../docs/sdk-tenant-data.md) from an active job.
+
 ## Packages
 
 Install [PlaceContext.Sdk 0.2.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0) or

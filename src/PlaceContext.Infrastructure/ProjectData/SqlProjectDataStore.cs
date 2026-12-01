@@ -6,6 +6,9 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using NpgsqlTypes;
+using System.Text.Json;
+using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Mcp;
 using PlaceContext.Application.ProjectData;
 using PlaceContext.Application.Secrets;
@@ -20,9 +23,11 @@ namespace PlaceContext.Infrastructure.ProjectData;
 /// it cannot see another project's tables or the platform's (which live in <c>public</c>, where
 /// this role has no table grants). Provisioning is idempotent and happens lazily on first use.
 /// </summary>
-public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader
+public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader, ISdkProjectDataReader
 {
     private const int MaxRows = 500;
+	private const int MaxSdkResultCharacters = 262_144;
+	private const int MaxSdkResultColumns = 128;
     private const long MaxReadRows = 100000;
     private const string StatementTimeout = "10s";
     private const int ProvisioningMaxAttempts = 3;
@@ -195,12 +200,34 @@ public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader
     private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 
     public async Task<ProjectQueryResult> QueryAsync(Guid projectId, string sql, CancellationToken ct = default)
+		=> await QueryCoreAsync(projectId, sql, await ResolveDatabaseAsync(projectId, ct), null, null, ct);
+
+	public async Task<ProjectQueryResult> QueryManagedAsync(Guid projectId, string sql,
+		IReadOnlyDictionary<string, JsonElement> parameters, CancellationToken ct)
+	{
+		try
+		{
+			var resolved = await ResolveDatabaseAsync(projectId, ct);
+			if (resolved.IsExternal)
+			{
+				throw new UnauthorizedAccessException("SDK functions may query only the managed project database.");
+			}
+			return await QueryCoreAsync(projectId, sql, resolved, parameters, MaxSdkResultCharacters, ct);
+		}
+		catch (Exception error) when (error is NpgsqlException or InvalidOperationException or ArgumentException)
+		{
+			throw new SdkProjectDataQueryException(error);
+		}
+	}
+
+	private async Task<ProjectQueryResult> QueryCoreAsync(Guid projectId, string sql,
+		ProjectDatabaseConnection resolved, IReadOnlyDictionary<string, JsonElement>? parameters,
+		int? maxResultCharacters, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(sql))
         {
             throw new ArgumentException("A SQL query is required.");
         }
-        var resolved = await ResolveDatabaseAsync(projectId, ct);
         await using var conn = await OpenConnectionAsync(resolved, projectId, ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await SetupSessionAsync(conn, tx, projectId, resolved, ct);
@@ -210,15 +237,30 @@ public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader
         }
         // A batch command is one statement: embedded transaction control cannot escape read-only mode.
         await using var batch = new NpgsqlBatch(conn, tx);
-        batch.BatchCommands.Add(new NpgsqlBatchCommand(
-            $"SELECT * FROM (\n{sql.Trim().TrimEnd(';')}\n) AS chart_data LIMIT {MaxRows + 1}"));
+		var command = new NpgsqlBatchCommand(
+			$"SELECT * FROM (\n{sql.Trim().TrimEnd(';')}\n) AS chart_data LIMIT {MaxRows + 1}");
+		if (parameters is not null)
+		{
+			foreach (var (name, value) in parameters)
+			{
+				command.Parameters.Add(ToSdkParameter(name, value));
+			}
+		}
+		batch.BatchCommands.Add(command);
+		var characters = 0L;
+		var truncated = false;
         var columns = new List<string>();
         var rows = new List<IReadOnlyList<string?>>();
         await using (var reader = await batch.ExecuteReaderAsync(ct))
         {
+			if (maxResultCharacters is not null && reader.FieldCount > MaxSdkResultColumns)
+			{
+				throw new InvalidOperationException("The approved query projects too many columns.");
+			}
             for (var i = 0; i < reader.FieldCount; i++)
             {
                 columns.Add(reader.GetName(i));
+				characters += columns[^1].Length;
             }
             while (await reader.ReadAsync(ct))
             {
@@ -226,13 +268,29 @@ public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader
                 for (var i = 0; i < reader.FieldCount; i++)
                 {
                     row[i] = await reader.IsDBNullAsync(i, ct) ? null : UnprotectCell(reader.GetValue(i).ToString());
+					characters += row[i]?.Length ?? 0;
                 }
+				if (maxResultCharacters is { } limit && characters > limit)
+				{
+					truncated = true;
+					break;
+				}
                 rows.Add(row);
             }
         }
         await tx.RollbackAsync(ct);
-        return new ProjectQueryResult(columns, rows.Take(MaxRows).ToList(), 0, rows.Count > MaxRows);
+        return new ProjectQueryResult(columns, rows.Take(MaxRows).ToList(), 0, truncated || rows.Count > MaxRows);
     }
+
+	private static NpgsqlParameter ToSdkParameter(string name, JsonElement value) => value.ValueKind switch
+	{
+		JsonValueKind.String => new(name, NpgsqlDbType.Text) { Value = value.GetString()! },
+		JsonValueKind.Number when value.TryGetInt64(out var integer) => new(name, NpgsqlDbType.Bigint) { Value = integer },
+		JsonValueKind.Number when value.TryGetDecimal(out var number) => new(name, NpgsqlDbType.Numeric) { Value = number },
+		JsonValueKind.True or JsonValueKind.False => new(name, NpgsqlDbType.Boolean) { Value = value.GetBoolean() },
+		JsonValueKind.Null => new(name, NpgsqlDbType.Text) { Value = DBNull.Value },
+		_ => throw new ArgumentException("SDK query parameters must be scalar JSON values."),
+	};
 
     public async Task<ProjectQueryResult> ExecuteAsync(Guid projectId, string sql, CancellationToken ct = default)
     {

@@ -93,6 +93,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<CodeSync.InvokeCodePathCommand, CodeSync.CodeRunReference>, CodeSync.InvokeCodePathHandler>();
         services.AddScoped<ICommandHandler<CodeSync.CodeRunCommand, CodeSync.CodeRunReference>, CodeSync.CodeRunHandler>();
         services.AddScoped<ICommandHandler<CodeSync.SdkWorkerCommand, CodeSync.SdkWorkerReply>, CodeSync.SdkWorkerHandler>();
+		services.AddScoped<ICommandHandler<CodeSync.QuerySdkDataCommand, ProjectQueryResult>, CodeSync.QuerySdkDataHandler>();
         services.AddScoped<ICommandHandler<CodeSync.SyncCodeCommand, CodeSync.CodeSyncResult>, CodeSync.SyncCodeHandler>();
         services.AddScoped<ICommandHandler<UpdateJobCommand, JobView>, UpdateJobHandler>();
         services.AddScoped<ICommandHandler<RunJobCommand, JobRunDetailView>, RunJobHandler>();

@@ -132,7 +132,7 @@ public sealed class AuthService : IAuthService
         {
             // The machine-provisioned operator is the administrator of a local/self-hosted workspace.
             // Older databases created it before IsDefaultAdmin existed, so adopt that row on startup.
-            if (existing.Email == "operator@localhost" && !existing.IsDefaultAdmin)
+            if (existing.Email == TrustedServicePrincipals.LocalOperatorEmail && !existing.IsDefaultAdmin)
             {
                 existing.IsDefaultAdmin = true;
                 await _db.SaveChangesAsync(ct);
@@ -143,7 +143,7 @@ public sealed class AuthService : IAuthService
         var row = new UserRow
         {
             Id = Guid.NewGuid(),
-            Email = "operator@localhost",
+            Email = TrustedServicePrincipals.LocalOperatorEmail,
             DisplayName = "Operator",
             // This hash is unusable (a random secret nobody holds) and PasswordSet stays false — sign-in
             // for this row happens only via the HMAC portal token, never a password. Leaving PasswordSet
