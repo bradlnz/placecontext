@@ -16,6 +16,13 @@ on:
     tags:
       - "sdk-dotnet-v*"
 
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish publicly to NuGet (requires a release tag and approval)"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -46,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           output="$RUNNER_TEMP/nuget-candidate"
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
               echo "::error::SDK release tags must reference a commit already merged into main."
               exit 1
@@ -57,7 +64,7 @@ jobs:
             python3 sdks/stage-nuget.py "$output"
           fi
       - name: Keep the verified tag artifact for publication
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7
         with:
           name: placecontext-nuget-${{ github.sha }}
@@ -66,7 +73,7 @@ jobs:
 
   publish:
     name: Publish verified package with NuGet Trusted Publishing
-    if: github.repository == 'bradlnz/placecontext' && github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-dotnet-v')
+    if: github.repository == 'bradlnz/placecontext' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-dotnet-v')
     needs: verify
     environment:
       name: nuget-release

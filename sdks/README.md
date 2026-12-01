@@ -180,3 +180,19 @@ dotnet test tests/PlaceContext.Host.Tests --filter FullyQualifiedName~CodeSyncAp
 # Set PLACECONTEXT_TEST_POSTGRES; integration tests use an isolated disposable schema.
 dotnet test tests/PlaceContext.Infrastructure.Tests --filter FullyQualifiedName~CodeSyncTests
 ```
+
+### Automatic .NET, Python and Ruby releases
+
+A stable version increase in the .NET, Python or Ruby package manifest on `main`
+creates that SDK's exact version tag and starts its existing publish workflow.
+The publisher verifies the artifacts and requires approval in the protected
+`nuget-release`, `pypi-release` or `rubygems-release` environment before uploading. An unchanged
+version does not produce a release, and automation never retargets tags.
+
+For the initial Python and Ruby 0.2.0 releases or to recover a failed dispatch, run
+**Create SDK releases from main** on `main`, selecting the SDK and version.
+Python and Ruby 0.2.0 use the original release commit. The .NET SDK is already
+published at 0.2.0. Other versions require
+the exact main commit SHA. Before recovering a failed dispatch, check Actions
+and the registry to avoid queueing a duplicate release. This workflow does not
+create GitHub Release pages or publish npm or Maven packages.
