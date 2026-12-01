@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/sdk-node-java-stage.yml"
+      - ".github/maven-central-mirror.xml"
       - "sdks/stage-registry.py"
       - "sdks/node/**"
       - "sdks/java/**"
@@ -43,6 +44,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: maven
+          cache-dependency-path: |
+            sdks/java/pom.xml
+            .github/maven-central-mirror.xml
       - name: Test the synthetic release approval example
         if: matrix.sdk == 'node'
         run: node --test sdks/tests/release-approval.test.mjs
@@ -55,6 +60,10 @@ jobs:
           tag=""
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
+          fi
+          if [[ "$SDK" == java ]]; then
+            export PLACECONTEXT_MAVEN_REPOSITORY="$HOME/.m2/repository"
+            export PLACECONTEXT_MAVEN_SETTINGS="$GITHUB_WORKSPACE/.github/maven-central-mirror.xml"
           fi
           python3 sdks/stage-registry.py "$SDK" "$RUNNER_TEMP/sdk-candidate" "$tag"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
