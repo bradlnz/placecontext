@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/sdk-node-java-stage.yml"
+      - ".github/workflows/sdk-registry-publish.yml"
+      - "sdks/registry-release.py"
+      - "sdks/tests/test_registry_release.py"
       - ".github/maven-central-mirror.xml"
       - "sdks/stage-registry.py"
       - "sdks/node/**"
@@ -48,6 +51,9 @@ jobs:
           cache-dependency-path: |
             sdks/java/pom.xml
             .github/maven-central-mirror.xml
+      - name: Test registry bundle verification and signatures
+        if: matrix.sdk == 'java'
+        run: python3 sdks/tests/test_registry_release.py
       - name: Test the synthetic release approval example
         if: matrix.sdk == 'node'
         run: node --test sdks/tests/release-approval.test.mjs

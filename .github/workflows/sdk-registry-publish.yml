@@ -1,0 +1,168 @@
+name: Submit npm and Maven SDK releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: SDK registry to submit to
+        type: choice
+        options: [node, java]
+        required: true
+      version:
+        description: Exact stable package version
+        type: string
+        required: true
+      source_commit:
+        description: Full reviewed source commit SHA on main
+        type: string
+        required: true
+      submit:
+        description: Submit the verified candidate for registry review
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-public-registry-${{ inputs.sdk }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'bradlnz/placecontext' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the exact reviewed source on main
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source_commit }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$(git cat-file -t "$SOURCE")" == commit ]]
+          git merge-base --is-ancestor "$SOURCE" refs/remotes/origin/main
+          git worktree add --detach "$RUNNER_TEMP/release-source" "$SOURCE"
+          printf 'Source commit: `%s`\n' "$SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: inputs.sdk == 'node'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: inputs.sdk == 'java'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build, test and verify the exact candidate
+        shell: bash
+        env:
+          SDK: ${{ inputs.sdk }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          source_tree="$RUNNER_TEMP/release-source"
+          if [[ "$SDK" == java ]]; then
+            export PLACECONTEXT_MAVEN_SETTINGS="$source_tree/.github/maven-central-mirror.xml"
+          fi
+          python3 "$source_tree/sdks/stage-registry.py" "$SDK" "$RUNNER_TEMP/candidate" "sdk-$SDK-v$VERSION"
+          python3 sdks/registry-release.py "$SDK" "$VERSION" "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-candidate
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+
+  npm-submit:
+    if: inputs.submit && inputs.sdk == 'node'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: npm-release
+      url: https://www.npmjs.com/package/@placecontext/sdk
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: registry-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Submit the tarball using OIDC for maintainer review
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          ENABLED: ${{ vars.NPM_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED" == true ]] || { echo "::error::Configure and enable npm-release first."; exit 1; }
+          candidate="$RUNNER_TEMP/candidate"
+          python3 sdks/registry-release.py node "$VERSION" "$candidate"
+          npm stage publish "$candidate/placecontext-sdk-$VERSION.tgz" --access public --ignore-scripts
+          echo "Submitted to npm staging; a package maintainer must approve it with 2FA." >> "$GITHUB_STEP_SUMMARY"
+
+  maven-submit:
+    if: inputs.submit && inputs.sdk == 'java'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: maven-release
+      url: https://central.sonatype.com/publishing/deployments
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: registry-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Verify and sign the Maven release bundle
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          ENABLED: ${{ vars.MAVEN_PUBLISH_ENABLED }}
+          MAVEN_SIGNING_FINGERPRINT: ${{ vars.MAVEN_SIGNING_FINGERPRINT }}
+          MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          MAVEN_SIGNING_PASSPHRASE: ${{ secrets.MAVEN_SIGNING_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED" == true ]] || { echo "::error::Configure and enable maven-release first."; exit 1; }
+          python3 sdks/registry-release.py java "$VERSION" "$RUNNER_TEMP/candidate" --bundle "$RUNNER_TEMP/central-bundle.zip"
+      - name: Submit a user-managed deployment to Sonatype Central
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ -n "$CENTRAL_USERNAME" && -n "$CENTRAL_PASSWORD" ]] ||
+            { echo "::error::Configure the Central Portal user token in maven-release."; exit 1; }
+          status=$(curl --head --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
+            "https://repo.maven.apache.org/maven2/io/placecontext/placecontext-sdk/$VERSION/placecontext-sdk-$VERSION.pom")
+          [[ "$status" == 404 ]] ||
+            { echo "::error::Maven Central did not confirm this version is unpublished (HTTP $status)."; exit 1; }
+          auth=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          deployment=$(printf 'header = "Authorization: Bearer %s"\n' "$auth" |
+            curl --config - --silent --show-error --fail --max-time 90 \
+              --form "bundle=@$RUNNER_TEMP/central-bundle.zip;type=application/octet-stream" \
+              "https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED&name=placecontext-sdk-$VERSION")
+          [[ "$deployment" =~ ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$ ]]
+          printf 'Central deployment `%s` submitted for validation and manual release.\n' "$deployment" >> "$GITHUB_STEP_SUMMARY"
