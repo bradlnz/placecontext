@@ -27,14 +27,23 @@
 - **Put decisions in the workflow.** Give agents focused tasks, branch on results, and pause
   for human approval. Inspect the evidence, logs and outputs for each run.
 
-## Watch a release approval workflow
+## See PlaceContext in action
 
-![PlaceContext pauses for a mock agent review, asks for human approval, and records the decision](docs/images/release-approval-workflow.gif)
+### Build in the workflow editor
 
-This 11-second demo uses the PlaceContext UI with synthetic release evidence and a mock agent review.
-The workflow pauses for a human decision, then records the result without publishing or deploying anything.
+Configure steps on the canvas or edit their YAML. The editor keeps both views in sync.
 
-[Run the example locally](sdks/examples/release-approval.md) (optional).
+![PlaceContext workflow editor showing job, agent review and human approval steps alongside syntax-highlighted YAML](docs/images/workflow-editor.gif)
+
+### Run a workflow from the .NET SDK
+
+The .NET worker prepares a sample order. PlaceContext pauses for a mock review and a human
+approval, then runs the selected branch and displays the worker’s JSON result.
+
+![A .NET SDK order workflow pauses for review and human approval, then displays the highlighted JSON result](docs/images/dotnet-sdk-workflow.gif)
+
+[Install the .NET SDK and see a code snippet](#net-sdk-030) ·
+[View the full order example](sdks/examples/dotnet/Orders.cs)
 
 ## Get started
 
