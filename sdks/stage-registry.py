@@ -1,0 +1,112 @@
+"""Build and smoke-test one unsigned SDK candidate without publishing."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parent
+MAVEN_XML = {"m": "http://maven.apache.org/POM/4.0.0"}
+STABLE_VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+
+
+def run(*args, cwd=ROOT):
+	try:
+		return subprocess.check_output(args, cwd=cwd, text=True)
+	except subprocess.CalledProcessError as error:
+		sys.stderr.write(error.stdout)
+		raise
+
+
+def package_version(sdk):
+	if sdk == "node":
+		metadata = json.loads((ROOT / "node/package.json").read_text())
+		if metadata.get("name") != "@placecontext/sdk":
+			raise ValueError("Unexpected npm package name")
+		return metadata["version"]
+	metadata = ET.parse(ROOT / "java/pom.xml")
+	maven_fields = [metadata.findtext(f"m:{field}", namespaces=MAVEN_XML)
+		for field in ("groupId", "artifactId", "version")]
+	if maven_fields[:2] != ["io.placecontext", "placecontext-sdk"]:
+		raise ValueError("Unexpected Maven coordinates")
+	return maven_fields[2]
+
+
+def stage_node(output, consumer, version):
+	tarball = output / f"placecontext-sdk-{version}.tgz"
+	run("npm", "pack", "--pack-destination", str(output), cwd=ROOT / "node")
+	run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts",
+		"--no-package-lock", str(tarball), cwd=consumer)
+	example = (ROOT / "examples/orders.mjs").read_text()
+	(consumer / "orders.mjs").write_text(example.replace("'../node/index.mjs'", "'@placecontext/sdk'"))
+	run("node", "--input-type=module", "-e", """
+import assert from 'node:assert/strict';
+import { app } from './orders.mjs';
+const manifest = app.manifest();
+const flow = manifest.workflows.find(flow => flow.key === 'order');
+assert.equal(manifest.version, 2);
+const complete = flow.steps.find(step => step.key === 'complete');
+assert.equal(complete.nextStep, '$end');
+assert.equal(complete.elseStep, 'decline');
+assert.deepEqual(await app.invoke('prepare', { customer: 'Ada', quantity: 2 }),
+	{ customer: 'Ada', quantity: 2 });
+""", cwd=consumer)
+
+
+def stage_java(output, consumer, version):
+	source = ROOT / "java"
+	repository = consumer / "maven"
+	shutil.rmtree(source / "target", ignore_errors=True)
+	run("mvn", "--batch-mode", "-ntp", f"-Dmaven.repo.local={repository}", "verify", cwd=source)
+	group = Path("io/placecontext/placecontext-sdk") / version
+	artifacts = output / group
+	artifacts.mkdir(parents=True)
+	prefix = f"placecontext-sdk-{version}"
+	for suffix in (".jar", "-sources.jar", "-javadoc.jar", ".pom"):
+		name = prefix + suffix
+		source_file = source / ("pom.xml" if suffix == ".pom" else f"target/{name}")
+		shutil.copyfile(source_file, artifacts / name)
+		if suffix == ".jar":
+			binary = artifacts / name
+	for path in (ROOT / "examples/java").glob("*.java"):
+		shutil.copyfile(path, consumer / path.name)
+	gson, = (repository / "com/google/code/gson/gson").glob("*/*.jar")
+	classpath = f"{binary}:{gson}"
+	run("javac", "--release", "17", "-parameters", "-classpath", classpath,
+		"Orders.java", "CancellationExample.java", cwd=consumer)
+	manifest = json.loads(run("java", "-classpath", f".:{classpath}", "Orders", "manifest", cwd=consumer))
+	assert manifest["version"] == 2 and manifest["package"] == "orders-java"
+	workflow = next(flow for flow in manifest["workflows"] if flow["key"] == "order")
+	complete = next(step for step in workflow["steps"] if step["key"] == "complete")
+	assert (complete["nextStep"], complete["elseStep"]) == ("$end", "decline")
+
+
+def main(sdk, destination, release_tag=""):
+	if sdk not in {"node", "java"}:
+		raise ValueError("Expected node or java")
+	version = package_version(sdk)
+	if not re.fullmatch(STABLE_VERSION, version, re.ASCII):
+		raise ValueError("Expected a stable MAJOR.MINOR.PATCH version")
+	if release_tag and release_tag != f"sdk-{sdk}-v{version}":
+		raise ValueError(f"Expected release tag sdk-{sdk}-v{version}")
+	if release_tag:
+		run("git", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main")
+	output = Path(destination).resolve()
+	output.mkdir(parents=True)
+	with TemporaryDirectory() as tmp:
+		stage = stage_node if sdk == "node" else stage_java
+		stage(output, Path(tmp), version)
+	files = sorted(p for p in output.rglob("*") if p.is_file())
+	(output / "SHA256SUMS").write_text("".join(
+		f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(output)}\n"
+		for path in files))
+	print(f"Staged {sdk} SDK {version}. Nothing was published.")
+
+
+if __name__ == "__main__":
+	main(*sys.argv[1:])
