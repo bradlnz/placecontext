@@ -48,6 +48,7 @@ public sealed class PlaceContextApp
 
     private readonly Dictionary<string, (MethodInfo Method, object? Target, JsonObject Definition)> _jobs = [];
     private readonly Dictionary<string, WorkflowAttribute> _workflows = [];
+	private readonly List<(string Workflow, QueueAttribute Queue)> _queues = [];
 	private readonly Dictionary<string, (AgentAttribute Agent, string? Parent, string[] Children)> _agents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject?> _steps = [];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -64,10 +65,14 @@ public sealed class PlaceContextApp
 			throw new ArgumentException("[ParentAgent] and [ChildAgent] require an [Agent] class.");
 
         var workflow = type.GetCustomAttribute<WorkflowAttribute>();
+		var queues = type.GetCustomAttributes<QueueAttribute>().ToArray();
+		if (queues.Length != 0 && workflow is null)
+			throw new ArgumentException("[Queue] requires a [Workflow] class.");
         if (workflow is not null)
         {
             _steps.Add(workflow.Key, null);
             _workflows.Add(workflow.Key, workflow);
+			_queues.AddRange(queues.Select(queue => (workflow.Key, queue)));
         }
         foreach (var method in typeof(T).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
         {
@@ -291,14 +296,32 @@ public sealed class PlaceContextApp
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
 		var version = _agents.Count > 0 ? 7
+			: _queues.Count > 0 ? 5
 			: _placements.Any(p => p.Step.ResponseTimeoutSeconds != 0) ? 4
 			: _placements.Any(p => p.Step.DelaySeconds != 0) ? 3
 			: _placements.Any(p => p.Step.Key is not null) ? 2 : 1;
         var manifest = new JsonObject { ["version"] = version, ["package"] = package,
             ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
+		if (_queues.Count != 0) manifest["queues"] = QueueManifest();
 		if (_agents.Count != 0) manifest["agents"] = AgentManifest();
 		return manifest;
     }
+
+	private JsonArray QueueManifest()
+	{
+		if (_queues.Count > 100)
+			throw new ArgumentException("A manifest can declare up to 100 queues.");
+		var keys = new HashSet<string>(StringComparer.Ordinal);
+		var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var queues = new JsonArray();
+		foreach (var (workflow, queue) in _queues)
+		{
+			if (!keys.Add(queue.Key))
+				throw new ArgumentException($"Duplicate queue key '{queue.Key}'.");
+			queues.Add(queue.Definition(workflow, names));
+		}
+		return queues;
+	}
 
 	private JsonArray AgentManifest()
 	{

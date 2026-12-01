@@ -77,6 +77,7 @@ function queryParameters(parameters) {
 
 export class App {
 	#agents = new Map();
+	#queues = new Map();
   #jobs = new Map();
   #workflows = new Map();
   #steps = new Map();
@@ -226,6 +227,37 @@ export class App {
     return type;
   }
 
+	// Declare intake for a workflow owned by this package; syncing does not enqueue work.
+	queue(key, {
+		workflow, name = key, enabled = false, messageTtlSeconds = 86400, receiptRetentionDays = 30,
+		maxAttempts = 3, retryDelaySeconds = 3, deliveryDelaySeconds = 0,
+	} = {}) {
+		if (typeof key !== 'string' || !codeKey.test(key)) throw new Error('Invalid queue key');
+		if (typeof workflow !== 'string' || !codeKey.test(workflow)) throw new Error('Invalid queue workflow key');
+		if (this.#queues.has(key)) throw new Error(`Duplicate queue key: ${key}`);
+		if (this.#queues.size >= 100) throw new Error('A manifest supports up to 100 queues');
+		if (typeof name !== 'string' || !(name = name.trim()) || name.length > 120)
+			throw new Error('Queue name must contain 1–120 characters');
+		const canonicalName = name.toUpperCase();
+		if ([...this.#queues.values()].some(queue => queue.name.toUpperCase() === canonicalName))
+			throw new Error(`Duplicate queue name: ${name}`);
+		if (typeof enabled !== 'boolean') throw new TypeError('Queue enabled must be a boolean');
+		const policy = { messageTtlSeconds, receiptRetentionDays, maxAttempts, retryDelaySeconds, deliveryDelaySeconds };
+		for (const [field, min, max] of [
+			['messageTtlSeconds', 1, 604800],
+			['receiptRetentionDays', 1, 365],
+			['maxAttempts', 1, 10],
+			['retryDelaySeconds', 1, 86400],
+			['deliveryDelaySeconds', 0, 604800],
+		]) {
+			const value = policy[field];
+			if (!Number.isInteger(value) || value < min || value > max)
+				throw new RangeError(`Queue ${field} must be an integer between ${min} and ${max}`);
+		}
+		this.#queues.set(key, { key, workflow, name, enabled, ...policy });
+		return this;
+	}
+
   manifest() {
     if (this.#placements.some(p => !this.#workflows.has(p.workflow))) throw new Error('A step references an undeclared workflow');
 	for (const { key, delaySeconds, stepKey, when, responseTimeoutSeconds, onTimeoutStep } of this.#placements) {
@@ -242,10 +274,14 @@ export class App {
 				throw new Error('A positive response timeout and optional named timeout route require a named human or external agent step');
 		}
 	}
-	const version = this.#agents.size ? 7 : this.#placements.some(p => p.responseTimeoutSeconds !== undefined) ? 4
+	if ([...this.#queues.values()].some(({ workflow }) => !this.#workflows.has(workflow)))
+		throw new Error('Each queue must target a workflow declared in this manifest');
+	const workflowVersion = this.#placements.some(p => p.responseTimeoutSeconds !== undefined) ? 4
 		: this.#placements.some(p => p.delaySeconds !== undefined) ? 3 : this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1;
+	const version = Math.max(workflowVersion, this.#queues.size ? 5 : 1, this.#agents.size ? 7 : 1);
     return { version, package: this.package,
 		...(this.#agents.size ? { agents: this.#agentManifest() } : {}),
+		...(this.#queues.size ? { queues: [...this.#queues.values()].map(queue => ({ ...queue })) } : {}),
       jobs: [...this.#jobs.values()].map(({ definition }) => definition),
       workflows: [...this.#workflows.values()].map(w => {
         const placements = this.#placements.filter(p => p.workflow === w.key);

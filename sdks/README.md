@@ -94,6 +94,26 @@ Use a positive response timeout on a named human or external-agent step. The clo
 Jev and automatic agent execution do not wait for an external response and cannot use this option. The deadline is separate from a job's active execution timeout and can coexist with a pre-step delay.
 
 Apps declaring response deadlines send manifest version 4. Upgrade all API replicas and workflow executors before syncing these apps; drain timed runs before rolling back. Apps without deadlines still send versions 1–3 as appropriate.
+## Define workflow queues in code
+
+All six SDKs emit the same queue contract. Target a workflow by its stable code key and
+sync the package with a server supporting manifest v5 or later and a credential that can
+manage workflow queues. Queues start disabled unless explicitly enabled. Message TTL is
+the time the message may wait for dispatch, not the workflow's run deadline.
+
+| SDK | Queue declaration |
+| --- | --- |
+| [.NET](dotnet/PlaceContext.Sdk/README.md) | `[Queue("orders-inbox")]` on the workflow class |
+| [Ruby](ruby/README.md) | `app.queue("orders-inbox", workflow: "orders")` |
+| [Python](python/README.md) | `app.queue("orders-inbox", workflow="orders")` |
+| [Node.js](node/README.md) | `app.queue("orders-inbox", { workflow: "orders" })` |
+| [Java](java/README.md) | `@WorkflowQueue(value="orders-inbox", workflow="orders")` |
+| [Rust](rust/README.md) | `app.register_queue(Queue::new("orders-inbox", "orders"))?` |
+
+Default policy: 24-hour message TTL, 30-day receipt retention, three total attempts,
+three-second retry delay, and zero delivery delay. Sync does not enqueue a message.
+The [queue parity test](tests/queue_manifest_parity.py) compares the manifests emitted by all six SDKs.
+
 ### Restrict a Ruby agent task to one MCP connection
 
 A named automatic agent task can narrow its configured project agent to one enabled MCP connection and a literal allowlist. Configure the connection and assign it to the agent in PlaceContext first. The step cannot grant access, change the connection endpoint, or supply credentials.

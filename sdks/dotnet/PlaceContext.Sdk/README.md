@@ -25,3 +25,26 @@ public static Task<SdkDataQueryResult> Lookup(
 	data.QueryDataAsync("site-address",
 		new Dictionary<string, object?> { ["address"] = address }, cancellationToken);
 ```
+
+### Define a workflow queue in code
+
+Attach one or more `[Queue]` attributes to a workflow class and register the
+class. Queue keys are stable within the package. Queues start disabled unless
+you set `Enabled = true`.
+
+```csharp
+var app = new PlaceContextApp("reports").Register<Reports>();
+
+[Workflow("report")]
+[Queue("intake", Name = "Report intake", MessageTtlSeconds = 3600, MaxAttempts = 4)]
+sealed class Reports
+{
+	[Job("prepare"), Step("prepare")]
+	public static object Prepare() => new { ready = true };
+}
+```
+
+Inspect the definitions with `app.Manifest()`, then sync to a PlaceContext
+server that supports manifest v5 or later. Additional settings include
+`ReceiptRetentionDays`, `RetryDelaySeconds` and `DeliveryDelaySeconds`.
+Code sync defines queues; it does not submit messages.

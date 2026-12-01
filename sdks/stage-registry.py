@@ -89,7 +89,7 @@ def stage_java(output, consumer, version):
 	assert (complete["nextStep"], complete["elseStep"]) == ("$end", "decline")
 	cancellation = next(flow for flow in manifest["workflows"] if flow["key"] == "cancellation")
 	assert [(step["key"], step["nextStep"]) for step in cancellation["steps"]] == [("wait", "$end")]
-	contracts = ("AgentProfilesContract", "SdkDataContract")
+	contracts = ("AgentProfilesContract", "SdkDataContract", "WorkflowQueuesContract")
 	for name in contracts:
 		file = f"{name}.java"
 		shutil.copyfile(source / "src/test/java/io/placecontext/sdk" / file, consumer / file)

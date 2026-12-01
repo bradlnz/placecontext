@@ -23,6 +23,7 @@ public final class PlaceContextApp {
     private final Map<String, Function> workflows = new LinkedHashMap<>();
     private final Map<String, JsonObject> steps = new LinkedHashMap<>();
 	private final AgentProfiles agents = new AgentProfiles();
+	private final WorkflowQueues queues = new WorkflowQueues();
 	private volatile Config config;
 
     public PlaceContextApp(String packageName) { this.packageName = Objects.requireNonNull(packageName); }
@@ -50,6 +51,7 @@ public final class PlaceContextApp {
 
     private PlaceContextApp register(Class<?> type, Object target) {
 		agents.register(type);
+		queues.register(type);
         Workflow workflow = type.getAnnotation(Workflow.class);
         if (workflow != null) {
             add(workflow.value(), null);
@@ -189,6 +191,7 @@ public final class PlaceContextApp {
 			: placements.stream().anyMatch(p -> p.step().responseTimeoutSeconds() != 0) ? 4
 			: placements.stream().anyMatch(p -> p.step().delaySeconds() != 0) ? 3
 			: placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1;
+		if (!queues.isEmpty()) version = Math.max(version, WorkflowQueues.MANIFEST_VERSION);
         JsonObject result = new JsonObject(); result.addProperty("version", version); result.addProperty("package", packageName);
         JsonArray jobDefinitions = new JsonArray(); jobs.values().forEach(job -> jobDefinitions.add(job.definition().deepCopy()));
         JsonArray workflowDefinitions = new JsonArray();
@@ -238,6 +241,7 @@ public final class PlaceContextApp {
         }
         result.add("jobs", jobDefinitions); result.add("workflows", workflowDefinitions);
 		if (!agents.isEmpty()) result.add("agents", agents.manifest());
+		if (!queues.isEmpty()) result.add("queues", queues.manifest(workflows.keySet(), gson));
 		return result;
     }
 

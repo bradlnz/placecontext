@@ -56,4 +56,55 @@ class QueueDefinitionTest < Minitest::Test
 		assert_raises(ArgumentError) { app.queue('invalid/', workflow: :feasibility) }
 		assert_raises(ArgumentError) { app.manifest }
 	end
+
+	def test_queue_policy_checks_integer_bounds_and_types
+		app = app_with_workflow
+		{
+			message_ttl_seconds: 1..604_800, receipt_retention_days: 1..365, max_attempts: 1..10,
+			retry_delay_seconds: 1..86_400, delivery_delay_seconds: 0..604_800
+		}.each do |setting, limits|
+			[limits.begin - 1, limits.end + 1, limits.begin.to_f, limits.begin.to_s, true, nil].each do |value|
+				error = assert_raises(ArgumentError) { app.queue('intake', workflow: :feasibility, **{ setting => value }) }
+				assert_includes error.message, setting.to_s
+			end
+		end
+		[0, 1, 'true', nil].each do |value|
+			assert_raises(ArgumentError) { app.queue('intake', workflow: :feasibility, enabled: value) }
+		end
+		app.queue('intake', workflow: :feasibility, enabled: true, message_ttl_seconds: 604_800,
+			receipt_retention_days: 365, max_attempts: 10, retry_delay_seconds: 86_400, delivery_delay_seconds: 604_800)
+		app.queue('minimum', workflow: :feasibility, message_ttl_seconds: 1, receipt_retention_days: 1,
+			max_attempts: 1, retry_delay_seconds: 1, delivery_delay_seconds: 0)
+		intake, minimum = app.manifest.fetch(:queues)
+		assert_equal true, intake[:enabled]
+		assert_equal 604_800, intake[:deliveryDelaySeconds]
+		assert_equal false, minimum[:enabled]
+		assert_equal 0, minimum[:deliveryDelaySeconds]
+	end
+
+	def test_queue_names_are_trimmed_unique_and_bounded_in_utf16_units
+		app = app_with_workflow
+		app.queue('intake', workflow: :feasibility, name: " \tIntake\u00a0")
+		assert_equal 'Intake', app.manifest.fetch(:queues).first[:name]
+		assert_raises(ArgumentError) { app.queue('another', workflow: :feasibility, name: 'intake') }
+		[nil, :queue, " \t", 'a' * 121, "😀" * 61, "\xff"].each do |name|
+			assert_raises(ArgumentError) { app.queue('another', workflow: :feasibility, name: name) }
+		end
+		name = "😀" * 60
+		app.queue('another', workflow: :feasibility, name: name)
+		assert_equal name, app.manifest.fetch(:queues).last[:name]
+	end
+
+	def test_queue_count_and_forward_declared_workflow
+		app = PlaceContext::App.new('examples')
+		100.times { |i| app.queue("intake-#{i}", workflow: :feasibility) }
+		assert_raises(ArgumentError) { app.queue('overflow', workflow: :feasibility) }
+		assert_raises(ArgumentError) { app.manifest }
+
+		step = app.job('resolve', step_key: 'resolve') { {} }
+		workflow = Class.new
+		workflow.const_set(:Resolve, step)
+		app.workflow('feasibility', workflow)
+		assert_equal 100, app.manifest.fetch(:queues).length
+	end
 end
