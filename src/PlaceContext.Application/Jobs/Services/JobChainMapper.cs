@@ -33,7 +33,7 @@ internal static class JobChainMapper
             ElseBranch(stage) is { Count: > 0 } branches
                 ? branches.Select(branch => ToStageView(branch, names)).ToList()
                 : null,
-            ToActionView(stage.Action), stage.ExecutionPolicy);
+            ToActionView(stage.Action), stage.ExecutionPolicy, stage.Routing);
 
     private static ChainActionView? ToActionView(ChainAction? action) => action switch
     {

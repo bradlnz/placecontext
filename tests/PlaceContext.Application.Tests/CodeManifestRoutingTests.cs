@@ -1,0 +1,88 @@
+using System.Text.Json;
+using PlaceContext.Application.CodeSync;
+
+namespace PlaceContext.Application.Tests;
+
+public sealed class CodeManifestRoutingTests
+{
+    private static CodeManifest Manifest(int version, params CodeWorkflowStep[] steps)
+        => new(version, "sample", [new("work", "Work", null, [], JsonSerializer.Deserialize<JsonElement>("{}"))],
+            [new("flow", "Flow", null, steps)]);
+
+    private static CodeWorkflowStep Job(string? key = null, string? next = null, string? otherwise = null, string? when = null)
+        => new("job", Job: "work", When: when, Key: key, NextStep: next, ElseStep: otherwise);
+
+    [Fact]
+    public void Legacy_manifests_are_still_valid_and_keep_their_original_fingerprint_shape()
+    {
+        var job = Job(when: "eq:approved:true");
+        CodeManifestMapping.Validate(Manifest(1, job, Job()));
+        var json = JsonSerializer.Serialize(job);
+        Assert.DoesNotContain("\"Key\"", json);
+        Assert.DoesNotContain("NextStep", json);
+        Assert.DoesNotContain("ElseStep", json);
+    }
+
+    [Fact]
+    public void Version_two_accepts_named_forward_routes_and_compound_conditions()
+    {
+        var first = Job("start", "approved", "rejected", "all:[\"eq:approved:true\",\"gte:score:80\"]");
+        CodeManifestMapping.Validate(Manifest(2, first, Job("approved", "$end"), Job("rejected")));
+        var stage = CodeManifestMapping.ToStage(first, new Dictionary<string, Guid> { ["work"] = Guid.NewGuid() });
+        Assert.Equal("start", stage.Routing!.Key);
+        Assert.Equal("approved", stage.Routing.NextStep);
+        Assert.Equal("rejected", stage.Routing.ElseStep);
+    }
+
+    [Theory]
+    [InlineData(1, "start", "done", null, null, "version 2")]
+    [InlineData(2, "done", null, null, null, "Duplicate")]
+    [InlineData(2, "start", "start", null, null, "later step")]
+    [InlineData(2, "start", "DONE", null, null, "Unknown")]
+    [InlineData(2, "start", "missing", null, null, "Unknown")]
+    [InlineData(2, "start", "", null, null, "Unknown")]
+    [InlineData(2, "$end", null, null, null, "Invalid")]
+    [InlineData(2, "start", null, "done", null, "requires a when")]
+    [InlineData(2, "start", null, "done", "gte:score:not-a-number", "valid when")]
+    public void Invalid_route_metadata_is_rejected_before_any_definition_is_saved(
+        int version, string key, string? next, string? otherwise, string? when, string expected)
+    {
+        var error = Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(version,
+            Job(key, next, otherwise, when), Job("done"))));
+        Assert.Contains(expected, error.Message);
+    }
+
+    [Fact]
+    public void Version_two_allows_an_entirely_legacy_workflow_but_not_mixed_steps()
+    {
+        CodeManifestMapping.Validate(Manifest(2, Job(), Job()));
+        var error = Assert.Throws<ArgumentException>(() =>
+            CodeManifestMapping.Validate(Manifest(2, Job("start"), Job())));
+        Assert.Contains("needs a key", error.Message);
+        error = Assert.Throws<ArgumentException>(() =>
+            CodeManifestMapping.Validate(Manifest(2, Job(next: "next"), Job("next"))));
+        Assert.Contains("needs a key", error.Message);
+    }
+
+    [Fact]
+    public void Named_omissions_terminate_and_unreachable_steps_are_rejected()
+    {
+        var guard = Job("start", "next", when: "eq:approved:true");
+        var last = Job("next");
+        CodeManifestMapping.Validate(Manifest(2, guard, last));
+        var ids = new Dictionary<string, Guid> { ["work"] = Guid.NewGuid() };
+        Assert.Equal("$end", CodeManifestMapping.ToStage(guard, ids).Routing!.ElseStep);
+        Assert.Equal("$end", CodeManifestMapping.ToStage(last, ids).Routing!.NextStep);
+        var error = Assert.Throws<ArgumentException>(() =>
+            CodeManifestMapping.Validate(Manifest(2, Job("start"), last)));
+        Assert.Contains("unreachable", error.Message);
+    }
+
+    [Fact]
+    public void A_back_edge_is_rejected()
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            CodeManifestMapping.Validate(Manifest(2, Job("start", "later"), Job("later", "start"))));
+        Assert.Contains("later step", error.Message);
+    }
+}

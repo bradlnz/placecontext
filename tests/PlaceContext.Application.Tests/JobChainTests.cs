@@ -17,6 +17,82 @@ namespace PlaceContext.Application.Tests;
 
 public class JobChainTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Named_routes_execute_only_the_selected_path_and_stop_at_end(bool approved)
+    {
+        var jobs = new InMemoryJobRepository();
+        var check = MakeJob("Check"); var rejected = MakeJob("Reject"); var accepted = MakeJob("Accept"); var unused = MakeJob("Unused");
+        var dispatch = new FakeRunDispatcher();
+        foreach (var job in new[] { check, rejected, accepted, unused })
+        {
+            await jobs.AddAsync(job);
+            dispatch.Results[job.Id] = Run(job.Id, "Succeeded");
+        }
+
+        var chain = JobChain.Create(ProjectId, "Named workflow", null,
+            stages: [new([check.Id], new ConditionGate("eq:approved:true"), routing: new("check", "approve", "reject")),
+             new([rejected.Id], routing: new("reject", "$end", null)),
+             new([accepted.Id], routing: new("approve", "$end", null)),
+             new([unused.Id], routing: new("unused", null, null))], T0);
+        var chains = new InMemoryJobChainRepository();
+        await chains.AddAsync(chain);
+        var runner = RunHandler(chains, jobs, dispatch);
+        var input = System.Text.Json.JsonSerializer.Serialize(new { approved });
+        var run = await runner.HandleAsync(new(chain.Id, input));
+        Assert.Equal("Succeeded", run.Status);
+        Assert.Equal(approved ? [check.Id, accepted.Id] : new[] { rejected.Id }, dispatch.DispatchedJobIds);
+        Assert.Equal(approved ? ["Succeeded", "Skipped", "Succeeded", "Skipped"] : new[] { "Skipped", "Succeeded", "Skipped", "Skipped" },
+            run.Steps.Select(step => step.Status));
+
+        // A replay is a new execution. The previous result must not choose this run's path.
+        dispatch.DispatchedJobIds.Clear();
+        var replay = await runner.HandleAsync(new(chain.Id));
+        Assert.NotEqual(run.Id, replay.Id);
+        Assert.Equal(rejected.Id, Assert.Single(dispatch.DispatchedJobIds));
+    }
+
+    [Fact]
+    public async Task Named_jump_survives_a_durable_input_pause_without_running_skipped_jobs()
+    {
+        var jobs = new InMemoryJobRepository(); var chains = new InMemoryJobChainRepository();
+        var runs = new InMemoryChainRunRepository(); var dispatch = new FakeRunDispatcher();
+        var first = MakeJob("First"); var skip = MakeJob("Skip"); var finish = MakeJob("Finish");
+        foreach (var job in new[] { first, skip, finish })
+        {
+            await jobs.AddAsync(job);
+            dispatch.Results[job.Id] = Run(job.Id, "Succeeded", ["{\"prior\":true}"]);
+        }
+        var chain = JobChain.Create(ProjectId, "Pause after a jump", null,
+            stages: [new([first.Id], routing: new("first", "pause", null)),
+             new([skip.Id], routing: new("skip", "$end", null)),
+             new([], action: new LoopChainAction(LoopChainAction.HumanType, "Approve?", "approved", LoopChainAction.YesNoResponse),
+                 routing: new("pause", "finish", null)),
+             new([finish.Id], new ConditionGate("eq:approved:true"), routing: new("finish", "$end", "$end"))], T0);
+        await chains.AddAsync(chain);
+        var paused = await RunHandler(chains, jobs, dispatch, runs).HandleAsync(new(chain.Id));
+        Assert.Equal("AwaitingInput", paused.Status);
+        Assert.Equal("Skipped", paused.Steps[1].Status);
+        Assert.Equal(2, Assert.Single(paused.InputRequest!.Steps).Index);
+        var saved = (await runs.GetByIdAsync(paused.Id))!;
+        Assert.Equal(2, saved.ResumeStageIndex);
+        var reloaded = ChainRun.Rehydrate(saved.Id, saved.ChainId, saved.ProjectId, saved.ChainName,
+            ChainRunStatus.Waiting, saved.Steps, saved.FinalOutput, saved.StartedAt, null, T0, 2,
+            inputRequestJson: System.Text.Json.JsonSerializer.Serialize(paused.InputRequest! with
+                { SubmittedValues = "{\"2\":{\"approved\":true}}" }));
+        await runs.UpdateAsync(reloaded);
+
+        var resumed = await RunHandler(chains, jobs, dispatch, runs).HandleAsync(
+            new(chain.Id, ChainRunId: paused.Id, ResumeFromStageIndex: 2));
+        Assert.Equal(paused.Id, resumed.Id);
+        Assert.Equal("Succeeded", resumed.Status);
+        Assert.Equal(new[] { first.Id, finish.Id }, dispatch.DispatchedJobIds);
+        Assert.Equal(new[] { "Succeeded", "Skipped", "Succeeded", "Succeeded" }, resumed.Steps.Select(step => step.Status));
+        Assert.Contains("approved", dispatch.Payloads[1]);
+        Assert.Contains("prior", dispatch.Payloads[1]);
+    }
+
     [Fact]
     public async Task A_single_remaining_conditional_branch_still_executes_and_joins()
     {

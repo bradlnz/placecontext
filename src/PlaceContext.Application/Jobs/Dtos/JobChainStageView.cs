@@ -7,7 +7,8 @@ public sealed record JobChainStageView(
     ChainGateView? Gate = null,
     IReadOnlyList<JobChainStageView>? ElseBranch = null,
     ChainActionView? Action = null,
-    PlaceContext.Domain.ValueObjects.StepExecutionPolicy? ExecutionPolicy = null)
+    PlaceContext.Domain.ValueObjects.StepExecutionPolicy? ExecutionPolicy = null,
+    PlaceContext.Domain.ValueObjects.ChainStageRouting? Routing = null)
 {
     /// <summary>True when this stage fans out to more than one job.</summary>
     public bool IsParallel => Jobs.Count > 1;

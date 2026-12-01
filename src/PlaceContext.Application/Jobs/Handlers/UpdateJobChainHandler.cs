@@ -28,6 +28,9 @@ public sealed class UpdateJobChainHandler : ICommandHandler<UpdateJobChainComman
         {
             throw new InvalidOperationException("This workflow was changed since you opened it. Reload before saving to avoid overwriting newer edits.");
         }
+        // The visual editor cannot encode named routes yet. Never silently downgrade a routed workflow to a linear one.
+        if (command.StageRoutings is null && chain.Stages.Any(stage => stage.Routing is not null))
+            throw new InvalidOperationException("This workflow has named SDK routes. Update it through SDK code sync.");
         var updatedAt = _clock.UtcNow > chain.UpdatedAt
                     ? _clock.UtcNow : chain.UpdatedAt.AddTicks(10);
         void UpdateStages()
@@ -35,7 +38,7 @@ public sealed class UpdateJobChainHandler : ICommandHandler<UpdateJobChainComman
             if (command.Stages is { Count: > 0 } stages)
             {
                 chain.Update(command.Name, command.Description,
-                            CreateJobChainHandler.ToStages(stages, command.StageGates, command.StageActions, command.StagePolicies), updatedAt);
+                            CreateJobChainHandler.ToStages(stages, command.StageGates, command.StageActions, command.StagePolicies, command.StageRoutings), updatedAt);
                 return;
             }
             chain.Update(command.Name, command.Description, command.StepJobIds, updatedAt);

@@ -19,7 +19,8 @@ public sealed class ChainStage
     private readonly List<ChainStage>? _elseBranch;
 
     public ChainStage(IEnumerable<Guid> jobIds, ChainGate? gate = null,
-        IReadOnlyList<ChainStage>? elseBranch = null, ChainAction? action = null, StepExecutionPolicy? executionPolicy = null)
+        IReadOnlyList<ChainStage>? elseBranch = null, ChainAction? action = null, StepExecutionPolicy? executionPolicy = null,
+        ChainStageRouting? routing = null)
     {
         if (jobIds is null)
         {
@@ -45,14 +46,18 @@ public sealed class ChainStage
         {
             throw new ArgumentException("Human, agent, scoring, query and repeat steps must be top-level stages. Use a condition gate on the step instead.");
         }
+        if ((_elseBranch ?? []).Concat((gate as ConditionGate)?.ElseBranch ?? []).Any(stage => stage.Routing is not null))
+            throw new ArgumentException("Named routing is supported only for top-level stages.");
         Gate = gate;
         Action = action;
         ExecutionPolicy = executionPolicy;
+        Routing = routing;
     }
 
     /// <summary>The job(s) that run at this stage — run in parallel when there is more than one.</summary>
     public IReadOnlyList<Guid> JobIds => _jobIds;
     public StepExecutionPolicy? ExecutionPolicy { get; }
+    public ChainStageRouting? Routing { get; }
 
     /// <summary>True when this stage fans out to more than one job.</summary>
     public bool IsParallel => _jobIds.Count > 1;

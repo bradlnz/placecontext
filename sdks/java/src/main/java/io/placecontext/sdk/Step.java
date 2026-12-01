@@ -5,6 +5,9 @@ import java.lang.annotation.*;
 @Target(ElementType.METHOD)
 @Repeatable(Steps.class)
 public @interface Step {
-    int value();
+    int value() default 0;
+    String key() default "";
+    String nextStep() default "";
+    String elseStep() default "";
     String when() default "";
 }

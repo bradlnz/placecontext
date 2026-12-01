@@ -61,7 +61,7 @@ class SdkTests(unittest.TestCase):
         for language in COMMANDS:
             with self.subTest(language=language):
                 manifest = json.loads(self.run_sdk(language, "manifest").stdout)
-                self.assertEqual(1, manifest["version"])
+                self.assertEqual(2, manifest["version"])
                 self.assertNotIn("image", manifest)
                 prepare = next(j for j in manifest["jobs"] if j["key"] == "prepare")
                 self.assertEqual({"customer": "Ada", "quantity": 2}, prepare["defaults"])
@@ -69,7 +69,14 @@ class SdkTests(unittest.TestCase):
                 self.assertEqual(["seconds"], [p["name"] for p in wait["parameters"]])
                 self.assertEqual(["text", "integer"], [p["type"] for p in prepare["parameters"]])
                 steps = next(w for w in manifest["workflows"] if w["key"] == "order")["steps"]
-                self.assertEqual(["job", "agentInput", "humanInput", "job"], [s["type"] for s in steps])
+                self.assertEqual(["job", "agentInput", "humanInput", "job", "job"], [s["type"] for s in steps])
+                self.assertEqual(["prepare", "review", "approval", "complete", "decline"], [s["key"] for s in steps])
+                self.assertEqual(["review", "approval", "complete", "$end", "$end"], [s["nextStep"] for s in steps])
+                self.assertEqual("decline", steps[3]["elseStep"])
+                cancellation = next(w for w in manifest["workflows"] if w["key"] == "cancellation")
+                self.assertNotIn("key", cancellation["steps"][0])
+                self.assertEqual({"customer": "Grace", "approved": False, "status": "declined"},
+                    json.loads(self.run_sdk(language, key="decline", payload={"customer": "Grace"}).stdout))
                 self.assertEqual("yesNo", steps[2]["responseType"])
                 self.assertEqual("eq:approved:true", steps[3]["when"])
                 self.assertEqual({"customer": "Ada", "quantity": 2}, json.loads(self.run_sdk(language).stdout))
@@ -102,7 +109,7 @@ class SdkTests(unittest.TestCase):
                         self.assertTrue(requests[-1][0].endswith("overwrite=false"))
                         self.assertEqual({"items": []}, json.loads(self.run_sdk(language, *args, "--overwrite").stdout))
                         self.assertEqual("Bearer test-key", requests[-1][1])
-                        self.assertEqual(1, requests[-1][2]["version"])
+                        self.assertEqual(2, requests[-1][2]["version"])
             finally:
                 server.shutdown()
                 thread.join()

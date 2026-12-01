@@ -78,11 +78,11 @@ public sealed class EfJobChainRepository : IJobChainRepository
     /// (backward compatible), or as an object when gates/else-branch are present.</summary>
     private static object SerializeStage(ChainStage s)
     {
-        if (s.Gate is null && s.ElseBranch is null && s.Action is null && s.ExecutionPolicy is null)
+        if (s.Gate is null && s.ElseBranch is null && s.Action is null && s.ExecutionPolicy is null && s.Routing is null)
         {
             return s.JobIds; // plain array — legacy compat
         }
-        return new
+        var payload = new
         {
             jobs = s.JobIds,
             executionPolicy = s.ExecutionPolicy,
@@ -90,6 +90,12 @@ public sealed class EfJobChainRepository : IJobChainRepository
             gate = SerializeGate(s.Gate),
             elseBranch = s.ElseBranch?.Select(SerializeStage).ToList()
         };
+        if (s.Routing is null)
+            return payload; // Keep the legacy shape and stored code-sync fingerprint unchanged.
+
+        // Older runners ignore unknown stage properties. Hide jobs/actions from them as well,
+        // so they refuse the stage instead of executing mutually exclusive branches linearly.
+        return new { namedSdkStage = payload, routingVersion = 2, routing = s.Routing };
     }
 
     private static object? SerializeAction(ChainAction? action) => action switch
@@ -183,6 +189,22 @@ public sealed class EfJobChainRepository : IJobChainRepository
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
+            ChainStageRouting? routing = null;
+            if (element.TryGetProperty("namedSdkStage", out var sdkStage))
+            {
+                if (sdkStage.ValueKind != JsonValueKind.Object
+                    || !element.TryGetProperty("routingVersion", out var version)
+                    || !version.TryGetInt32(out var value) || value != 2
+                    || !element.TryGetProperty("routing", out var route)
+                    || route.ValueKind != JsonValueKind.Object
+                    || (routing = route.Deserialize<ChainStageRouting>()) is null)
+                    throw new JsonException("Invalid named SDK stage; a version 2 route envelope is required.");
+                element = sdkStage;
+            }
+            else if (element.TryGetProperty("routing", out _))
+            {
+                throw new JsonException("A named SDK stage must use the route envelope.");
+            }
             var jobs = element.TryGetProperty("jobs", out var jobsElement)
                 && jobsElement.ValueKind == JsonValueKind.Array
                 ? jobsElement.EnumerateArray().Select(e => e.GetGuid()).ToList()
@@ -198,7 +220,7 @@ public sealed class EfJobChainRepository : IJobChainRepository
             }
             var policy = element.TryGetProperty("executionPolicy", out var policyElement) && policyElement.ValueKind == JsonValueKind.Object
                 ? policyElement.Deserialize<StepExecutionPolicy>() : null;
-            return new ChainStage(jobs, gateObj, elseBranch, action, policy);
+            return new ChainStage(jobs, gateObj, elseBranch, action, policy, routing);
         }
 
         if (element.ValueKind == JsonValueKind.Array)
