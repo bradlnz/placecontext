@@ -63,7 +63,7 @@ Packages with named workflows send manifest version 2. Upgrade every PlaceContex
 
 ## Packages
 
-Version 0.2.0 packages are buildable and locally installable. Registry publication is a separate release step; these names are not yet advertised as published.
+[PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.
 For the separately verified NuGet release process, see [Stage and publish the .NET SDK](dotnet/RELEASING.md).
 
 | Runtime | Package manager / package | Configuration |
@@ -86,7 +86,12 @@ python3 sdks/pack.py
 Artifacts and SHA-256 checksums appear under `sdks/dist`. The script never publishes. Java includes binary, sources, Javadoc and a POM in Maven repository layout.
 
 ```sh
-# Local consumer installation examples
+# .NET: install the published package from NuGet.org
+dotnet add package PlaceContext.Sdk --version 0.2.0 --source https://api.nuget.org/v3/index.json
+```
+
+```sh
+# Local package installation examples
 pip install sdks/dist/pypi/placecontext-0.2.0-py3-none-any.whl
 npm install ./sdks/dist/npm/placecontext-sdk-0.2.0.tgz
 gem install --local sdks/dist/rubygems/placecontext-0.2.0.gem
