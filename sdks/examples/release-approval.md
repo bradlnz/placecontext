@@ -8,41 +8,50 @@ publish, deploy, sign or call an AI model.
 
 ## Run in a disposable PlaceContext workspace
 
-Use Node.js 20.3+ and a private local PlaceContext host that accepts SDK
-manifest v2. This runbook assumes the Node fixture and host run in the same
-network namespace: inside a container, loopback points to that container.
-Do not replace the question endpoint on a shared or production host.
+Use a **source checkout that contains this example**, not a release tag that
+predates it. Install Node.js 20.3+, Docker, and the .NET SDK in
+[`global.json`](../../global.json). Run the server directly on the host with
+`./run.sh`. Do not use the Bash release installer for this runbook: its
+server runs in k3d, where the pod's loopback cannot reach the host fixture.
+Use a disposable development machine or VM and make sure port 7700 isn't
+already serving another PlaceContext instance.
 
-1. Start the fixture in its own terminal from the repository root:
+1. From the repository root, start the fixture in its own terminal:
 
    ```sh
    node sdks/examples/release-approval-questions.mjs
    ```
 
-2. Add these settings to the **local PlaceContext host process** before starting it.
-   The fixture implements only the question-writing interface for these two
-   prompts. It never submits reviewer responses or makes network calls.
+2. In a second terminal at the repository root, start the source host with a
+   new, throwaway management key. Use only the local question fixture and
+   leave its model API key unset.
 
    ```sh
+   read -r -s -p 'Local demo key: ' PlaceContext__Api__Key; printf '\n'
+   export PlaceContext__Api__Key
    export PlaceContext__Qemu__Agent__Provider=chat-completions
    export PlaceContext__Qemu__Agent__Model=synthetic-release-demo
    export PlaceContext__Qemu__Agent__Endpoint=http://127.0.0.1:7711/v1/chat/completions
+   export PlaceContext__Qemu__Enabled=false
+   ./run.sh
    ```
 
-   Leave the model API key unset. If you change the fixture `PORT`, update
-   the host endpoint to match. No virtual machine is used by the workflow.
+   The fixture only supplies question text; it doesn't answer the review.
+   If you change its `PORT`, update the endpoint above. From the server log
+   line beginning `Default workspace ready:`, copy the UUID after `project`.
 
-3. Point the worker at the disposable project. Set `PLACECONTEXT_API_KEY` to
-   its local workspace worker key. Keep the key out of code and screenshots.
-   The command syncs the definitions when the worker connects. Leave it running.
+3. In a third terminal at the repository root, paste the project UUID and enter
+   the same throwaway key. The worker syncs the workflow when it connects.
+   Keep it running and keep the key out of code, screenshots and recordings.
 
    ```sh
-   PLACECONTEXT_URL=http://127.0.0.1:7700
-   # Set PROJECT_ID to the disposable project UUID.
-   node sdks/examples/release-approval.mjs worker "$PLACECONTEXT_URL" "$PROJECT_ID"
+   read -r -p 'Default project UUID: ' PROJECT_ID
+   read -r -s -p 'Local demo key: ' PLACECONTEXT_API_KEY; printf '\n'
+   export PLACECONTEXT_API_KEY
+   node sdks/examples/release-approval.mjs worker http://127.0.0.1:7700 "$PROJECT_ID"
    ```
 
-4. In **Workflows**, run **Synthetic release approval** and open the run. The
+4. Open [the local portal](http://localhost:7700). In **Workflows**, run **Synthetic release approval** and open the run. The
    first step emits the sample test results, advisory and rollback rehearsal.
    When **Waiting for an agent response** appears, paste this explicitly
    simulated reviewer response and choose **Submit and continue**:
