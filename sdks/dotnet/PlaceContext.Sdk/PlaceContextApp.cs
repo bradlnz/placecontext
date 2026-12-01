@@ -102,7 +102,7 @@ public sealed class PlaceContextApp
                     var defaults = new JsonObject();
                     foreach (var p in method.GetParameters())
                     {
-                        if (p.ParameterType == typeof(CancellationToken)) { continue; }
+                        if (p.ParameterType == typeof(CancellationToken) || p.ParameterType == typeof(SdkInvocationContext)) { continue; }
                         if (p.ParameterType.IsByRef || p.GetCustomAttribute<ParamArrayAttribute>() is not null)
                         {
                             throw new ArgumentException("Jobs require named value parameters.");
@@ -364,16 +364,28 @@ public sealed class PlaceContextApp
         return JsonNode.Parse(body)!;
     }
 
-    public async Task<object?> InvokeAsync(string key, JsonElement payload, CancellationToken ct = default)
+    public Task<object?> InvokeAsync(string key, JsonElement payload, CancellationToken ct = default)
+		=> InvokeCoreAsync(key, payload, null, ct);
+
+	private async Task<object?> InvokeCoreAsync(string key, JsonElement payload, SdkInvocationContext? context, CancellationToken ct)
     {
         if (payload.ValueKind != JsonValueKind.Object)
         {
             throw new ArgumentException("Job input must be a JSON object.");
         }
         var (method, target, _) = _jobs[key];
-        var arguments = method.GetParameters().Select(p => p.ParameterType == typeof(CancellationToken) ? (object)ct : payload.TryGetProperty(p.Name!, out var value)
-            ? value.Deserialize(p.ParameterType, Json) : p.HasDefaultValue ? p.DefaultValue
-            : throw new ArgumentException($"Missing input: {p.Name}")).ToArray();
+		object? Bind(ParameterInfo parameter)
+		{
+			if (parameter.ParameterType == typeof(CancellationToken)) return ct;
+			if (parameter.ParameterType == typeof(SdkInvocationContext))
+			{
+				return context ?? throw new InvalidOperationException("SDK invocation context is only available in a connected worker.");
+			}
+			return payload.TryGetProperty(parameter.Name!, out var value) ? value.Deserialize(parameter.ParameterType, Json)
+				: parameter.HasDefaultValue ? parameter.DefaultValue
+				: throw new ArgumentException($"Missing input: {parameter.Name}");
+		}
+		var arguments = method.GetParameters().Select(Bind).ToArray();
         var stdout = Console.Out;
         try
         {
@@ -469,6 +481,27 @@ public sealed class PlaceContextApp
             }
             JsonObject Lease() => new() { ["id"] = work["id"]!.DeepClone(), ["lease"] = work["lease"]!.DeepClone() };
             using var invocationStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+			async Task<SdkDataQueryResult> QueryDataAsync(string name, IReadOnlyDictionary<string, object?>? parameters, CancellationToken token)
+			{
+				var origin = new Uri(url);
+				if (origin.Scheme != Uri.UriSchemeHttps && !origin.IsLoopback)
+				{
+					throw new InvalidOperationException("SDK data queries require HTTPS outside local loopback.");
+				}
+				var request = Lease();
+				request["queryName"] = name;
+				request["parameters"] = JsonSerializer.SerializeToNode(parameters, Json);
+				try
+				{
+					var reply = await PostAsync(url, projectId, apiKey, "sdk/data/query", request, token);
+					return reply.Deserialize<SdkDataQueryResult>(Json) ?? throw new InvalidOperationException("Missing SDK data query result.");
+				}
+				catch (HttpRequestException error)
+				{
+					throw new HttpRequestException("The saved query was unavailable for this SDK invocation.", null, error.StatusCode);
+				}
+			}
+			var context = new SdkInvocationContext(QueryDataAsync, invocationStop.Token);
             Exception? heartbeatError = null;
             using var heartbeatStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             async Task HeartbeatAsync()
@@ -492,7 +525,8 @@ public sealed class PlaceContextApp
             var completed = Lease();
             try
             {
-                var result = await Task.Run(() => InvokeAsync(work["function"]!.GetValue<string>(), work["input"]!.Deserialize<JsonElement>(), invocationStop.Token), ct);
+                var result = await Task.Run(() => InvokeCoreAsync(work["function"]!.GetValue<string>(),
+					work["input"]!.Deserialize<JsonElement>(), context, invocationStop.Token), ct);
                 completed["output"] = JsonSerializer.SerializeToNode(result, Json);
             }
             catch (Exception ex)
@@ -502,6 +536,7 @@ public sealed class PlaceContextApp
             }
             finally
             {
+				context.Complete();
                 await heartbeatStop.CancelAsync();
                 try { await heartbeat; }
                 catch (OperationCanceledException) when (heartbeatStop.IsCancellationRequested) { }

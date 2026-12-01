@@ -77,6 +77,16 @@ For source development and checks, see [Contributing](CONTRIBUTING.md#developmen
 
 ## Workflow execution
 
+Choose where to define your jobs and orchestration:
+
+- **In application code:** Use the [SDK](#connect-your-application-with-an-sdk) to define jobs and
+  workflows alongside your business logic, then sync the definitions to a PlaceContext project.
+  Your connected worker runs the job code in your app.
+- **In PlaceContext:** Create jobs under **Jobs → New job**, compose them visually in **Workflows**,
+  and configure message delivery in [**Queues**](src/PlaceContext.Host/Wiki/jobs-and-artifacts.md#queue-messages).
+  Open a workflow’s **Markup** tab to copy its YAML into Git, or edit and deploy it from the tab.
+  This YAML describes a workflow, not the entire project or deployment.
+
 - Compose sequential stages, parallel branches and sub-workflows in the visual editor, YAML markup or through APIs.
 - Browse sub-workflows beneath their callers in the workflow hierarchy; open a row to edit or inspect it.
 - Run stateless jobs with explicit inputs, runtime configuration, timeouts and recorded outputs.
@@ -106,10 +116,62 @@ Steps can use string keys and explicit next targets. A condition can skip a step
 to a named alternative. Existing numbered workflows still run in order. Cancellation is
 cooperative: your application code must honour the cancellation signal.
 
-**Availability:** [.NET SDK 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0).
-Build the other SDKs locally from this repository. For named routes, use a PlaceContext server
+**Availability:** Install [.NET SDK 0.2.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0)
+or [Ruby SDK 0.2.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.2.0).
+Build the remaining SDKs locally from this repository. For named routes, use a PlaceContext server
 that supports SDK manifest version 2. Upgrade all API and workflow executor instances before
 syncing workflows with named routes.
+
+### .NET SDK 0.2.0
+
+In a .NET 10 console project, install with `dotnet add package PlaceContext.Sdk --version 0.2.0`. Put this in `Program.cs`:
+
+```csharp
+using PlaceContext.Sdk;
+
+await new PlaceContextApp("orders-dotnet").Register<Orders>().RunAsync(args);
+
+[Workflow("order")]
+public sealed class Orders
+{
+	[Job("prepare"), Step("prepare", NextStep = "approve")]
+	public static object Prepare() => new { status = "ready_for_approval" };
+
+	[Step("approve", NextStep = "$end")]
+	[HumanInTheLoop("approve", "Approve this order?", "approved", ResponseType = "yesNo")]
+	public static void Approve() { }
+}
+```
+
+Inspect the generated workflow with `dotnet run -- manifest`.
+
+### Ruby SDK 0.2.0
+
+With Ruby 3.1+, run `gem install placecontext -v 0.2.0` and save this as `orders.rb`. The worker
+prepares the order; PlaceContext pauses the workflow for a human answer. Named steps require SDK 0.2.0 or newer
+and a server that supports manifest version 2.
+
+```ruby
+require 'placecontext'
+
+APP = PlaceContext::App.new('orders-ruby')
+
+class Orders
+	Prepare = APP.job('prepare', step_key: 'prepare', next_step: 'approve') do
+		{ status: 'ready_for_approval' }
+	end
+	Approve = APP.human('approve', instructions: 'Approve this order?',
+		response_field: 'approved', response_type: 'yesNo', step_key: 'approve', next_step: '$end')
+end
+
+APP.workflow('order', Orders, name: 'Order approval')
+APP.run
+```
+
+Run `ruby orders.rb manifest` to inspect the definitions locally without a server. See the
+[full Ruby example](sdks/examples/orders.rb) and [worker setup](sdks/README.md#run-examples)
+to sync and execute it. To start runs through a queue on SDK 0.2.0, create the queue in PlaceContext
+and point it at the synced workflow. Declarative SDK queues are not part of 0.2.0.
 
 [SDK setup and local packages](sdks/README.md) · [Runnable examples](sdks/README.md#run-examples)
 
