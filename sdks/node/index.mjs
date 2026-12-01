@@ -33,6 +33,20 @@ function namedWorkflowSteps(placements) {
   return ordered;
 }
 
+const codeKey = /^[a-zA-Z][a-zA-Z0-9_.-]{0,119}$/;
+const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function validGuid(value) {
+	return typeof value === 'string' && guid.test(value) && value !== '00000000-0000-0000-0000-000000000000';
+}
+
+function distinctList(values, max, validate, label, normalize = value => value) {
+	if (!Array.isArray(values) || values.length > max || ![...values].every(validate)
+		|| new Set(values.map(normalize)).size !== values.length)
+		throw new Error(`Provide up to ${max} distinct valid ${label}`);
+	return [...values];
+}
+
 const queryUnavailable = 'The saved query was unavailable for this SDK invocation.';
 const invalidQueryParameters = 'Supply at most 32 uniquely named scalar SQL parameters.';
 
@@ -62,6 +76,7 @@ function queryParameters(parameters) {
 }
 
 export class App {
+	#agents = new Map();
   #jobs = new Map();
   #workflows = new Map();
   #steps = new Map();
@@ -118,16 +133,84 @@ export class App {
     return this.#register(key, { type: 'humanInput', instructions, responseField, responseType, agentProvider: 'external' });
   }
 
-  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
+  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, agentKey, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
-    return this.#register(key, { type: 'agentInput', instructions, responseField, agentProvider, connectionId, model, agentId });
+    return this.#register(key, { type: 'agentInput', instructions, responseField, agentProvider, connectionId, model, agentId,
+		...(agentKey == null ? {} : { agentKey }) });
   }
 
-  agentTask(key, { instructions, responseField, connectionId, model, agentId, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
+  agentTask(key, { instructions, responseField, connectionId, model, agentId, agentKey, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
     if (!connectionId || !model) throw new Error('Agent tasks require connectionId and model');
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
-    return this.#register(key, { type: 'agentTask', instructions, responseField, connectionId, model, agentId, agentProvider: 'automatic' });
+    return this.#register(key, { type: 'agentTask', instructions, responseField, connectionId, model, agentId, agentProvider: 'automatic',
+		...(agentKey == null ? {} : { agentKey }) });
   }
+
+	// Project profiles are separate from the agent() workflow-step declaration.
+	agentProfile(key, {
+		name = key, instructions = '', parent, children = [], modelConnectionId = null, model = null,
+		workflowAccess = 'none', tableAccess = 'none', sourceAccess = 'none', artifactAccess = 'none',
+		workflowKeys = [], mcpConnectionIds = [], sourceCapabilities = [],
+	} = {}) {
+		const validKey = value => typeof value === 'string' && codeKey.test(value);
+		if (!validKey(key) || (parent != null && !validKey(parent))) throw new Error('Invalid agent profile key or parent key');
+		if (this.#agents.has(key)) throw new Error(`Duplicate agent profile: ${key}`);
+		if (this.#agents.size >= 32) throw new Error('A manifest supports up to 32 agents');
+		if (typeof name !== 'string' || !name.trim() || name.trim().length > 60
+			|| typeof instructions !== 'string' || instructions.length > 8000)
+			throw new Error('Provide an agent name up to 60 characters and instructions up to 8,000 characters');
+		if (!(modelConnectionId == null && model == null)
+			&& !(validGuid(modelConnectionId) && typeof model === 'string' && model.trim() && model.length <= 200))
+			throw new Error('Specify both an existing model connection and model, or neither');
+		if (!['none', 'read', 'run', 'manage'].includes(workflowAccess)
+			|| !['none', 'read'].includes(tableAccess) || !['none', 'read', 'manage'].includes(sourceAccess)
+			|| !['none', 'read'].includes(artifactAccess))
+			throw new Error('Invalid agent profile access level');
+		this.#agents.set(key, {
+			parent, children: distinctList(children, 32, validKey, 'child agent keys'),
+			definition: {
+				key, name, instructions, modelConnectionId, model, workflowAccess, tableAccess, sourceAccess, artifactAccess,
+				workflowKeys: distinctList(workflowKeys, 200, validKey, 'workflow keys'),
+				mcpConnectionIds: distinctList(mcpConnectionIds, 32, validGuid, 'MCP connection IDs', id => id.toLowerCase()),
+				sourceCapabilities: distinctList(sourceCapabilities, 4,
+					value => ['metadata', 'search', 'connect', 'pipeline'].includes(value), 'source capabilities'),
+			},
+		});
+		return this;
+	}
+
+	#agentManifest() {
+		const parents = new Map();
+		const names = new Set();
+		const link = (child, parent) => {
+			if (!this.#agents.has(child) || !this.#agents.has(parent))
+				throw new Error('Agent relationships must reference profiles declared in this package');
+			if (parents.has(child) && parents.get(child) !== parent) throw new Error(`Conflicting parents for '${child}'`);
+			parents.set(child, parent);
+		};
+		for (const [key, { parent, children, definition }] of this.#agents) {
+			const name = definition.name.trim().toUpperCase();
+			if (names.has(name)) throw new Error('Agent profiles require unique names');
+			names.add(name);
+			const { workflowKeys, workflowAccess } = definition;
+			if (workflowKeys.length && (workflowAccess === 'none' || workflowKeys.some(key => !this.#workflows.has(key))))
+				throw new Error('Agent workflow allowlists require explicit workflow access and workflows declared in this package');
+			if (parent != null) link(key, parent);
+			for (const child of children) link(child, key);
+		}
+		for (const key of parents.keys()) {
+			const visited = new Set([key]);
+			for (let parent = parents.get(key); parent !== undefined; parent = parents.get(parent)) {
+				if (visited.has(parent)) throw new Error('Agent parent relationships cannot contain cycles');
+				visited.add(parent);
+			}
+		}
+		return [...this.#agents].map(([key, { definition }]) => ({
+			...definition, parentKey: parents.get(key) ?? null,
+			workflowKeys: [...definition.workflowKeys], mcpConnectionIds: [...definition.mcpConnectionIds],
+			sourceCapabilities: [...definition.sourceCapabilities],
+		}));
+	}
 
   workflow(key, type, { name = key, description = null } = {}) {
     if (typeof type !== 'function') throw new Error('Workflow metadata belongs to a class');
@@ -146,20 +229,23 @@ export class App {
   manifest() {
     if (this.#placements.some(p => !this.#workflows.has(p.workflow))) throw new Error('A step references an undeclared workflow');
 	for (const { key, delaySeconds, stepKey, when, responseTimeoutSeconds, onTimeoutStep } of this.#placements) {
+		const { type, agentProvider, agentKey, agentId } = this.#steps.get(key);
+		if (agentKey != null && (agentId != null || agentProvider !== 'automatic' || !this.#agents.has(agentKey)))
+			throw new Error('agentKey requires an automatic step, an agent profile declared in this package, and no agentId');
 		if (delaySeconds !== undefined && (!Number.isInteger(delaySeconds) || delaySeconds < 1
 			|| delaySeconds > 2147483647 || stepKey === undefined || when != null))
 			throw new Error('A positive delaySeconds requires a named step without when');
 		if (responseTimeoutSeconds !== undefined || onTimeoutStep !== undefined) {
-			const { type, agentProvider } = this.#steps.get(key);
 			if (!Number.isInteger(responseTimeoutSeconds) || responseTimeoutSeconds < 1 || responseTimeoutSeconds > 2147483647
 				|| stepKey === undefined || onTimeoutStep === '' || onTimeoutStep === '$end'
 				|| !(type === 'humanInput' || (type === 'agentInput' && agentProvider === 'external')))
 				throw new Error('A positive response timeout and optional named timeout route require a named human or external agent step');
 		}
 	}
-	const version = this.#placements.some(p => p.responseTimeoutSeconds !== undefined) ? 4
+	const version = this.#agents.size ? 7 : this.#placements.some(p => p.responseTimeoutSeconds !== undefined) ? 4
 		: this.#placements.some(p => p.delaySeconds !== undefined) ? 3 : this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1;
     return { version, package: this.package,
+		...(this.#agents.size ? { agents: this.#agentManifest() } : {}),
       jobs: [...this.#jobs.values()].map(({ definition }) => definition),
       workflows: [...this.#workflows.values()].map(w => {
         const placements = this.#placements.filter(p => p.workflow === w.key);

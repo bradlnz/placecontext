@@ -1,5 +1,11 @@
 # PlaceContext deployment
 
+Run `placecontext setup` after installing the CLI to choose local/lab or
+production Kubernetes and plan your PostgreSQL setup. The guide prints the
+matching install steps without running them or asking for credentials. Use
+`placecontext setup --output deployment.plan.yaml` to optionally save a new
+review-only plan.
+
 ## Local/lab
 
 The public installer creates a single-host [k3s](https://k3s.io) cluster with

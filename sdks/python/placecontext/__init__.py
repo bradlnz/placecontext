@@ -169,7 +169,61 @@ class App:
         self.package = package
         self.config = config
         self._placements = []
-        self._jobs, self._workflows, self._keys = {}, {}, set()
+        self._jobs, self._workflows, self._agents, self._keys = {}, {}, {}, set()
+
+    def agent_profile(self, key, *, name=None, instructions="", parent=None, children=(),
+                      model_connection_id=None, model=None, workflow_access="none", table_access="none",
+                      source_access="none", artifact_access="none", workflow_keys=(),
+                      mcp_connection_ids=(), source_capabilities=()):
+        """Declare a project agent profile, distinct from a workflow agent step."""
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}", key):
+            raise ValueError("Agent profile keys must start with a letter and contain only letters, digits, dots, "
+                "underscores or hyphens (up to 120 characters)")
+        if key in self._agents:
+            raise ValueError(f"Duplicate agent profile: {key}")
+        self._agents[key] = (dict(
+            key=key, name=key if name is None else name, instructions=instructions,
+            modelConnectionId=model_connection_id, model=model, workflowAccess=workflow_access,
+            tableAccess=table_access, sourceAccess=source_access, artifactAccess=artifact_access,
+            workflowKeys=tuple(workflow_keys), mcpConnectionIds=tuple(mcp_connection_ids),
+            sourceCapabilities=tuple(source_capabilities),
+        ), parent, tuple(children))
+
+    def _agent_manifest(self):
+        if len(self._agents) > 32:
+            raise ValueError("A package supports up to 32 agent profiles")
+        parents = {}
+
+        def link(child, parent):
+            if child not in self._agents or parent not in self._agents:
+                raise ValueError("Agent relationships must reference profiles declared in this package")
+            if child in parents and parents[child] != parent:
+                raise ValueError(f"Conflicting parents for '{child}'")
+            parents[child] = parent
+
+        for key, (_, parent, children) in self._agents.items():
+            if parent is not None:
+                link(key, parent)
+            for child in children:
+                link(child, key)
+        for key in parents:
+            visited = {key}
+            while (parent := parents.get(key)) is not None:
+                if parent in visited:
+                    raise ValueError("Agent parent relationships cannot contain cycles")
+                visited.add(parent)
+                key = parent
+
+        result = []
+        for key, (profile, _, _) in self._agents.items():
+            workflows = profile["workflowKeys"]
+            if (any(workflow not in self._workflows for workflow in workflows)
+                    or len(set(workflows)) != len(workflows)
+                    or (workflows and profile["workflowAccess"] == "none")):
+                raise ValueError("Assign unique workflows declared in the same package with explicit workflow access")
+            result.append(dict(profile, parentKey=parents.get(key), workflowKeys=list(workflows),
+                mcpConnectionIds=list(profile["mcpConnectionIds"]), sourceCapabilities=list(profile["sourceCapabilities"])))
+        return result
 
     def _register(self, key, step, fn):
         if key in self._keys:
@@ -201,15 +255,19 @@ class App:
     def human(self, *, instructions, response_field, response_type="text", key=None):
         return self._loop("humanInput", instructions, response_field, key=key, responseType=response_type, agentProvider="external")
 
-    def agent(self, *, instructions, response_field, key=None, provider="automatic", connection_id=None, model=None, agent_id=None):
+    def agent(self, *, instructions, response_field, key=None, provider="automatic", connection_id=None, model=None,
+              agent_id=None, agent_key=None):
         return self._loop("agentInput", instructions, response_field, key=key, agentProvider=provider,
-            connectionId=connection_id, model=model, agentId=agent_id)
+            connectionId=connection_id, model=model, agentId=agent_id, agent_key=agent_key)
 
-    def agent_task(self, *, instructions, response_field, connection_id, model, key=None, agent_id=None):
+    def agent_task(self, *, instructions, response_field, connection_id, model, key=None, agent_id=None, agent_key=None):
         return self._loop("agentTask", instructions, response_field, key=key, agentProvider="automatic",
-            connectionId=connection_id, model=model, agentId=agent_id)
+            connectionId=connection_id, model=model, agentId=agent_id, agent_key=agent_key)
 
-    def _loop(self, kind, instructions, response_field, *, key, **options):
+    def _loop(self, kind, instructions, response_field, *, key, agent_key=None, **options):
+        if agent_key is not None:
+            options["agentKey"] = agent_key
+
         def decorate(fn):
             return self._register(key or fn.__name__, dict(type=kind, instructions=instructions,
                 responseField=response_field, **options), fn)
@@ -263,6 +321,9 @@ class App:
                 if not isinstance(value, dict):
                     raise ValueError("Steps require a job, human or agent declaration")
                 definition = dict(value, when=condition)
+                if "agentKey" in definition and (definition["agentKey"] not in self._agents
+                        or definition["agentId"] is not None or definition["agentProvider"] != "automatic"):
+                    raise ValueError("agent_key requires an automatic step, an agent profile defined in this package and no agent_id")
                 if delay_seconds is not None:
                     definition["delaySeconds"] = delay_seconds
                 if response_timeout_seconds is not None or on_timeout_step is not None:
@@ -289,7 +350,10 @@ class App:
             version = 3
         if any(p[6] is not None for p in self._placements):
             version = 4
-        return dict(version=version, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
+        manifest = dict(version=version, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
+        if self._agents:
+            manifest.update(version=7, agents=self._agent_manifest())
+        return manifest
 
     def _request(self, path, payload):
         if self.config is None:

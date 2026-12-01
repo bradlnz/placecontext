@@ -22,6 +22,7 @@ public final class PlaceContextApp {
     private final Map<String, Function> jobs = new LinkedHashMap<>();
     private final Map<String, Function> workflows = new LinkedHashMap<>();
     private final Map<String, JsonObject> steps = new LinkedHashMap<>();
+	private final AgentProfiles agents = new AgentProfiles();
 	private volatile Config config;
 
     public PlaceContextApp(String packageName) { this.packageName = Objects.requireNonNull(packageName); }
@@ -48,6 +49,7 @@ public final class PlaceContextApp {
     public PlaceContextApp register(Object target) { return register(target.getClass(), target); }
 
     private PlaceContextApp register(Class<?> type, Object target) {
+		agents.register(type);
         Workflow workflow = type.getAnnotation(Workflow.class);
         if (workflow != null) {
             add(workflow.value(), null);
@@ -95,13 +97,13 @@ public final class PlaceContextApp {
                 add(job.value(), step);
                 jobs.put(job.value(), new Function(method, target, definition));
             } else if (human != null) {
-                JsonObject step = loop("humanInput", human.instructions(), human.responseField(), "external", "", "", "");
+                JsonObject step = loop("humanInput", human.instructions(), human.responseField(), "external", "", "", "", "");
                 step.addProperty("responseType", human.responseType());
                 add(human.value(), step);
             } else if (agent != null) {
-                add(agent.value(), loop("agentInput", agent.instructions(), agent.responseField(), agent.provider(), agent.connectionId(), agent.model(), agent.agentId()));
+                add(agent.value(), loop("agentInput", agent.instructions(), agent.responseField(), agent.provider(), agent.connectionId(), agent.model(), agent.agentId(), agent.agentKey()));
             } else {
-                add(task.value(), loop("agentTask", task.instructions(), task.responseField(), "automatic", task.connectionId(), task.model(), task.agentId()));
+                add(task.value(), loop("agentTask", task.instructions(), task.responseField(), "automatic", task.connectionId(), task.model(), task.agentId(), task.agentKey()));
             }
         }
         return this;
@@ -132,12 +134,13 @@ public final class PlaceContextApp {
         value.addProperty("description", description.isEmpty() ? null : description); return value;
     }
 
-    private static JsonObject loop(String type, String instructions, String field, String provider, String connection, String model, String agent) {
+    private static JsonObject loop(String type, String instructions, String field, String provider, String connection, String model, String agentId, String agentKey) {
         JsonObject value = new JsonObject(); value.addProperty("type", type); value.addProperty("instructions", instructions);
         value.addProperty("responseField", field); value.addProperty("agentProvider", provider);
         if (!connection.isEmpty()) value.addProperty("connectionId", connection);
         if (!model.isEmpty()) value.addProperty("model", model);
-        if (!agent.isEmpty()) value.addProperty("agentId", agent);
+		if (!agentId.isEmpty()) value.addProperty("agentId", agentId);
+		if (!agentKey.isEmpty()) value.addProperty("agentKey", agentKey);
         return value;
     }
 
@@ -182,7 +185,8 @@ public final class PlaceContextApp {
     }
 
     public JsonObject manifest() throws ReflectiveOperationException {
-		int version = placements.stream().anyMatch(p -> p.step().responseTimeoutSeconds() != 0) ? 4
+		int version = !agents.isEmpty() ? 7
+			: placements.stream().anyMatch(p -> p.step().responseTimeoutSeconds() != 0) ? 4
 			: placements.stream().anyMatch(p -> p.step().delaySeconds() != 0) ? 3
 			: placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1;
         JsonObject result = new JsonObject(); result.addProperty("version", version); result.addProperty("package", packageName);
@@ -206,6 +210,7 @@ public final class PlaceContextApp {
             JsonArray definitions = new JsonArray();
             for (Placement placement : ordered) {
                 JsonObject step = steps.get(placement.key()).deepCopy();
+				agents.validateStep(step);
                 Step metadata = placement.step();
                 if (!metadata.when().isEmpty()) step.addProperty("when", metadata.when());
 				if (metadata.delaySeconds() != 0) {
@@ -231,7 +236,9 @@ public final class PlaceContextApp {
             }
             JsonObject definition = workflow.definition().deepCopy(); definition.add("steps", definitions); workflowDefinitions.add(definition);
         }
-        result.add("jobs", jobDefinitions); result.add("workflows", workflowDefinitions); return result;
+        result.add("jobs", jobDefinitions); result.add("workflows", workflowDefinitions);
+		if (!agents.isEmpty()) result.add("agents", agents.manifest());
+		return result;
     }
 
     public Object invoke(String key, JsonObject input, CancellationToken cancellation) throws Exception {

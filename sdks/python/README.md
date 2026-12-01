@@ -4,6 +4,35 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
 
+## Define project agents
+
+Declare profiles separately from the workflow steps that use them. This example needs a
+PlaceContext server that accepts SDK manifest v7. Run it as `python reports.py manifest`
+to inspect the declarations locally without connecting.
+
+```python
+from placecontext import App
+
+app = App("reports")
+app.agent_profile("reviewer", children=("researcher",))
+app.agent_profile("researcher", workflow_access="run", workflow_keys=("reports",))
+
+@app.workflow("reports")
+class Reports:
+    @app.step("research")
+    @app.agent(instructions="Find relevant reports.", response_field="report", agent_key="researcher")
+    def research():
+        pass
+
+if __name__ == "__main__":
+    app.run()
+```
+
+Use `parent="reviewer"` on the child as an alternative to `children` on the parent.
+The relationship does not grant either agent access to the other's tools or data.
+To execute an automatic step, configure a model connection and model on the server or
+provide the existing project connection ID and model when declaring the profile.
+
 ## Read approved project data from a connected job
 
 Use an annotated `SdkInvocationContext` parameter to request a named saved query

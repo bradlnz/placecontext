@@ -12,4 +12,6 @@ public @interface AgentInTheLoop {
     String connectionId() default "";
     String model() default "";
     String agentId() default "";
+	/** References an agent declared in this SDK package, instead of an agent ID. */
+	String agentKey() default "";
 }
