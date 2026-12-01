@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 from threading import Thread
 import unittest
@@ -11,7 +10,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "70000000-0000-0000-0000-000000000001"
 JOB = "70000000-0000-0000-0000-000000000002"
 FLOW = "70000000-0000-0000-0000-000000000003"
@@ -89,20 +87,13 @@ class CliTests(unittest.TestCase):
 		self.work = Path(directory.name)
 		self.file = self.work / "manifest.yaml"
 		self.file.write_text(MANIFEST, encoding="utf-8")
-		self.env = dict(os.environ, PYTHONPATH=str(ROOT), PLACECONTEXT_API_KEY=KEY,
+		self.env = dict(os.environ, PLACECONTEXT_API_KEY=KEY,
 						PLACECONTEXT_URL=f"http://127.0.0.1:{self.server.server_port}")
 
 	def cli(self, *args, env=None):
-		executable = os.getenv("PLACECONTEXT_TEST_EXECUTABLE")
-		if executable:
-			environment = dict(env or self.env)
-			environment.pop("PYTHONPATH", None)
-			command = [executable]
-		else:
-			environment = env or self.env
-			command = [sys.executable, "-m", "placecontext_cli"]
-		return subprocess.run([*command, *map(str, args)], cwd=self.work,
-			env=environment, text=True, capture_output=True, timeout=5)
+		executable = os.environ["PLACECONTEXT_TEST_EXECUTABLE"]
+		return subprocess.run([executable, *map(str, args)], cwd=self.work,
+			env=env or self.env, text=True, capture_output=True, timeout=5)
 
 	def test_export_preserves_topology_and_excludes_all_unlisted_fields(self):
 		first = self.cli("project", "export", "--project", PROJECT)

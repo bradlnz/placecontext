@@ -25,7 +25,15 @@ done
 [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+(@sha256:[a-f0-9]{64}|:[A-Za-z0-9._-]+)$ ]] \
   || { printf 'Invalid or missing GHCR image: %s\n' "$IMAGE" >&2; exit 2; }
 
-command -v sha256sum >/dev/null || { printf 'sha256sum is required\n' >&2; exit 1; }
+command -v go >/dev/null || { printf 'Go is required to build the CLI assets\n' >&2; exit 1; }
+if command -v sha256sum >/dev/null; then
+  CHECKSUM=(sha256sum)
+elif command -v shasum >/dev/null; then
+  CHECKSUM=(shasum -a 256)
+else
+  printf 'sha256sum or shasum is required\n' >&2
+  exit 1
+fi
 
 TEMP="$(mktemp -d "${TMPDIR:-/tmp}/placecontext-package.XXXXXX")"
 cleanup() { rm -rf "$TEMP"; }
@@ -39,6 +47,16 @@ cp "$ROOT/deploy/release/install-production.sh" "$STAGE/install-production.sh"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 printf '%s\n' "$IMAGE" > "$STAGE/RUNTIME_IMAGE"
+for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+  os="${target%/*}"
+  arch="${target#*/}"
+  mkdir -p "$STAGE/cli/$target"
+  (
+    cd "$ROOT/cli"
+    GOWORK=off CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -mod=readonly -trimpath \
+      -ldflags='-s -w' -o "$STAGE/cli/$target/placecontext" .
+  )
+done
 chmod 0755 "$STAGE/install.sh"
 chmod 0755 "$STAGE/install-production.sh"
 
@@ -48,7 +66,7 @@ mkdir -p "$RELEASE_DIR" "$OUTPUT_DIR/latest"
 tar -C "$TEMP" -czf "$RELEASE_DIR/$ASSET" placecontext-deploy
 (
   cd "$RELEASE_DIR"
-  sha256sum "$ASSET" > SHA256SUMS
+  "${CHECKSUM[@]}" "$ASSET" > SHA256SUMS
 )
 cp "$ROOT/deploy/release/install.sh" "$OUTPUT_DIR/install.sh"
 cp "$ROOT/join.sh" "$OUTPUT_DIR/join.sh"

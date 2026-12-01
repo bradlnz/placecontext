@@ -17,6 +17,7 @@ PORT="${PLACECONTEXT_PORT:-7700}"
 CLUSTER_NAME="${PLACECONTEXT_CLUSTER:-placecontext-local}"
 NAMESPACE="placecontext"
 WAIT=1
+CLI_ONLY=0
 FROM_BUNDLE="${PLACECONTEXT_FROM_BUNDLE:-0}"
 
 while [[ $# -gt 0 ]]; do
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="$2"; shift 2 ;;
     --no-ai) shift ;; # Retain existing installs that explicitly opted out.
     --no-wait) WAIT=0; shift ;;
+    --cli-only) CLI_ONLY=1; shift ;;
     --from-bundle) FROM_BUNDLE=1; shift ;;
     -h|--help)
       printf '%s\n' \
@@ -39,7 +41,8 @@ while [[ $# -gt 0 ]]; do
         '  --version TAG          GitHub release version (default: latest)' \
         '  --install-dir DIR      Install location' \
         '  --port PORT            Local portal port (default: 7700)' \
-        '  --no-wait              Return before the Host rollout completes'
+        '  --no-wait              Return before the Host rollout completes' \
+        '  --cli-only             Install the CLI without provisioning Docker or Kubernetes'
       exit 0
       ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
@@ -69,6 +72,7 @@ build_install_args() {
     --port "$PORT"
   )
   [[ "$WAIT" == 1 ]] || INSTALL_ARGS+=(--no-wait)
+  [[ "$CLI_ONLY" == 0 ]] || INSTALL_ARGS+=(--cli-only)
 }
 
 download() {
@@ -168,12 +172,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ -d "$SCRIPT_DIR/k3s" && -f "$SCRIPT_DIR/RUNTIME_IMAGE" ]] \
   || die "installer must run from a PlaceContext release bundle"
 
-mkdir -p "$INSTALL_DIR"
-if [[ "$SCRIPT_DIR" != "$INSTALL_DIR" ]]; then
-  cp -R "$SCRIPT_DIR/." "$INSTALL_DIR/"
-fi
 ROOT="$INSTALL_DIR"
-mkdir -p "$ROOT/bin" "$ROOT/state" "$ROOT/logs"
 
 detect_platform() {
   case "$(uname -s)" in
@@ -182,6 +181,21 @@ detect_platform() {
     *) die "only Linux and macOS are supported" ;;
   esac
   TOOL_ARCH="$(normalise_arch)"
+}
+
+install_cli() {
+  local source="$SCRIPT_DIR/cli/$TOOL_OS/$TOOL_ARCH/placecontext" staged
+  [[ -f "$source" && -x "$source" ]] || die "release is missing the CLI for $TOOL_OS/$TOOL_ARCH"
+  mkdir -p "$ROOT/bin"
+  [[ ! -d "$ROOT/bin/placecontext" && ! -L "$ROOT/bin/placecontext" ]] \
+    || die "refusing to replace a directory or link at $ROOT/bin/placecontext"
+  staged="$(mktemp "$ROOT/bin/.placecontext.XXXXXX")"
+  if ! install -m 0755 "$source" "$staged" || ! mv -f "$staged" "$ROOT/bin/placecontext"; then
+    rm -f "$staged"
+    die "could not install the PlaceContext CLI"
+  fi
+  ok "PlaceContext CLI installed at $ROOT/bin/placecontext"
+  printf '    Add %s to PATH to run placecontext from any directory.\n' "$ROOT/bin"
 }
 
 activate_docker_group() {
@@ -314,7 +328,6 @@ configure_secrets() {
 }
 
 deploy_local() {
-  detect_platform
   install_system_requirements
   export PATH="$ROOT/bin:$PATH"
   install_k3d
@@ -364,4 +377,12 @@ deploy_local() {
   printf '    Installed files: %s\n' "$ROOT"
 }
 
-deploy_local
+detect_platform
+install_cli
+if [[ "$CLI_ONLY" == 0 ]]; then
+  mkdir -p "$ROOT/state" "$ROOT/logs"
+  if [[ "$SCRIPT_DIR" != "$INSTALL_DIR" ]]; then
+    cp -R "$SCRIPT_DIR/." "$INSTALL_DIR/"
+  fi
+  deploy_local
+fi
