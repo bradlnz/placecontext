@@ -1,6 +1,6 @@
 {
   "name": "@placecontext/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Code-first jobs and workflows for PlaceContext",
   "type": "module",
   "exports": "./index.mjs",

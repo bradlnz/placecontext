@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'dist'
@@ -23,11 +24,16 @@ gem = subprocess.check_output(
 	cwd=ruby, text=True).strip()
 run('gem', 'build', 'placecontext.gemspec', '--output', str(OUT / 'rubygems' / gem), cwd=ruby)
 run(os.environ.get('MVN', 'mvn'), '--batch-mode', 'verify', cwd=ROOT / 'java')
-java = OUT / 'maven/io/placecontext/placecontext-sdk/0.2.0'
+pom = ROOT / 'java/pom.xml'
+version = ET.parse(pom).findtext('{http://maven.apache.org/POM/4.0.0}version')
+if not version:
+    raise ValueError('The Java SDK POM must declare a version')
+java = OUT / 'maven/io/placecontext/placecontext-sdk' / version
 java.mkdir(parents=True, exist_ok=True)
-for artifact in (ROOT / 'java/target').glob('placecontext-sdk-0.2.0*.jar'):
-    shutil.copy2(artifact, java)
-shutil.copy2(ROOT / 'java/pom.xml', java / 'placecontext-sdk-0.2.0.pom')
+prefix = f'placecontext-sdk-{version}'
+for suffix in ('.jar', '-sources.jar', '-javadoc.jar'):
+    shutil.copy2(ROOT / 'java/target' / (prefix + suffix), java)
+shutil.copy2(pom, java / (prefix + '.pom'))
 files = sorted(p for p in OUT.rglob('*') if p.is_file() and p.name != 'SHA256SUMS' and not p.name.startswith('.'))
 assert any(p.suffix == '.nupkg' for p in files) and any(p.suffix == '.whl' for p in files)
 assert any(p.suffix == '.tgz' for p in files) and any(p.suffix == '.gem' for p in files)

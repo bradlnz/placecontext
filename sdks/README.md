@@ -18,6 +18,9 @@ take precedence.
 | [Node.js](node/README.md) | Set job option `{ input: 'event' }`; use `event.data` |
 | [Rust](rust/README.md) | Use `register_event_job` with `PlaceContextEvent<OrderState>`; use `event.data` |
 
+The event is included in the .NET and Ruby 0.4.0, Python, Node.js and Java 0.3.0,
+and Rust 0.2.0 SDK source. See [Packages](#packages) for registry availability.
+
 The SDK binds the event in local and connected invocations. It does not add form fields,
 change the worker protocol or grant data-access permissions. Existing named inputs and
 raw-payload handlers keep working. Use the SDK's native asynchronous handler support for
@@ -219,22 +222,22 @@ dotnet add package PlaceContext.Sdk --version 0.3.0 --source https://api.nuget.o
 
 ```sh
 # Local package installation examples
-pip install sdks/dist/pypi/placecontext-0.2.0-py3-none-any.whl
-npm install ./sdks/dist/npm/placecontext-sdk-0.2.0.tgz
-gem install --local sdks/dist/rubygems/placecontext-0.3.0.gem
-dotnet add package PlaceContext.Sdk --version 0.3.0 --source /absolute/path/to/sdks/dist/nuget
+pip install sdks/dist/pypi/placecontext-0.3.0-py3-none-any.whl
+npm install ./sdks/dist/npm/placecontext-sdk-0.3.0.tgz
+gem install --local sdks/dist/rubygems/placecontext-0.4.0.gem
+dotnet add package PlaceContext.Sdk --version 0.4.0 --source /absolute/path/to/sdks/dist/nuget
 ```
 
 For Java, add the `file:///absolute/path/to/sdks/dist/maven` repository alongside Maven Central (for Gson), then use the dependency in Maven or Gradle:
 
 ```xml
 <dependency>
-  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.2.0</version>
+  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.3.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.placecontext:placecontext-sdk:0.2.0'
+implementation 'io.placecontext:placecontext-sdk:0.3.0'
 ```
 
 ## Invoke paths and cancel runs
