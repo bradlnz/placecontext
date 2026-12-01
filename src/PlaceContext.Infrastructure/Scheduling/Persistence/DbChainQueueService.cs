@@ -196,7 +196,7 @@ public sealed class DbChainQueueService(AppDbContext db, ICurrentTenant tenant, 
         while (await reader.ReadAsync(ct))
         {
             result.Add(new JobChainSubmission(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3),
-            reader.GetString(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : encryptor.Unprotect(reader.GetString(6), IDataEncryptor.Purpose.RpcChainSubmission),
+            reader.GetString(4) == ChainRunRow.AwaitingTimedInput ? "AwaitingInput" : reader.GetString(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : encryptor.Unprotect(reader.GetString(6), IDataEncryptor.Purpose.RpcChainSubmission),
             reader.GetFieldValue<DateTimeOffset>(7), reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
             reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9))
             {

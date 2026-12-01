@@ -29,6 +29,17 @@ CASES = {
         ("start", "target", "eq:approved:true", None),
     ],
     "delay": [("finish", None, None, None, 300), ("start", "finish", "eq:approved:true", None)],
+    "timeout": [
+        ("finish", None, None, None), ("expired", None, None, None),
+        ("start", "finish", None, None, 15, 90, "expired", "human"),
+    ],
+    "external_timeout": [("start", None, None, None, None, 90, None, "external")],
+    "jev_timeout": [("start", None, None, None, None, 90, None, "jev")],
+    "job_timeout": [("start", None, None, None, None, 90)],
+    "timeout_without_ttl": [
+        ("start", None, None, None, None, None, "expired", "human"), ("expired", None, None, None),
+    ],
+    "missing_timeout_target": [("start", None, None, None, None, 90, "missing", "human")],
     "invalid_delay": [("start", None, None, None, -1)],
     "legacy_delay": [(1, None, None, None, 300)],
     "conditional_delay": [("start", None, "eq:approved:true", None, 300)],
@@ -44,7 +55,7 @@ CASES = {
 }
 
 
-def args(lang, key, nxt, condition, otherwise, delay=None):
+def args(lang, key, nxt, condition, otherwise, delay=None, response_timeout=None, on_timeout=None):
     fields = {
         "dotnet": ("NextStep", "When", "ElseStep", " = "),
         "java": ("nextStep", "when", "elseStep", "="),
@@ -58,6 +69,13 @@ def args(lang, key, nxt, condition, otherwise, delay=None):
         name = {"dotnet": "DelaySeconds", "java": "delaySeconds", "node": "delaySeconds",
                 "python": "delay_seconds", "ruby": "delay_seconds"}[lang]
         routing.append(f"{name}{sep}{delay}")
+    camel = lang in {"java", "node"}
+    if response_timeout is not None:
+        name = "ResponseTimeoutSeconds" if lang == "dotnet" else "responseTimeoutSeconds" if camel else "response_timeout_seconds"
+        routing.append(f"{name}{sep}{response_timeout}")
+    if on_timeout is not None:
+        name = "OnTimeoutStep" if lang == "dotnet" else "onTimeoutStep" if camel else "on_timeout_step"
+        routing.append(f"{name}{sep}{json.dumps(on_timeout)}")
     if lang in {"java", "node", "ruby"}:
         name = "key" if lang == "java" else ("stepKey" if lang == "node" else "step_key")
         if isinstance(key, int):
@@ -86,7 +104,26 @@ def render(lang, cases):
             "ruby": f"APP{index} = PlaceContext::App.new('test')\nclass {t}\n",
         }[lang]
         for i, step in enumerate(steps):
-            opts = args(lang, *step)
+            opts = args(lang, *step[:7])
+            kind = step[7] if len(step) > 7 else "job"
+            if kind == "human":
+                src += {
+                    "dotnet": f'    [HumanInTheLoop("job{i}", "Review", "answer"), Step({opts})] public static void Review{i}() {{ }}\n',
+                    "java": f'    @HumanInTheLoop(value="job{i}", instructions="Review", responseField="answer") @Step({opts}) public static void review{i}() {{ }}\n',
+                    "node": f"  static job{i} = app{index}.human('job{i}', {{ instructions: 'Review', responseField: 'answer', {opts} }});\n",
+                    "python": f"    @staticmethod\n    @app{index}.step({opts})\n    @app{index}.human(key='job{i}', instructions='Review', response_field='answer')\n    def job{i}(): pass\n",
+                    "ruby": f"  Job{i} = APP{index}.human('job{i}', instructions: 'Review', response_field: 'answer', {opts})\n",
+                }[lang]
+                continue
+            if kind in {"external", "jev"}:
+                src += {
+                    "dotnet": f'    [AgentInTheLoop("job{i}", "Review", "answer", Provider = "{kind}"), Step({opts})] public static void Review{i}() {{ }}\n',
+                    "java": f'    @AgentInTheLoop(value="job{i}", instructions="Review", responseField="answer", provider="{kind}") @Step({opts}) public static void review{i}() {{ }}\n',
+                    "node": f"  static job{i} = app{index}.agent('job{i}', {{ instructions: 'Review', responseField: 'answer', agentProvider: '{kind}', {opts} }});\n",
+                    "python": f"    @staticmethod\n    @app{index}.step({opts})\n    @app{index}.agent(key='job{i}', instructions='Review', response_field='answer', provider='{kind}')\n    def job{i}(): pass\n",
+                    "ruby": f"  Job{i} = APP{index}.agent('job{i}', instructions: 'Review', response_field: 'answer', provider: '{kind}', {opts})\n",
+                }[lang]
+                continue
             src += {
                 "dotnet": f'    [Job("job{i}"), Step({opts})] public static int Job{i}() => 1;\n',
                 "java": f'    @Job("job{i}") @Step({opts}) public static int job{i}() {{ return 1; }}\n',
@@ -178,11 +215,31 @@ class NamedStepTests(unittest.TestCase):
                         else:
                             self.assertEqual("finish" if case == "identical_targets" else "$end", steps[0]["elseStep"])
 
+    def test_response_timeouts_emit_v4_and_follow_the_timeout_only_graph_edge(self):
+        for language in self.commands:
+            for case in ("timeout", "external_timeout"):
+                with self.subTest(language=language, case=case):
+                    run = self.run_case(language, case)
+                    self.assertEqual(0, run.returncode, run.stderr)
+                    manifest = json.loads(run.stdout)
+                    steps = manifest["workflows"][0]["steps"]
+                    self.assertEqual(4, manifest["version"])
+                    self.assertEqual(90, steps[0]["responseTimeoutSeconds"])
+                    if case == "timeout":
+                        self.assertEqual(["start", "expired", "finish"], [s["key"] for s in steps])
+                        self.assertEqual("expired", steps[0]["onTimeoutStep"])
+                        self.assertEqual(15, steps[0]["delaySeconds"])
+                    else:
+                        self.assertNotIn("onTimeoutStep", steps[0])
+                        self.assertEqual("external", steps[0]["agentProvider"])
+
     def test_invalid_graphs_are_rejected_before_sync(self):
         errors = dict(unknown="Unknown next step", cycle="cannot contain cycles", duplicate="unique key",
                       invalid_key="unique key", unreachable="one starting step", mixed="unique key",
                       else_without_when="requires when", invalid_delay="requires a named step",
-                      legacy_delay="requires a named step", conditional_delay="requires a named step")
+                      legacy_delay="requires a named step", conditional_delay="requires a named step",
+                      jev_timeout="human or external agent step", job_timeout="human or external agent step",
+                      timeout_without_ttl="human or external agent step", missing_timeout_target="Unknown next step")
         for language in self.commands:
             for case, message in errors.items():
                 with self.subTest(language=language, case=case):

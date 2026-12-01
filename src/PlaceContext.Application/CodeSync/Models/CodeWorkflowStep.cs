@@ -5,4 +5,6 @@ public sealed record CodeWorkflowStep(string Type, string? Job = null, string? I
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextStep = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ElseStep = null,
-	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DelaySeconds = null);
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DelaySeconds = null,
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ResponseTimeoutSeconds = null,
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OnTimeoutStep = null);

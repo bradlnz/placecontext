@@ -390,6 +390,12 @@ public sealed class ImportManifestHandler : ICommandHandler<ImportManifestComman
         LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType => new LoopChainAction(
             action.Type, action.Instructions ?? "", action.ResponseField ?? "", action.ResponseType ?? LoopChainAction.TextResponse,
             action.AgentProvider, action.ConnectionId, action.Model, action.AgentId),
+		ChainActionManifest.TimedHumanInput or ChainActionManifest.TimedAgentInput => new LoopChainAction(
+			action.Type == ChainActionManifest.TimedHumanInput ? LoopChainAction.HumanType : LoopChainAction.AgentType,
+			action.Instructions ?? "", action.ResponseField ?? "", action.ResponseType ?? LoopChainAction.TextResponse,
+			action.AgentProvider, action.ConnectionId, action.Model, action.AgentId,
+			action.ResponseTimeoutSeconds ?? throw new InvalidOperationException("Timed input requires a response timeout."),
+			action.OnTimeoutStep),
         SendEmailChainAction.ActionType => new SendEmailChainAction(
             action.Recipient ?? "",
             action.RecipientName ?? "",

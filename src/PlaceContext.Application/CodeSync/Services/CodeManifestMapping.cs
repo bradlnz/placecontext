@@ -8,9 +8,9 @@ public static class CodeManifestMapping
 {
     public static void Validate(CodeManifest manifest)
     {
-        if (manifest is null || manifest.Version is not (1 or 2 or 3))
+        if (manifest is null || manifest.Version is not (1 or 2 or 3 or 4))
         {
-            throw new ArgumentException("A version 1, 2, or 3 code manifest is required.");
+            throw new ArgumentException("A version 1, 2, 3, or 4 code manifest is required.");
         }
 
         ValidateKey(manifest.Package);
@@ -56,6 +56,8 @@ public static class CodeManifestMapping
                 throw new ArgumentException("Workflow keys must be unique and each workflow needs 1–200 steps.");
             }
 
+			if (manifest.Version < 4 && workflow.Steps.Any(step => step is { ResponseTimeoutSeconds: not null } or { OnTimeoutStep: not null }))
+				throw new ArgumentException("Response timeouts require a version 4 code manifest.");
 			if (manifest.Version < 3 && workflow.Steps.Any(step => step?.DelaySeconds is not null))
 				throw new ArgumentException("Step delays require a version 3 code manifest.");
 
@@ -82,6 +84,7 @@ public static class CodeManifestMapping
                 throw new ArgumentException($"Workflow step '{route.Key}' is unreachable from the first step.");
             if (route.NextStep is { } next && next != ChainStageRouting.End) reachable.Add(next);
             if (route.ElseStep is { } otherwise && otherwise != ChainStageRouting.End) reachable.Add(otherwise);
+			if (stage.Action is LoopChainAction { OnTimeoutStep: { } timeout }) reachable.Add(timeout);
         }
     }
 
@@ -123,6 +126,10 @@ public static class CodeManifestMapping
                 step.ElseStep ?? (step.When is null ? null : ChainStageRouting.End));
         if (routing is not null && step.When is { } when && !ConditionGate.IsValidRoutingExpression(when))
             throw new ArgumentException("Named workflow routes require a valid when condition.");
+		if ((step.ResponseTimeoutSeconds is not null || step.OnTimeoutStep is not null)
+			&& (string.IsNullOrWhiteSpace(step.Key)
+				|| !(step.Type == LoopChainAction.HumanType || (step.Type == LoopChainAction.AgentType && step.AgentProvider == LoopChainAction.ExternalAgent))))
+			throw new ArgumentException("A response timeout requires a named human or external agent step.");
         if (step.Type == "job")
         {
             if (step.Job is null || !jobs.TryGetValue(step.Job, out var id))
@@ -138,6 +145,6 @@ public static class CodeManifestMapping
             throw new ArgumentException($"Unknown SDK step type '{step.Type}'.");
         }
 
-        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, step.AgentId), routing: routing);
+        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, step.AgentId, step.ResponseTimeoutSeconds, step.OnTimeoutStep), routing: routing);
     }
 }

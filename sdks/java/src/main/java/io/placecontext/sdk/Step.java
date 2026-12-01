@@ -11,4 +11,6 @@ public @interface Step {
     String elseStep() default "";
     String when() default "";
 	int delaySeconds() default 0;
+	int responseTimeoutSeconds() default 0;
+	String onTimeoutStep() default "";
 }

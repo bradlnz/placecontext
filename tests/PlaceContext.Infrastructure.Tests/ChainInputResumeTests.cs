@@ -227,6 +227,66 @@ public sealed class ChainInputResumeTests
                 Assert.Equal(run.FinalOutput, loaded.FinalOutput);
                 Assert.True((loaded.ResumeAt!.Value - retryAt).Duration() < TimeSpan.FromMilliseconds(1));
             }
+
+			async Task<(ChainRun Run, ChainInputRequest Request)> TimedRequest(DateTimeOffset deadline)
+			{
+				var timedRun = ChainRun.Start(chain, ["timed review"], DateTimeOffset.UtcNow);
+				var timedRequest = new ChainInputRequest(Guid.NewGuid(), [new ChainInputStep(0, "timed review",
+					[new JobParameterDto("answer")])], Kind: LoopChainAction.HumanType, ResponseDeadline: deadline);
+				timedRun.AwaitInput(0, "{}", JsonSerializer.Serialize(timedRequest), null, deadline);
+				await using var db = new AppDbContext(options, tenant);
+				await new EfChainRunRepository(db, encryptor).AddAsync(timedRun);
+				await db.SaveChangesAsync();
+				return (timedRun, timedRequest);
+			}
+
+			async Task<bool> SubmitTimed((ChainRun Run, ChainInputRequest Request) timed)
+			{
+				await using var db = new AppDbContext(options, tenant);
+				var queue = new DbJobChainSubmissionQueue(db, tenant, new CurrentUser(), encryptor, new Permissions());
+				try
+				{
+					Assert.Equal("Waiting", await queue.ResumeAsync(timed.Run.Id, timed.Request.Id, """{"0":{"answer":"ok"}}"""));
+					return true;
+				}
+				catch (InvalidOperationException error) when (error.Message is "This timed input request was already resolved." or "The response deadline expired.")
+				{
+					return false;
+				}
+			}
+
+			var live = await TimedRequest(DateTimeOffset.UtcNow.AddMinutes(1));
+			Assert.Single(await Task.WhenAll(SubmitTimed(live), SubmitTimed(live)), accepted => accepted);
+			var elapsed = await TimedRequest(DateTimeOffset.UtcNow.AddSeconds(-1));
+			var expiryClaim = (Task)claim.Invoke(worker, [CancellationToken.None])!;
+			Assert.False(await SubmitTimed(elapsed));
+			await expiryClaim;
+			await using (var check = new AppDbContext(options, tenant))
+			{
+				var repository = new EfChainRunRepository(check, encryptor);
+				var expired = (await repository.GetByIdAsync(elapsed.Run.Id))!;
+				Assert.Equal(ChainRunStatus.Waiting, expired.Status);
+				Assert.Null(JsonSerializer.Deserialize<ChainInputRequest>(expired.InputRequestJson!)!.SubmittedValues);
+				var response = (await repository.GetByIdAsync(live.Run.Id))!;
+				Assert.NotNull(JsonSerializer.Deserialize<ChainInputRequest>(response.InputRequestJson!)!.SubmittedValues);
+			}
+
+			// The transaction can begin before the deadline but only acquire the lock after expiry.
+			var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
+			var lockRace = await TimedRequest(deadline);
+			await using var locked = await connection.BeginTransactionAsync();
+			await using (var lockRow = new NpgsqlCommand("""SELECT 1 FROM chain_runs WHERE "Id" = @id FOR UPDATE""", connection, locked))
+			{
+				lockRow.Parameters.AddWithValue("id", lockRace.Run.Id);
+				Assert.NotNull(await lockRow.ExecuteScalarAsync());
+			}
+			var lateReply = SubmitTimed(lockRace);
+			var untilExpired = deadline - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(100);
+			if (untilExpired > TimeSpan.Zero) await Task.Delay(untilExpired);
+			Assert.False(lateReply.IsCompleted);
+			await locked.CommitAsync();
+			Assert.False(await lateReply);
+
         }
         finally
         {

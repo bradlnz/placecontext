@@ -193,6 +193,23 @@ public sealed class CodeSyncTests
 				Assert.IsType<LoopChainAction>(graph.Stages[1].Action);
 			}
 
+			var timedSteps = delayedSteps.ToArray();
+			timedSteps[1] = timedSteps[1] with { ResponseTimeoutSeconds = 60, OnTimeoutStep = "skip" };
+			var timed = delayed with { Version = 4, Workflows = [delayed.Workflows[0] with { Steps = timedSteps }] };
+			Assert.Equal("updated", (await Sync(timed)).Items[1].Status);
+			Assert.All((await Sync(timed)).Items, item => Assert.Equal("unchanged", item.Status));
+			await using (var reload = Db())
+			{
+				var graph = (await new EfJobChainRepository(reload).GetByIdAsync(first.Items[1].Id))!;
+				Assert.Equal(TimeSpan.FromMinutes(5), Assert.IsType<WaitGate>(graph.Stages[1].Gate).Duration);
+				var action = Assert.IsType<LoopChainAction>(graph.Stages[1].Action);
+				Assert.Equal(60, action.ResponseTimeoutSeconds);
+				Assert.Equal("skip", action.OnTimeoutStep);
+				var row = await reload.JobChains.SingleAsync(item => item.Id == graph.Id);
+				using var stages = JsonDocument.Parse(row.StagesJson);
+				Assert.Equal(3, stages.RootElement[1].GetProperty("routingVersion").GetInt32());
+			}
+
             // A later legacy sync may explicitly replace the graph, but ordinary UI edits cannot drop routes.
             Assert.Equal("updated", (await Sync(manifest)).Items[1].Status);
 

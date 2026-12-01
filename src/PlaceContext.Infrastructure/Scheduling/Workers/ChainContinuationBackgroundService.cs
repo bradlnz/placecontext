@@ -58,7 +58,8 @@ public sealed class ChainContinuationBackgroundService : BackgroundService
         var rows = await db.ChainRuns.FromSqlInterpolated(
                 $"""
                 WITH due AS (SELECT "Id" FROM chain_runs
-                WHERE "Status" = 'Waiting'
+                WHERE "Status" IN ('Waiting', {ChainRunRow.AwaitingTimedInput})
+                  AND "ResumeStageIndex" IS NOT NULL
                   AND "ResumeAt" <= now()
                   AND ("ContinuationClaimedAt" IS NULL
                        OR "ContinuationClaimedAt" < now() - interval '5 minutes')
@@ -66,7 +67,7 @@ public sealed class ChainContinuationBackgroundService : BackgroundService
                 FOR UPDATE SKIP LOCKED
                 LIMIT 4)
                 UPDATE chain_runs AS run
-                SET "ContinuationClaimedAt" = now(), "ContinuationClaimedBy" = {_instanceId}
+                SET "Status" = 'Waiting', "ContinuationClaimedAt" = now(), "ContinuationClaimedBy" = {_instanceId}
                 FROM due WHERE run."Id" = due."Id"
                 RETURNING run.*
                 """).IgnoreQueryFilters().AsNoTracking()
@@ -90,7 +91,7 @@ public sealed class ChainContinuationBackgroundService : BackgroundService
                 var persisted = await db.ChainRuns.AsNoTracking()
                     .FirstAsync(row => row.Id == value.RunId, ct);
                 var encryptor = scope.ServiceProvider.GetRequiredService<PlaceContext.Application.Secrets.IDataEncryptor>();
-                if (persisted.Status != "Waiting")
+                if (persisted.Status != "Waiting" || persisted.ContinuationClaimedBy != _instanceId)
                 {
                     return;
                 }

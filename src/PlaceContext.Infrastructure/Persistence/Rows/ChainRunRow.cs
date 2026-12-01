@@ -4,6 +4,9 @@ namespace PlaceContext.Infrastructure.Persistence;
 /// Steps are serialized as a JSON array; names are snapshots so history survives renames/deletes.</summary>
 public sealed class ChainRunRow : ITenantOwned
 {
+	// Distinct only in storage: pre-timeout API replicas must refuse this input rather than accept it late.
+	internal const string AwaitingTimedInput = "AwaitingTimedInput";
+
     public Guid Id
     {
         get; set;
