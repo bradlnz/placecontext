@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Open-source agentic workflow orchestration engine.</strong><br>
-  Orchestrate code, agents and human approvals over your data, on infrastructure you control.
+  Built for platform engineers: run code, agents and human approvals over your data, on infrastructure you control.
 </p>
 
 <p align="center">
@@ -29,18 +29,12 @@
 
 ## See PlaceContext in action
 
-### Build in the workflow editor
+Follow one sample order from C# in an editor to a running workflow. The connected .NET worker
+executes the code, PlaceContext pauses for a mock agent review and human approval, then the run
+shows its output and accumulated context. A data map writes selected fields from the final job
+into a project table you can query with SQL.
 
-Configure steps on the canvas or edit their YAML. The editor keeps both views in sync.
-
-![PlaceContext workflow editor showing job, agent review and human approval steps alongside syntax-highlighted YAML](docs/images/workflow-editor.gif)
-
-### Run a workflow from the .NET SDK
-
-The .NET worker prepares a sample order. PlaceContext pauses for a mock review and a human
-approval, then runs the selected branch and displays the worker’s JSON result.
-
-![A .NET SDK order workflow pauses for review and human approval, then displays the highlighted JSON result](docs/images/dotnet-sdk-workflow.gif)
+![C# workflow code, synced visual editor, mock review and human approval, highlighted run output and context, and a data map into a queryable project table](docs/images/dotnet-workflow-tour.gif)
 
 [Install the .NET SDK and see a code snippet](#net-sdk-030) ·
 [View the full order example](sdks/examples/dotnet/Orders.cs)
