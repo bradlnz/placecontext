@@ -4,7 +4,8 @@ Define named jobs and workflows in Rust and run jobs inside your existing
 Tokio application with a connected worker. PlaceContext owns routing, human
 and agent decisions, and durable waits.
 
-The crate is not yet published. Use Cargo with the local checkout:
+Once released on crates.io, install this version with `cargo add placecontext-sdk@0.1.0`.
+To build from a local checkout instead:
 
 ```toml
 [dependencies]

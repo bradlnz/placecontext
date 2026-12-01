@@ -14,19 +14,20 @@ on:
       - "sdks/dotnet/PlaceContext.Sdk/PlaceContext.Sdk.csproj"
       - "sdks/python/pyproject.toml"
       - "sdks/ruby/placecontext.gemspec"
+      - "sdks/rust/Cargo.toml"
   workflow_dispatch:
     inputs:
       sdk:
         description: SDK to bootstrap or recover
         type: choice
-        options: [dotnet, python, ruby, python-recovery]
+        options: [dotnet, python, ruby, python-recovery, rust, rust-bootstrap]
         required: true
       version:
         description: Exact version (Python/Ruby 0.2.0 use the fixed first-release commit)
         type: string
         required: true
       commit:
-        description: Complete main commit SHA (leave blank for Python/Ruby 0.2.0)
+        description: Complete main commit SHA (blank for Rust bootstrap and Python/Ruby 0.2.0)
         type: string
         required: false
 
