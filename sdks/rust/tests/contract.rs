@@ -1,0 +1,296 @@
+use std::{future::pending, time::Duration};
+
+use placecontext_sdk::{
+	AgentProvider, App, Client, END, InputType, Job, Parameter, Step, WorkOutcome, Workflow,
+};
+use serde_json::{Value, json};
+use tokio::{
+	io::{AsyncReadExt, AsyncWriteExt},
+	net::{TcpListener, TcpStream},
+};
+
+const PROJECT: &str = "11111111-1111-4111-8111-111111111111";
+const ID: &str = "22222222-2222-4222-8222-222222222222";
+const LEASE: &str = "33333333-3333-4333-8333-333333333333";
+
+#[tokio::test]
+async fn manifests_match_named_routing_and_delay_contracts() {
+	let mut app = App::new("orders-rust").unwrap();
+	assert_eq!(app.manifest().unwrap()["version"], 1);
+	let mut job = Job::new("prepare");
+	job.parameters
+		.push(Parameter::new("quantity", InputType::Integer, true));
+	job.defaults.insert("quantity".into(), json!(2));
+	app.register_job(job, |input| async { Ok(input) }).unwrap();
+	let whole_flow = vec![
+		Step::job("prepare", "prepare")
+			.when("eq:approved:true", "review")
+			.then("finish"),
+		Step::agent("review", "Check order", "review", AgentProvider::Jev).then("finish"),
+		Step::job("finish", "prepare"),
+	];
+	app.register_workflow(Workflow::new("order", whole_flow))
+		.unwrap();
+
+	let manifest = app.manifest().unwrap();
+	let steps = &manifest["workflows"][0]["steps"];
+	assert_eq!(
+		manifest,
+		json!({
+			"version": 2, "package": "orders-rust",
+			"jobs": [{
+				"key": "prepare", "name": "prepare",
+				"parameters": [{"name": "quantity", "type": "integer", "required": true}],
+				"defaults": {"quantity": 2}
+			}],
+			"workflows": [{
+				"key": "order", "name": "order",
+				"steps": [
+					{"type": "job", "job": "prepare", "key": "prepare", "when": "eq:approved:true", "nextStep": "finish", "elseStep": "review"},
+					{"type": "agentInput", "agentProvider": "jev", "instructions": "Check order", "responseField": "review", "key": "review", "nextStep": "finish"},
+					{"type": "job", "job": "prepare", "key": "finish", "nextStep": "$end"}
+				]
+			}]
+		})
+	);
+	assert_eq!(steps[2]["nextStep"], END);
+	assert_eq!(
+		app.invoke("prepare", json!({})).await.unwrap(),
+		json!({"quantity": 2})
+	);
+	assert_eq!(
+		app.invoke("prepare", json!({"quantity": 7})).await.unwrap(),
+		json!({"quantity": 7})
+	);
+
+	app.register_workflow(Workflow::new(
+		"delayed",
+		vec![Step::job("prepare", "prepare").delay_seconds(15)],
+	))
+	.unwrap();
+	let delayed = app.manifest().unwrap();
+	assert_eq!(delayed["version"], 3);
+	assert_eq!(delayed["workflows"][0]["steps"][0]["delaySeconds"], 15);
+}
+
+#[test]
+fn rejects_invalid_routes_and_delay() {
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare"), |_| async { Ok(json!(null)) })
+		.unwrap();
+	for steps in [
+		vec![Step::job("prepare", "missing")],
+		vec![Step::job("prepare", "prepare").then("prepare")],
+		vec![Step::job("prepare", "prepare").then("unknown")],
+		vec![
+			Step::job("prepare", "prepare"),
+			Step::job("unused", "prepare"),
+		],
+		vec![Step::job("prepare", "prepare").delay_seconds(0)],
+		vec![
+			Step::job("prepare", "prepare")
+				.when("true", END)
+				.delay_seconds(1),
+		],
+	] {
+		assert!(
+			app.register_workflow(Workflow::new("order", steps))
+				.is_err()
+		);
+	}
+}
+
+#[tokio::test]
+async fn worker_sends_real_http_contract_and_renews_lease() {
+	let (server, client) = fixture().await;
+	let server = tokio::spawn(async move {
+		let body = respond(&server, "code/sync", 200, json!({"jobs": 1})).await;
+		assert_eq!(body["package"], "orders");
+		assert_eq!(body["jobs"][0]["key"], "prepare");
+
+		let body = respond(&server, "sdk/claim", 200, claim()).await;
+		assert_eq!(body, json!({"package": "orders"}));
+
+		let body = respond(&server, "sdk/heartbeat", 200, json!({"accepted": true})).await;
+		assert_eq!(body, json!({"id": ID, "lease": LEASE}));
+
+		let body = respond(&server, "sdk/complete", 200, json!({"accepted": true})).await;
+		assert_eq!(
+			body,
+			json!({"id": ID, "lease": LEASE, "output": {"quantity": 2}})
+		);
+
+		let body = respond(&server, "sdk/claim", 200, json!({"work": null})).await;
+		assert_eq!(body, json!({"package": "orders"}));
+	});
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare"), |input| async {
+		tokio::time::sleep(Duration::from_millis(2_250)).await;
+		Ok(input)
+	})
+	.unwrap();
+	client.sync(&app, false).await.unwrap();
+	assert_eq!(
+		client.work_once(&app).await.unwrap(),
+		WorkOutcome::Completed
+	);
+	assert_eq!(client.work_once(&app).await.unwrap(), WorkOutcome::Idle);
+	server.await.unwrap();
+}
+
+#[tokio::test]
+async fn rejected_heartbeat_cancels_the_future_without_completing() {
+	let (server, client) = fixture().await;
+	let server = tokio::spawn(async move {
+		respond(&server, "sdk/claim", 200, claim()).await;
+		respond(&server, "sdk/heartbeat", 409, json!({"error": "lost"})).await;
+		assert!(
+			tokio::time::timeout(Duration::from_millis(400), server.accept())
+				.await
+				.is_err()
+		);
+	});
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare"), |_| pending())
+		.unwrap();
+	assert_eq!(
+		client.work_once(&app).await.unwrap(),
+		WorkOutcome::LeaseLost
+	);
+	server.await.unwrap();
+}
+
+#[tokio::test]
+async fn handler_failure_is_completed_as_error() {
+	let (server, client) = fixture().await;
+	let server = tokio::spawn(async move {
+		respond(&server, "sdk/claim", 200, claim()).await;
+		let body = respond(&server, "sdk/complete", 200, json!({"accepted": true})).await;
+		assert_eq!(
+			body,
+			json!({"id": ID, "lease": LEASE, "error": "invalid input"})
+		);
+	});
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare"), |_| async {
+		Err("invalid input".into())
+	})
+	.unwrap();
+	assert_eq!(client.work_once(&app).await.unwrap(), WorkOutcome::Failed);
+	server.await.unwrap();
+}
+
+async fn fixture() -> (TcpListener, Client) {
+	let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let endpoint = format!("http://{}/tenant/", server.local_addr().unwrap());
+	let client = Client::new(&endpoint, PROJECT.parse().unwrap(), "mock-worker-key").unwrap();
+	(server, client)
+}
+
+fn claim() -> Value {
+	json!({"accepted": true, "work": {
+		"id": ID, "lease": LEASE, "function": "prepare", "input": {"quantity": 2}, "deadline": "2026-12-01T03:00:00Z"
+	}})
+}
+
+async fn respond(server: &TcpListener, path: &str, status: u16, body: Value) -> Value {
+	let (mut connection, _) = tokio::time::timeout(Duration::from_secs(5), server.accept())
+		.await
+		.unwrap()
+		.unwrap();
+	let (headers, payload) = read_request(&mut connection).await;
+	assert!(headers.starts_with(&format!(
+		"POST /tenant/api/v1/projects/{PROJECT}/{path} HTTP/1.1\r\n"
+	)));
+	assert!(
+		headers
+			.to_ascii_lowercase()
+			.lines()
+			.any(|header| header == "authorization: bearer mock-worker-key")
+	);
+	let body = body.to_string();
+	let response = format!(
+		"HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+		body.len()
+	);
+	connection.write_all(response.as_bytes()).await.unwrap();
+	payload
+}
+
+async fn read_request(connection: &mut TcpStream) -> (String, Value) {
+	let mut bytes = Vec::new();
+	let header_end = loop {
+		let byte = connection.read_u8().await.unwrap();
+		bytes.push(byte);
+		assert!(bytes.len() < 32_768);
+		if bytes.ends_with(b"\r\n\r\n") {
+			break bytes.len();
+		}
+	};
+	let headers = std::str::from_utf8(&bytes[..header_end]).unwrap();
+	let size: usize = headers
+		.lines()
+		.find_map(|line| {
+			let (name, value) = line.split_once(':')?;
+			name.eq_ignore_ascii_case("content-length")
+				.then(|| value.trim().parse().unwrap())
+		})
+		.unwrap();
+	assert!(size < 32_768);
+	let mut body = vec![0; size];
+	connection.read_exact(&mut body).await.unwrap();
+	(headers.into(), serde_json::from_slice(&body).unwrap())
+}
+
+#[test]
+fn requires_https_except_for_loopback() {
+	let id = PROJECT.parse().unwrap();
+	for endpoint in [
+		"http://example.com",
+		"http://localhost.example.com",
+		"http://10.0.0.1",
+		"http://0.0.0.0",
+		"http://[::]",
+		"http://[2001:db8::10]",
+	] {
+		assert!(
+			Client::new(endpoint, id, "mock-worker-key").is_err(),
+			"{endpoint}"
+		);
+	}
+	for endpoint in [
+		"https://example.com",
+		"http://localhost:5080",
+		"http://127.0.0.1:5080",
+		"http://127.1.2.3",
+		"http://[::1]:5080",
+	] {
+		assert!(
+			Client::new(endpoint, id, "mock-worker-key").is_ok(),
+			"{endpoint}"
+		);
+	}
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed() {
+	let (server, client) = fixture().await;
+	let destination = TcpListener::bind("127.0.0.1:0").await.unwrap();
+	let target = destination.local_addr().unwrap();
+	let responder = tokio::spawn(async move {
+		let (mut connection, _) = server.accept().await.unwrap();
+		let _ = read_request(&mut connection).await;
+		connection.write_all(format!(
+			"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{target}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+		).as_bytes()).await.unwrap();
+	});
+	let app = App::new("orders").unwrap();
+	let failure = client.sync(&app, false).await.unwrap_err();
+	assert!(matches!(failure, placecontext_sdk::Error::Http(status) if status.as_u16() == 307));
+	responder.await.unwrap();
+	assert!(
+		tokio::time::timeout(Duration::from_millis(200), destination.accept())
+			.await
+			.is_err()
+	);
+}
