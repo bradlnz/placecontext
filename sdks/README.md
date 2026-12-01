@@ -92,6 +92,25 @@ Use a positive response timeout on a named human or external-agent step. The clo
 Jev and automatic agent execution do not wait for an external response and cannot use this option. The deadline is separate from a job's active execution timeout and can coexist with a pre-step delay.
 
 Apps declaring response deadlines send manifest version 4. Upgrade all API replicas and workflow executors before syncing these apps; drain timed runs before rolling back. Apps without deadlines still send versions 1–3 as appropriate.
+### Restrict a Ruby agent task to one MCP connection
+
+A named automatic agent task can narrow its configured project agent to one enabled MCP connection and a literal allowlist. Configure the connection and assign it to the agent in PlaceContext first. The step cannot grant access, change the connection endpoint, or supply credentials.
+
+```ruby
+REPORT_LOOKUP = app.agent_task('report_lookup',
+  instructions: 'Look up the report metadata',
+  response_field: 'report',
+  agent_id: ENV.fetch('REPORT_AGENT_ID'),
+  connection_id: ENV.fetch('MODEL_CONNECTION_ID'),
+  model: ENV.fetch('REPORT_AGENT_MODEL'),
+  step_key: 'lookup',
+  mcp: {
+    connection_id: ENV.fetch('REPORT_MCP_CONNECTION_ID'),
+    tools: ['report_lookup']
+  })
+```
+
+`connection_id` on the task selects its model connection; `mcp[:connection_id]` is the separate MCP connection ID. Restricted tasks send manifest v6; upgrade all PlaceContext server and worker replicas before syncing these workflows. This is not a direct deterministic MCP invocation or a capability for Jev or human input steps.
 
 ## Packages
 

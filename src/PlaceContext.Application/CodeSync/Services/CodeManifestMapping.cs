@@ -7,13 +7,16 @@ using PlaceContext.Domain.ValueObjects;
 namespace PlaceContext.Application.CodeSync;
 public static class CodeManifestMapping
 {
+	private const int McpManifestVersion = 6;
     public static void Validate(CodeManifest manifest)
     {
-		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion))
+		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion && manifest.Version != McpManifestVersion))
         {
 			throw new ArgumentException("An unsupported code manifest version was supplied.");
         }
 
+		if (manifest.Version == McpManifestVersion && !(manifest.Workflows?.Any(workflow => workflow?.Steps?.Any(step => step?.Mcp is not null) == true) ?? false))
+			throw new ArgumentException("Version 6 requires a step MCP restriction.");
         ValidateKey(manifest.Package);
         if (manifest.Jobs is null || manifest.Workflows is null || manifest.Jobs.Count > 200 || manifest.Workflows.Count > 100)
         {
@@ -62,6 +65,8 @@ public static class CodeManifestMapping
 			if (manifest.Version < 3 && workflow.Steps.Any(step => step?.DelaySeconds is not null))
 				throw new ArgumentException("Step delays require a version 3 code manifest.");
 
+			if (manifest.Version != McpManifestVersion && workflow.Steps.Any(step => step?.Mcp is not null))
+				throw new ArgumentException("Step MCP restrictions require a version 6 code manifest.");
             var stages = workflow.Steps.Select(step => ToStage(step, ids)).ToArray();
             if (!stages.Any(stage => stage.Routing is not null))
                 continue;
@@ -83,7 +88,7 @@ public static class CodeManifestMapping
 			return;
 		}
 
-		if (manifest.Version != CodeQueueDefinition.ManifestVersion || queues.Count > 100)
+		if (manifest.Version < CodeQueueDefinition.ManifestVersion || queues.Count > 100)
 		{
 			throw new ArgumentException("Queue definitions require manifest version 5 and support up to 100 queues.");
 		}
@@ -169,6 +174,8 @@ public static class CodeManifestMapping
 			&& (string.IsNullOrWhiteSpace(step.Key)
 				|| !(step.Type == LoopChainAction.HumanType || (step.Type == LoopChainAction.AgentType && step.AgentProvider == LoopChainAction.ExternalAgent))))
 			throw new ArgumentException("A response timeout requires a named human or external agent step.");
+		if (step.Mcp is not null && (step.Type != LoopChainAction.TaskType || routing is null))
+			throw new ArgumentException("Step MCP restrictions require a named agent task.");
         if (step.Type == "job")
         {
             if (step.Job is null || !jobs.TryGetValue(step.Job, out var id))
@@ -184,6 +191,6 @@ public static class CodeManifestMapping
             throw new ArgumentException($"Unknown SDK step type '{step.Type}'.");
         }
 
-        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, step.AgentId, step.ResponseTimeoutSeconds, step.OnTimeoutStep), routing: routing);
+        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, step.AgentId, step.ResponseTimeoutSeconds, step.OnTimeoutStep, mcp: step.Mcp), routing: routing);
     }
 }

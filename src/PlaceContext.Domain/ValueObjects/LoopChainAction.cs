@@ -14,7 +14,7 @@ public sealed class LoopChainAction : ChainAction
 
     public LoopChainAction(string type, string instructions, string responseField, string responseType = TextResponse,
         string? agentProvider = null, Guid? connectionId = null, string? model = null, Guid? agentId = null,
-		int? responseTimeoutSeconds = null, string? onTimeoutStep = null)
+		int? responseTimeoutSeconds = null, string? onTimeoutStep = null, AgentStepMcp? mcp = null)
     {
         agentProvider ??= type == AgentType ? AutomaticAgent : ExternalAgent;
         if (type is not (HumanType or AgentType or TaskType))
@@ -54,6 +54,9 @@ public sealed class LoopChainAction : ChainAction
 			throw new ArgumentException("OnTimeoutStep must name a later step.");
 		ResponseTimeoutSeconds = responseTimeoutSeconds;
 		OnTimeoutStep = onTimeoutStep;
+		if (mcp is not null && (type != TaskType || agentProvider != AutomaticAgent || agentId is null))
+			throw new ArgumentException("MCP restrictions require an automatic agent task with a configured agent.", nameof(mcp));
+		Mcp = mcp;
         ConnectionId = connectionId;
         AgentId = agentId;
         Model = model?.Trim();
@@ -83,6 +86,7 @@ public sealed class LoopChainAction : ChainAction
     }
 	public int? ResponseTimeoutSeconds { get; }
 	public string? OnTimeoutStep { get; }
+	public AgentStepMcp? Mcp { get; }
     public Guid? ConnectionId { get; }
     public string? Model { get; }
     public Guid? AgentId { get; }

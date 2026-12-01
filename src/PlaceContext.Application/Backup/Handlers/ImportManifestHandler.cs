@@ -387,9 +387,12 @@ public sealed class ImportManifestHandler : ICommandHandler<ImportManifestComman
         QueryDataChainAction.ActionType => new QueryDataChainAction(action.Sql ?? "", action.OutputField ?? "query_data"),
         ScoringGateChainAction.ActionType => new ScoringGateChainAction(action.InputField ?? "", action.OutputField ?? "", action.Criteria ?? [], action.PassScore, action.MinimumConfidence, action.StopOnFailure),
         RepeatFlowChainAction.ActionType => new RepeatFlowChainAction(action.UntilCondition ?? "", action.MaxAttempts),
-        LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType => new LoopChainAction(
-            action.Type, action.Instructions ?? "", action.ResponseField ?? "", action.ResponseType ?? LoopChainAction.TextResponse,
-            action.AgentProvider, action.ConnectionId, action.Model, action.AgentId),
+        LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType or AgentStepMcp.PersistedActionType => new LoopChainAction(
+            action.Type == AgentStepMcp.PersistedActionType ? LoopChainAction.TaskType : action.Type, action.Instructions ?? "", action.ResponseField ?? "", action.ResponseType ?? LoopChainAction.TextResponse,
+            action.AgentProvider, action.ConnectionId, action.Model, action.AgentId,
+			mcp: action.Type == AgentStepMcp.PersistedActionType
+				? action.Mcp ?? throw new ArgumentException("Missing backup MCP tool restriction.")
+				: null),
 		ChainActionManifest.TimedHumanInput or ChainActionManifest.TimedAgentInput => new LoopChainAction(
 			action.Type == ChainActionManifest.TimedHumanInput ? LoopChainAction.HumanType : LoopChainAction.AgentType,
 			action.Instructions ?? "", action.ResponseField ?? "", action.ResponseType ?? LoopChainAction.TextResponse,

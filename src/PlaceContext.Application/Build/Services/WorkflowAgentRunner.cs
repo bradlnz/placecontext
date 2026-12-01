@@ -60,6 +60,15 @@ public sealed class WorkflowAgentRunner(IBuildModelGateway model, IModelConnecti
             report?.Invoke(new(DateTimeOffset.UtcNow, "approval_granted", $"{approver.DisplayName} approved: {decision["reason"]}"));
             return decision;
         }
+		var mcpConnectionIds = profile?.McpConnectionIds.ToHashSet();
+		if (action.Mcp is { } restriction)
+		{
+			if (mcp is null || mcpConnectionIds?.Contains(restriction.ConnectionId) != true
+				|| !(await mcp.ListConnectionsAsync(projectId, ct)).Any(c => c.Id == restriction.ConnectionId && c.Enabled))
+				throw new UnauthorizedAccessException("The workflow agent cannot use the configured MCP connection in this project.");
+			mcpConnectionIds = [restriction.ConnectionId];
+		}
+
         var connection = (await connections.ListAsync(ct)).SingleOrDefault(x => x.Id == connectionId);
         if (connection is not { Enabled: true } || !connection.Models.Contains(modelName!))
         {
@@ -74,7 +83,7 @@ public sealed class WorkflowAgentRunner(IBuildModelGateway model, IModelConnecti
         var functions = new BuildTools(projectId, service, permissions, store!, jobStarted: (job, childRun) =>
             report?.Invoke(new(DateTimeOffset.UtcNow, "job_started", "Job submitted; open logs to follow its output",
                 currentTurn, "run_job", job, childRun)), mcp: mcp, profile: profile,
-                mcpConnectionIds: profile?.McpConnectionIds.ToHashSet()).Functions()
+                mcpConnectionIds: mcpConnectionIds, stepMcp: action.Mcp).Functions()
             .Where(f => AllowedTools.Contains(f.Name)).ToDictionary(f => f.Name);
         var schema = new JsonArray(functions.Values.Select(f => (JsonNode)new JsonObject
         {

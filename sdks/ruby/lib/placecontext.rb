@@ -88,10 +88,26 @@ module PlaceContext
         agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
-      register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
-        agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil, mcp: nil)
+		definition = { type: 'agentTask', instructions: instructions, responseField: response_field,
+			agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id }
+		unless mcp.nil?
+			unless step_key && agent_id.is_a?(String) && !agent_id.empty?
+				raise ArgumentError, 'MCP restrictions require a named agent task with a configured agent'
+			end
+			mcp_id = mcp[:connection_id] if mcp.is_a?(Hash)
+			tools = mcp[:tools] if mcp.is_a?(Hash)
+			unless mcp.is_a?(Hash) && mcp.size == 2 &&
+				mcp_id.is_a?(String) && mcp_id.match?(/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i) &&
+				mcp_id != '00000000-0000-0000-0000-000000000000' &&
+				tools.is_a?(Array) && tools.size.between?(1, 32) && tools.uniq.size == tools.size &&
+				tools.all? { |tool| tool.is_a?(String) && tool.match?(/\A[A-Za-z0-9_.-]{1,200}\z/) }
+				raise ArgumentError, 'Provide a configured MCP connection ID and 1–32 distinct literal tool names'
+			end
+			definition[:mcp] = { connectionId: mcp_id.dup.freeze, tools: tools.map { |tool| tool.dup.freeze }.freeze }.freeze
+		end
+		place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
+		register(key, definition)
     end
 
     def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
@@ -187,17 +203,20 @@ module PlaceContext
           definition
         end)
       end
-	  version = 1
-	  version = 2 if @placements.any? { |p| !p[4].nil? }
-	  version = 3 if @placements.any? { |p| !p[7].nil? }
-	  version = 4 if @placements.any? { |p| !p[8].nil? }
+			version = 1
+			version = 2 if @placements.any? { |p| !p[4].nil? }
+			version = 3 if @placements.any? { |p| !p[7].nil? }
+			version = 4 if @placements.any? { |p| !p[8].nil? }
+			queues = @queues&.values
+			version = 5 if queues && !queues.empty?
+			version = 6 if workflows.any? { |workflow| workflow[:steps].any? { |step| step[:mcp] } }
 			result = { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
-			return result if @queues.nil? || @queues.empty?
+			return result if queues.nil? || queues.empty?
 
-			unless @queues.values.all? { |queue| @workflows.key?(queue.fetch(:workflow)) }
+			unless queues.all? { |queue| @workflows.key?(queue.fetch(:workflow)) }
 				raise ArgumentError, 'Each queue must target a workflow declared in this manifest'
 			end
-			result.merge(version: 5, queues: @queues.values)
+			result.merge(queues: queues)
     end
 
 		def queue(key, workflow:, name: key.to_s, enabled: false, message_ttl_seconds: 86_400,

@@ -128,6 +128,13 @@ public sealed class EfJobChainRepository : IJobChainRepository
 			responseType = timed.ResponseType, agentProvider = timed.AgentProvider,
 			responseTimeoutSeconds = timed.ResponseTimeoutSeconds, onTimeoutStep = timed.OnTimeoutStep,
 		},
+		LoopChainAction { Mcp: not null } scoped => new
+		{
+			type = AgentStepMcp.PersistedActionType, mcp = scoped.Mcp,
+			instructions = scoped.Instructions, responseField = scoped.ResponseField,
+			responseType = scoped.ResponseType, agentProvider = scoped.AgentProvider,
+			connectionId = scoped.ConnectionId, model = scoped.Model, agentId = scoped.AgentId,
+		},
         LoopChainAction loop => new
         {
             type = loop.Type,
@@ -265,8 +272,8 @@ public sealed class EfJobChainRepository : IJobChainRepository
             QueryDataChainAction.ActionType => new QueryDataChainAction(element.GetProperty("sql").GetString()!, element.GetProperty("outputField").GetString()!),
             ScoringGateChainAction.ActionType => new ScoringGateChainAction(element.GetProperty("inputField").GetString()!, element.GetProperty("outputField").GetString()!, JsonSerializer.Deserialize<ScoreCriterion[]>(element.GetProperty("criteria"))!, element.GetProperty("passScore").GetDouble(), element.GetProperty("minimumConfidence").GetDouble(), element.GetProperty("stopOnFailure").GetBoolean()),
             RepeatFlowChainAction.ActionType => new RepeatFlowChainAction(element.GetProperty("untilCondition").GetString()!, element.GetProperty("maxAttempts").GetInt32()),
-            LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType => new LoopChainAction(
-                type.GetString()!,
+            LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType or AgentStepMcp.PersistedActionType => new LoopChainAction(
+                type.GetString() == AgentStepMcp.PersistedActionType ? LoopChainAction.TaskType : type.GetString()!,
                 element.GetProperty("instructions").GetString() ?? "",
                 element.GetProperty("responseField").GetString() ?? "",
                 element.TryGetProperty("responseType", out var responseType) ? responseType.GetString() ?? LoopChainAction.TextResponse : LoopChainAction.TextResponse,
@@ -275,7 +282,10 @@ public sealed class EfJobChainRepository : IJobChainRepository
                 element.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.String ? model.GetString() : null,
                 element.TryGetProperty("agentId", out var agentId) && agentId.ValueKind == JsonValueKind.String ? agentId.GetGuid() : null,
 				element.TryGetProperty("responseTimeoutSeconds", out var timeout) && timeout.ValueKind != JsonValueKind.Null ? timeout.GetInt32() : null,
-				element.TryGetProperty("onTimeoutStep", out var onTimeout) ? onTimeout.GetString() : null),
+				element.TryGetProperty("onTimeoutStep", out var onTimeout) ? onTimeout.GetString() : null,
+				mcp: type.GetString() == AgentStepMcp.PersistedActionType
+					? element.GetProperty("mcp").Deserialize<AgentStepMcp>() ?? throw new InvalidOperationException("Missing persisted MCP tool restriction.")
+					: null),
             SendEmailChainAction.ActionType => new SendEmailChainAction(
                 element.TryGetProperty("recipient", out var recipient) ? recipient.GetString() ?? "" : "",
                 element.TryGetProperty("recipientName", out var name) ? name.GetString() ?? "" : "",

@@ -36,12 +36,14 @@ public sealed partial class JobChainsViewModel
     }
     private int _loopStageIndex;
     private bool _editingLoop;
+	private LoopChainAction? _previousLoop;
 
     public async Task OpenLoopActionAt(string kind, int stageIndex)
     {
         LoopKind = kind;
         _loopStageIndex = Math.Clamp(stageIndex, 0, EdStages.Count);
         _editingLoop = false;
+		_previousLoop = null;
         LoopInstructions = "";
         LoopResponseType = LoopChainAction.TextResponse;
         LoopAgentProvider = kind == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : LoopChainAction.AutomaticAgent;
@@ -77,6 +79,7 @@ public sealed partial class JobChainsViewModel
         }
         await OpenLoopActionAt(loop.Type, stageIndex);
         _editingLoop = true;
+		_previousLoop = loop;
         LoopInstructions = loop.Instructions;
         LoopResponseField = loop.ResponseField;
         LoopResponseType = loop.ResponseType;
@@ -97,7 +100,8 @@ public sealed partial class JobChainsViewModel
             var action = new LoopChainAction(LoopKind, LoopInstructions, LoopResponseField, LoopResponseType, LoopAgentProvider,
                 LoopAgentProvider == LoopChainAction.AutomaticAgent ? LoopConnectionId : null,
                 LoopAgentProvider == LoopChainAction.AutomaticAgent ? LoopModel : null,
-                LoopAgentProvider == LoopChainAction.AutomaticAgent ? LoopAgentId : null);
+                LoopAgentProvider == LoopChainAction.AutomaticAgent ? LoopAgentId : null, responseTimeoutSeconds: _previousLoop?.ResponseTimeoutSeconds,
+				onTimeoutStep: _previousLoop?.OnTimeoutStep, mcp: _previousLoop?.Mcp);
             if (!_editingLoop)
             {
                 ShiftGatesForInsert(_loopStageIndex);

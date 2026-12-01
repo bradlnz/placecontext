@@ -136,10 +136,10 @@ public sealed class ExportManifestHandler : IQueryHandler<ExportManifestQuery, B
                 QueryDataChainAction query => new ChainActionManifest(query.Type, Sql: query.Sql, OutputField: query.OutputField),
                 ScoringGateChainAction score => new ChainActionManifest(score.Type, InputField: score.InputField, OutputField: score.OutputField, Criteria: score.Criteria, PassScore: score.PassScore, MinimumConfidence: score.MinimumConfidence, StopOnFailure: score.StopOnFailure),
                 RepeatFlowChainAction repeat => new ChainActionManifest(repeat.Type, UntilCondition: repeat.UntilCondition, MaxAttempts: repeat.MaxAttempts),
-                LoopChainAction loop => new ChainActionManifest(loop.ResponseTimeoutSeconds is null ? loop.Type
+                LoopChainAction loop => new ChainActionManifest(loop.Mcp is not null ? AgentStepMcp.PersistedActionType : loop.ResponseTimeoutSeconds is null ? loop.Type
 					: loop.Type == LoopChainAction.HumanType ? ChainActionManifest.TimedHumanInput : ChainActionManifest.TimedAgentInput,
                     Instructions: loop.Instructions, ResponseField: loop.ResponseField, ResponseType: loop.ResponseType, AgentProvider: loop.AgentProvider, ConnectionId: loop.ConnectionId, Model: loop.Model, AgentId: loop.AgentId,
-					ResponseTimeoutSeconds: loop.ResponseTimeoutSeconds, OnTimeoutStep: loop.OnTimeoutStep),
+					ResponseTimeoutSeconds: loop.ResponseTimeoutSeconds, OnTimeoutStep: loop.OnTimeoutStep, Mcp: loop.Mcp),
                 SendEmailChainAction email => new ChainActionManifest(
                     SendEmailChainAction.ActionType,
                     email.Recipient,
