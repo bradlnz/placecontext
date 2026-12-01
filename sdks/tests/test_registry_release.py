@@ -81,8 +81,16 @@ class RegistryReleaseTests(unittest.TestCase):
 				check=True, capture_output=True)
 			keys = subprocess.check_output([*gpg, "--with-colons", "--list-keys"], text=True)
 			fingerprint = next(line.split(":")[9] for line in keys.splitlines() if line.startswith("fpr:"))
+			subprocess.run([*gpg, "--pinentry-mode", "loopback", "--passphrase", "",
+				"--quick-add-key", fingerprint, "ed25519", "sign", "1d"], check=True, capture_output=True)
+			keys = subprocess.check_output([*gpg, "--with-colons", "--list-keys"], text=True)
+			primary, subkey = [line.split(":")[9] for line in keys.splitlines() if line.startswith("fpr:")]
+			self.assertEqual(primary, fingerprint)
 			key = subprocess.check_output([*gpg, "--armor", "--export-secret-keys", fingerprint], text=True)
 			bundle = root / "central.zip"
+			with self.assertRaisesRegex(ValueError, "signing-capable primary"):
+				release.sign_bundle(root, verified, bundle, key, "", subkey)
+			self.assertFalse(bundle.exists())
 			release.sign_bundle(root, verified, bundle, key, "", fingerprint)
 			with ZipFile(bundle) as archive:
 				self.assertEqual(len(archive.namelist()), 24)
@@ -95,7 +103,10 @@ class RegistryReleaseTests(unittest.TestCase):
 							hashlib.new(digest, data, usedforsecurity=False).hexdigest())
 					signature = root / "signature.asc"
 					signature.write_bytes(archive.read(f"{name}.asc"))
-					subprocess.run([*gpg, "--verify", str(signature), str(path)], check=True, capture_output=True)
+					status = subprocess.check_output([*gpg, "--status-fd", "1", "--verify", str(signature), str(path)],
+						text=True, stderr=subprocess.DEVNULL)
+					signer, = [line.split()[2] for line in status.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
+					self.assertEqual(signer, fingerprint)
 
 
 if __name__ == "__main__":

@@ -47,12 +47,28 @@ def verify(root, sdk, version):
 	return paths
 
 
+def require_signing_primary(gpg, fingerprint):
+	keys = subprocess.run([*gpg, "--with-colons", "--list-secret-keys", "--fingerprint"],
+		check=True, capture_output=True, text=True).stdout
+	signing_primary = False
+	for line in keys.splitlines():
+		fields = line.split(":")
+		if fields[0] in {"sec", "ssb"}:
+			signing_primary = fields[0] == "sec" and "s" in fields[11] and fields[1] not in {"d", "e", "i", "r"}
+		elif fields[0] == "fpr":
+			if signing_primary and fields[9] == fingerprint.upper():
+				return
+			signing_primary = False
+	raise ValueError("Expected the fingerprint of a usable signing-capable primary key")
+
+
 def sign_bundle(root, paths, bundle, key, passphrase, fingerprint):
 	if not key or not FINGERPRINT.fullmatch(fingerprint):
 		raise ValueError("Expected the configured project signing key and full fingerprint")
 	with TemporaryDirectory(prefix="placecontext-maven-") as temp:
 		gpg = ["gpg", "--no-options", "--homedir", temp, "--batch", "--no-tty"]
 		subprocess.run([*gpg, "--import"], input=key.encode(), check=True, capture_output=True)
+		require_signing_primary(gpg, fingerprint)
 		with ZipFile(bundle, "x", ZIP_DEFLATED) as archive:
 			for path in paths:
 				relative = path.relative_to(root).as_posix()
@@ -64,7 +80,7 @@ def sign_bundle(root, paths, bundle, key, passphrase, fingerprint):
 					archive.writestr(f"{relative}.{algorithm}", digest)
 				signed = subprocess.run(
 					[*gpg, "--pinentry-mode", "loopback", "--passphrase-fd", "0",
-					 "--local-user", fingerprint, "--armor", "--detach-sign", "--output", "-", str(path)],
+					 "--local-user", f"{fingerprint}!", "--armor", "--detach-sign", "--output", "-", str(path)],
 					input=(passphrase + "\n").encode(), check=True, capture_output=True,
 				).stdout
 				archive.writestr(f"{relative}.asc", signed)

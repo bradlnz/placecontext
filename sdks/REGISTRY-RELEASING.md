@@ -31,6 +31,11 @@ artifacts public on its own. Leave `submit` unchecked for a verification-only ru
 1. Confirm `io.placecontext` is verified in [Central Portal](https://central.sonatype.com/publishing/namespaces).
    Keep the established coordinates. Arrange a project signing key and
    [make its public key resolvable](https://central.sonatype.org/publish/requirements/gpg/).
+   Use the primary fingerprint of a dedicated, signing-capable project key,
+   not a signing subkey. Before the first live submission, retrieve the
+   public key from a Sonatype-supported keyserver into a fresh keyring.
+   Compare its full primary fingerprint and use it to verify a local test
+   signature produced by the same signing key.
 2. Configure the protected GitHub `maven-release` environment for the `main`
    deployment branch and required review. Save separate environment secrets
    `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (the Central Portal user token
