@@ -5,8 +5,8 @@
 <h1 align="center">PlaceContext</h1>
 
 <p align="center">
-  <strong>Open-source data and agentic workflow platform.</strong><br>
-  Run code, agents and human approvals on infrastructure you control.
+  <strong>Open-source agentic workflow orchestration engine.</strong><br>
+  Orchestrate code, agents and human approvals over your data, on infrastructure you control.
 </p>
 
 <p align="center">
