@@ -41,6 +41,29 @@ jobs:
           PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: |
           set -euo pipefail
+          expected_ref=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]] ||
+              ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+              echo "::error::Release automation must come from the selected commit on main."
+              exit 1
+            fi
+            if [[ "$GITHUB_REF_NAME" == sdk-python-v0.2.0-recovery1 ]]; then
+              if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+                echo "::error::The one-off recovery must be manually dispatched."
+                exit 1
+              fi
+              # The original tag cannot be moved. Run fixed automation but rebuild
+              # the exact reviewed 0.2.0 source and exercise the original SDK example.
+              source_sha=2edc0f60977be97a5e4d19b1abee6b720621bb1c
+              [[ "$(git rev-parse --verify 'refs/tags/sdk-python-v0.2.0^{commit}')" == "$source_sha" ]]
+              git merge-base --is-ancestor "$source_sha" "$GITHUB_SHA"
+              git switch --detach "$source_sha"
+              printf 'Rebuilding original Python SDK source: %s\n' "$source_sha"
+              expected_ref=sdk-python-v0.2.0-recovery1
+            fi
+          fi
+
           version=$(python - <<'PY'
           import re
           import tomllib
@@ -56,12 +79,12 @@ jobs:
           )
 
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ "$GITHUB_REF_NAME" != "sdk-python-v$version" ]]; then
-              echo "::error::Release tag must be sdk-python-v$version (from pyproject.toml)."
+            if [[ -n "$expected_ref" && "$version" != 0.2.0 ]]; then
+              echo "::error::The recovery tag may only build Python SDK 0.2.0."
               exit 1
             fi
-            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
-              echo "::error::SDK release tags must reference a commit already merged into main."
+            if [[ "$GITHUB_REF_NAME" != "${expected_ref:-sdk-python-v$version}" ]]; then
+              echo "::error::Release tag must match the verified package version."
               exit 1
             fi
           elif [[ "$PUBLISH_REQUESTED" == true ]]; then
@@ -154,7 +177,8 @@ jobs:
             exit 1
           fi
           [[ "$SDK_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$GITHUB_REF_NAME" == "sdk-python-v$SDK_VERSION" ]]
+          [[ "$GITHUB_REF_NAME" == "sdk-python-v$SDK_VERSION" ||
+             ( "$GITHUB_REF_NAME" == sdk-python-v0.2.0-recovery1 && "$SDK_VERSION" == 0.2.0 ) ]]
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -174,6 +198,8 @@ jobs:
           mv -- "$wheel" "$sdist" ../dist/
 
       - name: Publish to PyPI (no API token)
-        uses: pypa/gh-action-pypi-publish@aef6c9b6e301dc803e1bc9133e9ce67ae9b0906b # v1.14.3
+        # Use the peeled v1.14.3 commit, not the annotated tag object:
+        # upstream selects its GHCR image by this ref.
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
