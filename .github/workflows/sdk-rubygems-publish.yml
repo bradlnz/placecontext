@@ -1,0 +1,152 @@
+name: Release Ruby SDK to RubyGems
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/sdk-rubygems-publish.yml"
+      - "sdks/ruby/**"
+      - "sdks/examples/orders.rb"
+  push:
+    tags:
+      - "sdk-ruby-v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified gem from this exact SDK tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and smoke-test the gem
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1
+        with:
+          ruby-version: "3.3"
+      - name: Verify the package as an independent consumer
+        id: stage
+        shell: bash
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/rubygems-candidate"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+              echo "::error::Ruby SDK release tags must point to a commit already merged into main."
+              exit 1
+            fi
+            ruby sdks/ruby/stage-gem.rb "$output" --release-tag "$GITHUB_REF_NAME"
+            printf 'version=%s\n' "${GITHUB_REF_NAME#sdk-ruby-v}" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$PUBLISH_REQUESTED" == true ]]; then
+              echo "::error::To publish, dispatch this run from the exact sdk-ruby-v* tag."
+              exit 1
+            fi
+            ruby sdks/ruby/stage-gem.rb "$output"
+          fi
+
+      - name: Keep the verified tag artifact
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: placecontext-rubygems-${{ github.sha }}
+          path: ${{ runner.temp }}/rubygems-candidate/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the verified gem with Trusted Publishing
+    if: github.repository == 'bradlnz/placecontext' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-ruby-v')
+    needs: verify
+    environment:
+      name: rubygems-release
+      url: https://rubygems.org/gems/placecontext
+    permissions:
+      id-token: write
+    concurrency:
+      group: rubygems-placecontext
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GEM_VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Require explicit environment configuration
+        shell: bash
+        env:
+          RUBYGEMS_PUBLISH_ENABLED: ${{ vars.RUBYGEMS_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUBYGEMS_PUBLISH_ENABLED" != true ]]; then
+            echo "::error::Configure and explicitly enable the protected rubygems-release environment."
+            exit 1
+          fi
+          [[ "$GITHUB_REF_NAME" == "sdk-ruby-v$GEM_VERSION" && "$GEM_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf 'PACKAGE_DIR=%s/rubygems-candidate\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: placecontext-rubygems-${{ github.sha }}
+          path: ${{ env.PACKAGE_DIR }}
+
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Check the exact artifact and public gem version
+        id: registry
+        shell: bash
+        working-directory: ${{ env.PACKAGE_DIR }}
+        env:
+          RUBYGEMS_OWNER_ID: ${{ vars.RUBYGEMS_OWNER_ID }}
+        run: |
+          set -euo pipefail
+          expected="placecontext-$GEM_VERSION.gem"
+          test -f "$expected"
+          test "$(awk '{ print $2 }' SHA256SUMS)" = "$expected"
+          sha256sum --strict --check SHA256SUMS
+          response=$(curl --silent --show-error --retry 3 --max-time 20 \
+            --output versions.json --write-out '%{http_code}' https://rubygems.org/api/v1/versions/placecontext.json)
+          case "$response" in
+            200)
+              ruby -rjson -e 'versions = JSON.parse(File.read("versions.json"))
+                abort "Unexpected RubyGems versions response" unless versions.is_a?(Array) && !versions.empty? &&
+                  versions.all? { |entry| entry.is_a?(Hash) && entry["number"].is_a?(String) }
+                abort "This gem version already exists on RubyGems.org" if versions.any? { |entry| entry["number"] == ENV.fetch("GEM_VERSION") }'
+              ;;
+            404)
+              if [[ ! "$RUBYGEMS_OWNER_ID" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::Set RUBYGEMS_OWNER_ID to the numeric owner ID from Pending Trusted Publishers for the first release."
+                exit 1
+              fi
+              printf 'owner=%s\n' "$RUBYGEMS_OWNER_ID" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::RubyGems.org returned HTTP $response. No package was published."
+              exit 1
+              ;;
+          esac
+
+      - name: Exchange GitHub OIDC identity for temporary RubyGems credentials
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          trusted-publisher: true
+          owner: ${{ steps.registry.outputs.owner }}
+
+      - name: Publish to RubyGems.org
+        shell: bash
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: gem push "placecontext-$GEM_VERSION.gem" --host https://rubygems.org

@@ -64,7 +64,7 @@ Packages with named workflows send manifest version 2. Upgrade every PlaceContex
 ## Packages
 
 [PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.
-For the separately verified NuGet release process, see [Stage and publish the .NET SDK](dotnet/RELEASING.md).
+Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASING.md), [Python / PyPI](python/RELEASING.md) and [Ruby / RubyGems](ruby/RELEASING.md). SDK release tags are separate from server release tags.
 
 | Runtime | Package manager / package | Configuration |
 | --- | --- | --- |
