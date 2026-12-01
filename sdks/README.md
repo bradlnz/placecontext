@@ -95,7 +95,9 @@ Apps declaring response deadlines send manifest version 4. Upgrade all API repli
 
 ## Packages
 
-[PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.
+Install [PlaceContext.Sdk 0.2.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0) or
+[placecontext 0.2.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.2.0).
+The other SDKs remain buildable and installable locally.
 Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASING.md), [Python / PyPI](python/RELEASING.md) and [Ruby / RubyGems](ruby/RELEASING.md). SDK release tags are separate from server release tags.
 
 | Runtime | Package manager / package | Configuration |
@@ -228,3 +230,13 @@ published at 0.2.0. Other versions require
 the exact main commit SHA. Before recovering a failed dispatch, check Actions
 and the registry to avoid queueing a duplicate release. This workflow does not
 create GitHub Release pages or publish npm or Maven packages.
+
+### One-time 0.2.0 publish recovery
+
+If the original Python 0.2.0 attempt failed before upload, check PyPI and Actions
+for any already-published or in-flight release. In **Create SDK releases from
+main**, choose `python-recovery`, enter version `0.2.0`, and leave the commit
+blank. This dispatches `sdk-python-v0.2.0-recovery1` from the reviewed automation
+on `main`. It leaves the original tag untouched and rebuilds the original
+0.2.0 source. The package version, PyPI trusted publisher, and `pypi-release`
+approval requirements do not change. Do not use this path for any later release.
