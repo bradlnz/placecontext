@@ -6,7 +6,7 @@ import sys
 import yaml
 
 from .api import CliError, ManagementApi
-from .documents import fields, manifest_body, project_id, project_inventory, read_manifest
+from .documents import OPTIONAL_DEFINITIONS, fields, manifest_body, project_id, project_inventory, read_manifest
 
 
 def _parser():
@@ -24,7 +24,7 @@ def _parser():
 	code_actions.add_parser("validate", help="Check local YAML shape, not server state").add_argument("manifest")
 	jobs = groups.add_parser("jobs", help="Push SDK-attached job definitions")
 	jobs_actions = jobs.add_subparsers(dest="action", required=True)
-	for action in (code_actions.add_parser("apply", help="Sync jobs and workflows without forcing an overwrite"),
+	for action in (code_actions.add_parser("apply", help="Sync SDK definitions without forcing an overwrite"),
 				   jobs_actions.add_parser("push", help="Sync a jobs-only SDK manifest without forcing an overwrite")):
 		action.add_argument("manifest")
 		action.add_argument("--project", required=True, metavar="UUID")
@@ -56,7 +56,8 @@ def _apply(api, target, manifest, body):
 		if status not in statuses:
 			raise CliError("The sync request was sent, but the outcome is unrecognized. Check the server before retrying.")
 		statuses[status] += 1
-	if result["package"] != manifest["package"] or sum(statuses.values()) != len(manifest["jobs"]) + len(manifest["workflows"]):
+	expected_count = sum(len(manifest.get(name) or []) for name in ("jobs", "workflows", *OPTIONAL_DEFINITIONS))
+	if result["package"] != manifest["package"] or sum(statuses.values()) != expected_count:
 		raise CliError("The sync request was sent, but the response does not match it. Check the server before retrying.")
 	print(", ".join(f"{count} {status}" for status, count in statuses.items()))
 
@@ -70,8 +71,8 @@ def main(argv=None):
 			if args.action == "validate":
 				print("YAML shape is valid. Server compatibility and workflow semantics were not checked.")
 				return 0
-			if args.group == "jobs" and (manifest["workflows"] or not manifest["jobs"]):
-				raise CliError("jobs push requires at least one job and an empty workflows list.")
+			if args.group == "jobs" and (not manifest["jobs"] or any(manifest.get(name) for name in ("workflows", *OPTIONAL_DEFINITIONS))):
+				raise CliError("jobs push requires at least one job and no workflows, queues or agents; use code apply for complete manifests.")
 			if not args.confirm:
 				raise CliError("Nothing sent. Add --confirm to sync the authored manifest.")
 			_apply(ManagementApi(args.endpoint), project_id(args.project), manifest, body)

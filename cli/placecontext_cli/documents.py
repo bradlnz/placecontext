@@ -13,6 +13,7 @@ MAX_MANIFEST_BYTES = 2_000_000
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,119}\Z")
 INVENTORY_API_VERSION = "placecontext.io/v1"
 INVENTORY_KIND = "ProjectDefinitionInventory"
+OPTIONAL_DEFINITIONS = ("queues", "agents")
 
 
 class RepositoryLoader(yaml.SafeLoader):
@@ -59,22 +60,40 @@ def read_manifest(path):
 		raise CliError("Could not read a single valid UTF-8 YAML code manifest.") from None
 	if isinstance(manifest, dict) and manifest.get("kind") == INVENTORY_KIND:
 		raise CliError("A project inventory is for review, not apply. Supply an authored SDK code manifest.")
-	if not isinstance(manifest, dict) or set(manifest) != {"version", "package", "jobs", "workflows"}:
-		raise CliError("A code manifest requires exactly version, package, jobs and workflows.")
-	if type(manifest["version"]) is not int or manifest["version"] < 1:
-		raise CliError("The manifest version must be a positive integer.")
+	validate_shape(manifest, {"version", "package", "jobs", "workflows"}, set(OPTIONAL_DEFINITIONS), "code manifest")
+	version = manifest["version"]
+	if type(version) is not int or not 1 <= version <= 7:
+		raise CliError("The manifest version must be an integer from 1–7.")
 	if type(manifest["package"]) is not str or not KEY.fullmatch(manifest["package"]):
 		raise CliError("The manifest package must be a valid SDK package key.")
-	for label, limit in (("jobs", 200), ("workflows", 100)):
-		rows = manifest[label]
+	for label, limit in (("jobs", 200), ("workflows", 100), ("queues", 100), ("agents", 32)):
+		rows = manifest.get(label)
+		if rows is None and label in OPTIONAL_DEFINITIONS:
+			continue
 		if not isinstance(rows, list) or len(rows) > limit or any(not isinstance(row, dict) for row in rows):
 			raise CliError(f"The manifest {label} must be a list of at most {limit} objects.")
+	queues = manifest.get("queues") or []
+	agents = manifest.get("agents") or []
+	if queues and version < 5:
+		raise CliError("Queue definitions require manifest version 5 or later.")
+	if bool(agents) != (version == 7):
+		raise CliError("Agent definitions are required in manifest version 7 and not supported in earlier versions.")
+	for queue in queues:
+		validate_shape(queue, {"key", "workflow", "name"}, {
+			"enabled", "messageTtlSeconds", "receiptRetentionDays", "maxAttempts", "retryDelaySeconds", "deliveryDelaySeconds",
+		}, "queue")
+	for agent in agents:
+		validate_shape(agent, {"key", "name"}, {
+			"instructions", "parentKey", "modelConnectionId", "model", "workflowAccess", "tableAccess", "sourceAccess",
+			"artifactAccess", "workflowKeys", "mcpConnectionIds", "sourceCapabilities",
+		}, "agent")
 	for job in manifest["jobs"]:
 		validate_shape(job, {"key", "name", "parameters", "defaults"}, {"description", "retryCount", "retryDelaySeconds"}, "job")
 		if not isinstance(job["defaults"], dict) or not isinstance(job["parameters"], list):
 			raise CliError("A job requires an object of defaults and a list of parameters.")
 		for parameter in job["parameters"]:
 			validate_shape(parameter, {"name"}, {"label", "required", "type", "options"}, "job parameter")
+	has_mcp = False
 	for workflow in manifest["workflows"]:
 		validate_shape(workflow, {"key", "name", "steps"}, {"description"}, "workflow")
 		steps = workflow["steps"]
@@ -84,8 +103,26 @@ def read_manifest(path):
 			validate_shape(step, {"type"}, {
 				"job", "instructions", "responseField", "responseType", "agentProvider",
 				"connectionId", "model", "agentId", "when", "key", "nextStep", "elseStep",
-				"delaySeconds", "responseTimeoutSeconds", "onTimeoutStep",
+				"delaySeconds", "responseTimeoutSeconds", "onTimeoutStep", "mcp", "agentKey",
 			}, "workflow step")
+			for minimum_version, names in (
+				(2, ("key", "nextStep", "elseStep")), (3, ("delaySeconds",)),
+				(4, ("responseTimeoutSeconds", "onTimeoutStep")), (6, ("mcp",)), (7, ("agentKey",)),
+			):
+				if version < minimum_version and any(step.get(name) is not None for name in names):
+					raise CliError(f"Step fields {', '.join(names)} require manifest version {minimum_version} or later.")
+			if step.get("mcp") is not None:
+				has_mcp = True
+				validate_shape(step["mcp"], {"connectionId", "tools"}, set(), "step MCP restriction")
+				binding = step["mcp"]
+				project_id(binding["connectionId"])
+				tools = binding["tools"]
+				if (not isinstance(tools, list) or not 1 <= len(tools) <= 32
+					or any(type(tool) is not str or not re.fullmatch(r"[A-Za-z0-9_.-]{1,200}", tool) for tool in tools)
+					or len(set(tools)) != len(tools)):
+					raise CliError("Step MCP restrictions require 1–32 distinct literal tool names.")
+	if version == 6 and not has_mcp:
+		raise CliError("Manifest version 6 requires a step MCP restriction.")
 	return manifest
 
 

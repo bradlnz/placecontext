@@ -166,6 +166,67 @@ class CliTests(unittest.TestCase):
 		self.assertEqual(self.cli("jobs", "push", self.file, "--project", PROJECT, "--confirm").returncode, 0)
 		self.assertEqual(self.server.requests[0][-1], content)
 
+	def test_apply_current_versions_preserves_restrictions_and_counts_all_definitions(self):
+		content = yaml.safe_load(MANIFEST)
+		content["queues"] = [{"key": "incoming", "name": "Incoming", "workflow": "feasibility", "enabled": False}]
+		for version in (5, 6, 7):
+			with self.subTest(version=version):
+				content["version"] = version
+				if version == 6:
+					content["workflows"][0]["steps"] = [{
+						"type": "agentTask", "instructions": "Classify the request", "responseField": "classification",
+						"key": "classify", "nextStep": "$end", "mcp": {"connectionId": JOB, "tools": ["search"]},
+					}]
+				if version == 7:
+					content["agents"] = [{"key": "reviewer", "name": "Reviewer", "mcpConnectionIds": [JOB]}]
+					content["workflows"][0]["steps"][0]["agentKey"] = "reviewer"
+				self.file.write_text(yaml.safe_dump(content))
+				self.assertEqual(self.cli("code", "validate", self.file).returncode, 0)
+				count = 4 if version == 7 else 3
+				self.server.post_result = (200, {"package": "feasibility", "items": [{"status": "created"}] * count})
+				result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+				self.assertEqual(result.returncode, 0, result.stderr)
+				self.assertIn(f"{count} created", result.stdout)
+				self.assertEqual(self.server.requests[-1], ("POST", f"/api/v1/projects/{PROJECT}/code/sync?overwrite=false", KEY, content))
+		self.assertEqual(len(self.server.requests), 3)
+
+	def test_version_mismatches_and_invalid_mcp_shape_never_contact_server(self):
+		for version, extra, step_patch, error in (
+			(4, {"queues": [{"key": "incoming", "name": "Incoming", "workflow": "feasibility"}]}, {}, "version 5"),
+			(5, {}, {"mcp": {"connectionId": JOB, "tools": ["search"]}}, "version 6"),
+			(5, {}, {"agentKey": "reviewer"}, "version 7"),
+			(6, {}, {}, "requires a step MCP restriction"),
+			(6, {}, {"mcp": {"connectionId": JOB, "tools": ["*"]}}, "literal tool names"),
+			(6, {}, {"mcp": {"connectionId": JOB, "tools": ["search"], "token": "private"}}, "step MCP restriction"),
+			(7, {}, {}, "required in manifest version 7"),
+			(8, {}, {}, "integer from 1"),
+		):
+			with self.subTest(version=version, error=error):
+				content = yaml.safe_load(MANIFEST)
+				content.update(extra, version=version)
+				content["workflows"][0]["steps"][0].update(step_patch)
+				self.file.write_text(yaml.safe_dump(content))
+				result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+				self.assertEqual(result.returncode, 1)
+				self.assertIn(error, result.stderr)
+				self.assertNotIn("private", result.stderr)
+		self.assertFalse(self.server.requests)
+
+	def test_jobs_push_refuses_nonempty_queue_and_agent_definitions(self):
+		for version, key, values in (
+			(5, "queues", [{"key": "incoming", "name": "Incoming", "workflow": "elsewhere"}]),
+			(7, "agents", [{"key": "reviewer", "name": "Reviewer"}]),
+		):
+			with self.subTest(key=key):
+				content = yaml.safe_load(MANIFEST)
+				content.update(version=version, workflows=[])
+				content[key] = values
+				self.file.write_text(yaml.safe_dump(content))
+				result = self.cli("jobs", "push", self.file, "--project", PROJECT, "--confirm")
+				self.assertEqual(result.returncode, 1)
+				self.assertIn("use code apply", result.stderr)
+		self.assertFalse(self.server.requests)
+
 	def test_unsupported_native_payload_and_ambiguous_yaml_are_rejected(self):
 		cases = (MANIFEST + "\nversion: 2", "a: &a b\nb: *a", "a: !!python/object/apply:os.system ['x']",
 				 MANIFEST.replace("defaults: {}", "defaults: {}\n    mapEnv: {API_KEY: secret}"))
