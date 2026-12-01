@@ -5,9 +5,8 @@
 <h1 align="center">PlaceContext</h1>
 
 <p align="center">
-  <strong>Critical work. Connected by context.</strong><br>
-  Open-source data, stateless functions and agentic workflows.<br>
-  .NET 10 · Blazor · PostgreSQL · Kubernetes · S3-compatible storage
+  <strong>Open-source data and agentic workflow platform.</strong><br>
+  Run code, agents and human approvals on infrastructure you control.
 </p>
 
 <p align="center">
@@ -15,35 +14,18 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-404040?style=flat-square"></a>
 </p>
 
-Run workflows with agents in the loop. Bring together your data, tools and code, and turn each run into
-useful results, reports and files.
+[Get started](#get-started) · [SDKs](#connect-your-application-with-an-sdk) ·
+[Workflow execution](#workflow-execution) · [Documentation](#documentation) ·
+[Website](https://placecontext.io)
 
-Use your own infrastructure, models and tools. Follow each run from its incoming request to its
-recorded output, with logs, retries and approval decisions available for inspection.
+## What PlaceContext does
 
-[Website](https://placecontext.io) · [Get started](#get-started) ·
-[Workflow execution](#workflow-execution) · [Architecture](#architecture) · [Documentation](#documentation)
-
-## From input to useful output
-
-```mermaid
-flowchart LR
-    A[Website input or API] --> B[Queue]
-    B --> D[Workflow]
-    C[Schedule] --> D
-    D --> E[Project data]
-    D --> F[Reports and artifacts]
-```
-
-| Capability | What you can do |
-| --- | --- |
-| **Built-in data platform** | Connect sources, clean and map output into project tables, query with SQL and build charts. |
-| **Stateless functions** | Run focused code and container jobs with explicit inputs, isolated execution and recorded outputs. |
-| **Agents and decisions** | Give agents focused responsibilities, inspect evidence with Determine gates, and pause for human input. |
-| **Composable workflows** | Combine sequential stages, parallel branches and reusable sub-workflows in the canvas or YAML markup. |
-| **Inputs and scheduling** | Accept website submissions through your backend, queue work and schedule recurring runs. |
-| **Data and artifacts** | Retain structured results and generated files; preview, download and share artifacts. |
-| **Observability** | Follow workflow and job history, inspect logs and traces, and see failures and retries. |
+- **Make data usable.** Connect sources, query project tables with SQL, and keep the data and
+  files each run produces.
+- **Run code where it belongs.** Schedule isolated container jobs, or connect an SDK worker to
+  execute functions inside your existing application.
+- **Put decisions in the workflow.** Give agents focused tasks, branch on results, and pause
+  for human approval. Inspect the evidence, logs and outputs for each run.
 
 ## Get started
 
@@ -106,6 +88,31 @@ Persistent state belongs in project data and artifact storage. Jobs must not dep
 files from a previous invocation. Delivery retries can repeat external writes; make those writes
 idempotent where required.
 
+## Connect your application with an SDK
+
+Keep business logic in your application and use PlaceContext to coordinate it. SDK workers are
+available in the source tree for **.NET, Python, Node.js, Ruby and Java**. They run inside your
+application or service, separately from the Kubernetes workers that execute isolated container jobs.
+
+1. **Declare and sync.** Define jobs, steps and human or agent actions in code. Sync the definitions
+   and input schemas to a PlaceContext project using its endpoint, project ID and API key.
+2. **Run a worker.** Start the SDK worker in your application. It polls PlaceContext over outbound
+   HTTPS in production; you do not need to expose an inbound port for the worker.
+3. **Start and follow a run.** Invoke a stable path such as `workflows/order` or `jobs/prepare`.
+   PlaceContext coordinates steps and approvals, records returned results and gives your app a
+   durable run reference for status and cancellation.
+
+Steps can use string keys and explicit next targets. A condition can skip a step and send the run
+to a named alternative. Existing numbered workflows still run in order. Cancellation is
+cooperative: your application code must honour the cancellation signal.
+
+**Availability:** Build SDK 0.2.0 packages from this repository for local installation. Package
+registry publication is a separate release step. For named routes, use a PlaceContext server
+that supports SDK manifest version 2. Upgrade all API and workflow executor instances before
+syncing workflows with named routes.
+
+[SDK setup and local packages](sdks/README.md) · [Runnable examples](sdks/README.md#run-examples)
+
 ## Jev reviews
 
 Connect **Jev** to evaluate workflow evidence against explicit questions and scoring criteria.
@@ -125,22 +132,11 @@ The project vault value takes precedence over server configuration. Configure th
 and token limits for your account as described in the [platform reference](docs/platform-reference.md#decisions-and-human-approval).
 Jev-dependent steps require this key; ordinary conditions and human input steps do not.
 
-## Inside the platform
+## Example: Handle a website enquiry
 
-![Earlier Website Enquiry canvas with validation, triage, AI review, conditional actions and parallel handoffs](docs/images/enquiry-workflow.png)
-
-**Website input → queue → validate → triage → routing review → Determine → assign → verify → parallel handoffs → output.**
-
-The Website Enquiry example routes a question to the right person. Stateless code validates the
-input. The Triage and Routing Review sub-workflows query team data and independently assess the
-recommendation. Determine evaluates the evidence; ordinary conditions check the recorded results
-before browser assignment. The workflow queries and verifies the saved assignment, then runs matching
-Handoff and Follow-up sub-workflows in parallel and joins their results.
-
-The screenshot shows the local platform with fictional Northstar enquiry data, captured on
-16 November 2026, with the earlier gate labels. The current interface calls the decision gate
-**Determine**. The definition has changed since the recorded successful run on 15 November; that
-earlier run does not validate later edits.
+Validate the submission, check project data, and let a routing agent recommend the right team.
+Use a **Determine** gate to assess the evidence before assigning the enquiry. Verify the saved
+assignment, then hand off and schedule follow-up work. Each step leaves a record you can inspect.
 
 [Workflow reference](src/PlaceContext.Host/Wiki/jobs-and-artifacts.md#workflows)
 
@@ -249,6 +245,7 @@ Industry examples are illustrative patterns. The Website Enquiry walkthrough use
 | `src/PlaceContext.Infrastructure` | EF Core persistence, queues, model clients, workload runners and storage adapters. |
 | `src/PlaceContext.Host` | ASP.NET Core host, Blazor UI, management API, MCP and authentication endpoints. |
 | `src/PlaceContext.DesktopAgent` | Guest agent for browser/desktop automation. |
+| `sdks` | Connected application workers for .NET, Python, Node.js, Ruby and Java. |
 | `tests` | Layer-specific tests, browser checks and deployment checks. |
 | `deploy` | Release installers, Kubernetes resources and VM setup. |
 
@@ -273,7 +270,8 @@ and persistence boundaries. See [repository conventions](CONTRIBUTING.md#design-
 | Configure decisions and execution | [Platform reference](docs/platform-reference.md) |
 | Check data quality | [Data contracts and readiness checks](docs/job-data-saas-foundation.md) |
 | Integrate with other systems | [Management API](docs/management-api.md) · [Terraform](terraform/README.md) |
-| Add workers | [Clusters and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) · [Worker networking](src/PlaceContext.Host/Wiki/worker-networking.md) |
+| Run jobs inside your application | [Connected SDK workers](sdks/README.md) · [SDK examples](sdks/README.md#run-examples) |
+| Add Kubernetes workers | [Clusters and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) · [Worker networking](src/PlaceContext.Host/Wiki/worker-networking.md) |
 | Manage access | [Security and sharing](src/PlaceContext.Host/Wiki/security-and-sharing.md) · [SSO](src/PlaceContext.Host/Wiki/sso-and-oauth.md) |
 
 ## Open source and paid support
