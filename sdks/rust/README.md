@@ -71,9 +71,12 @@ earlier workflow steps without declaring each one as a parameter, or use `serde_
 for a typed DTO. Supplied top-level fields, including null, override named defaults.
 
 ```rust
+# use placecontext_sdk::{App, Job};
+# let mut app = App::new("orders")?;
 app.register_job(Job::new("complete"), |input| async move {
 	Ok(serde_json::json!({ "customer": input["customer"], "approved": input["approved"] }))
 })?;
+# Ok::<(), placecontext_sdk::Error>(())
 ```
 
 ### Define agents in code
