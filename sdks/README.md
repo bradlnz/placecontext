@@ -64,6 +64,7 @@ Packages with named workflows send manifest version 2. Upgrade every PlaceContex
 ## Packages
 
 Version 0.2.0 packages are buildable and locally installable. Registry publication is a separate release step; these names are not yet advertised as published.
+For the separately verified NuGet release process, see [Stage and publish the .NET SDK](dotnet/RELEASING.md).
 
 | Runtime | Package manager / package | Configuration |
 | --- | --- | --- |
