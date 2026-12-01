@@ -28,6 +28,10 @@ CASES = {
         ("target", "$end", None, None),
         ("start", "target", "eq:approved:true", None),
     ],
+    "delay": [("finish", None, None, None, 300), ("start", "finish", "eq:approved:true", None)],
+    "invalid_delay": [("start", None, None, None, -1)],
+    "legacy_delay": [(1, None, None, None, 300)],
+    "conditional_delay": [("start", None, "eq:approved:true", None, 300)],
     "legacy": [(2, None, None, None), (1, None, None, None)],
     "unknown": [("start", "missing", None, None)],
     "cycle": [("start", "a", None, None), ("a", "b", None, None), ("b", "a", None, None)],
@@ -40,7 +44,7 @@ CASES = {
 }
 
 
-def args(lang, key, nxt, condition, otherwise):
+def args(lang, key, nxt, condition, otherwise, delay=None):
     fields = {
         "dotnet": ("NextStep", "When", "ElseStep", " = "),
         "java": ("nextStep", "when", "elseStep", "="),
@@ -50,6 +54,10 @@ def args(lang, key, nxt, condition, otherwise):
     }
     a, b, c, sep = fields[lang]
     routing = [f"{name}{sep}{json.dumps(value)}" for name, value in ((a, nxt), (b, condition), (c, otherwise)) if value is not None]
+    if delay is not None:
+        name = {"dotnet": "DelaySeconds", "java": "delaySeconds", "node": "delaySeconds",
+                "python": "delay_seconds", "ruby": "delay_seconds"}[lang]
+        routing.append(f"{name}{sep}{delay}")
     if lang in {"java", "node", "ruby"}:
         name = "key" if lang == "java" else ("stepKey" if lang == "node" else "step_key")
         if isinstance(key, int):
@@ -77,8 +85,8 @@ def render(lang, cases):
             "python": f"app{index} = App('test')\n@app{index}.workflow('flow')\nclass {t}:\n",
             "ruby": f"APP{index} = PlaceContext::App.new('test')\nclass {t}\n",
         }[lang]
-        for i, (key, nxt, condition, otherwise) in enumerate(steps):
-            opts = args(lang, key, nxt, condition, otherwise)
+        for i, step in enumerate(steps):
+            opts = args(lang, *step)
             src += {
                 "dotnet": f'    [Job("job{i}"), Step({opts})] public static int Job{i}() => 1;\n',
                 "java": f'    @Job("job{i}") @Step({opts}) public static int job{i}() {{ return 1; }}\n',
@@ -146,7 +154,7 @@ class NamedStepTests(unittest.TestCase):
 
     def test_valid_graphs_and_numeric_compatibility(self):
         for language in self.commands:
-            for case in ("legacy", "branch", "short_circuit", "identical_targets"):
+            for case in ("legacy", "branch", "short_circuit", "identical_targets", "delay"):
                 with self.subTest(language=language, case=case):
                     run = self.run_case(language, case)
                     self.assertEqual(0, run.returncode, run.stderr)
@@ -155,12 +163,16 @@ class NamedStepTests(unittest.TestCase):
                     if case == "legacy":
                         self.assertEqual(1, manifest["version"])
                         self.assertEqual(["job1", "job0"], [step["job"] for step in steps])
-                        self.assertTrue(all({"key", "nextStep", "elseStep"}.isdisjoint(step) for step in steps))
+                        self.assertTrue(all({"key", "nextStep", "elseStep", "delaySeconds"}.isdisjoint(step) for step in steps))
                     else:
-                        self.assertEqual(2, manifest["version"])
+                        self.assertEqual(3 if case == "delay" else 2, manifest["version"])
+                        self.assertNotIn("delaySeconds", steps[0])
                         self.assertEqual("start", steps[0]["key"])
                         self.assertEqual("$end", steps[-1]["nextStep"])
-                        if case == "branch":
+                        if case == "delay":
+                            self.assertEqual(300, steps[1]["delaySeconds"])
+                            self.assertEqual("finish", steps[0]["nextStep"])
+                        elif case == "branch":
                             self.assertEqual(["start", "gate", "no", "yes", "finish"], [s["key"] for s in steps])
                             self.assertEqual(("yes", "no", "eq:approved:true"), tuple(steps[1][k] for k in ("nextStep", "elseStep", "when")))
                         else:
@@ -169,7 +181,8 @@ class NamedStepTests(unittest.TestCase):
     def test_invalid_graphs_are_rejected_before_sync(self):
         errors = dict(unknown="Unknown next step", cycle="cannot contain cycles", duplicate="unique key",
                       invalid_key="unique key", unreachable="one starting step", mixed="unique key",
-                      else_without_when="requires when")
+                      else_without_when="requires when", invalid_delay="requires a named step",
+                      legacy_delay="requires a named step", conditional_delay="requires a named step")
         for language in self.commands:
             for case, message in errors.items():
                 with self.subTest(language=language, case=case):

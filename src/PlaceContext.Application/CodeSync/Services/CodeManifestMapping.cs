@@ -8,9 +8,9 @@ public static class CodeManifestMapping
 {
     public static void Validate(CodeManifest manifest)
     {
-        if (manifest is null || manifest.Version is not (1 or 2))
+        if (manifest is null || manifest.Version is not (1 or 2 or 3))
         {
-            throw new ArgumentException("A version 1 or 2 code manifest is required.");
+            throw new ArgumentException("A version 1, 2, or 3 code manifest is required.");
         }
 
         ValidateKey(manifest.Package);
@@ -55,6 +55,9 @@ public static class CodeManifestMapping
             {
                 throw new ArgumentException("Workflow keys must be unique and each workflow needs 1–200 steps.");
             }
+
+			if (manifest.Version < 3 && workflow.Steps.Any(step => step?.DelaySeconds is not null))
+				throw new ArgumentException("Step delays require a version 3 code manifest.");
 
             var stages = workflow.Steps.Select(step => ToStage(step, ids)).ToArray();
             if (!stages.Any(stage => stage.Routing is not null))
@@ -106,7 +109,13 @@ public static class CodeManifestMapping
             throw new ArgumentException("Workflow steps cannot be null.");
         }
 
-        var gate = step.When is null ? null : new ConditionGate(step.When);
+		ChainGate? gate = step.When is null ? null : new ConditionGate(step.When);
+		if (step.DelaySeconds is { } delay)
+		{
+			if (delay <= 0 || string.IsNullOrWhiteSpace(step.Key) || gate is not null)
+				throw new ArgumentException("A positive step delay requires a named step without a when condition.");
+			gate = new WaitGate(TimeSpan.FromSeconds(delay));
+		}
         // In named workflows an omitted route ends that path; declaration order is never
         // an implicit destination. Legacy workflows still use the original linear progression.
         var routing = step.Key is null && step.NextStep is null && step.ElseStep is null

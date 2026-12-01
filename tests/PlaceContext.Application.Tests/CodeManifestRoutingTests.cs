@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PlaceContext.Application.CodeSync;
+using PlaceContext.Domain.ValueObjects;
 
 namespace PlaceContext.Application.Tests;
 
@@ -21,6 +22,7 @@ public sealed class CodeManifestRoutingTests
         Assert.DoesNotContain("\"Key\"", json);
         Assert.DoesNotContain("NextStep", json);
         Assert.DoesNotContain("ElseStep", json);
+		Assert.DoesNotContain("DelaySeconds", json);
     }
 
     [Fact]
@@ -33,6 +35,30 @@ public sealed class CodeManifestRoutingTests
         Assert.Equal("approved", stage.Routing.NextStep);
         Assert.Equal("rejected", stage.Routing.ElseStep);
     }
+
+	[Fact]
+	public void Version_three_maps_delay_to_a_durable_wait_gate()
+	{
+		var delayed = Job("delay") with { DelaySeconds = 300 };
+		CodeManifestMapping.Validate(Manifest(3, Job("start", "delay", when: "eq:approved:true"), delayed));
+		var stage = CodeManifestMapping.ToStage(delayed, new Dictionary<string, Guid> { ["work"] = Guid.NewGuid() });
+		Assert.Equal(TimeSpan.FromMinutes(5), Assert.IsType<WaitGate>(stage.Gate).Duration);
+		Assert.Equal("delay", stage.Routing!.Key);
+	}
+
+	[Theory]
+	[InlineData(1, "delay", null, 300, "version 3")]
+	[InlineData(2, "delay", null, 300, "version 3")]
+	[InlineData(3, null, null, 300, "named step")]
+	[InlineData(3, "delay", "eq:approved:true", 300, "without a when")]
+	[InlineData(3, "delay", null, 0, "positive")]
+	[InlineData(3, "delay", null, -1, "positive")]
+	public void Rejects_malformed_or_incompatible_delays(int version, string? key, string? when, int delay, string message)
+	{
+		var error = Assert.Throws<ArgumentException>(() =>
+			CodeManifestMapping.Validate(Manifest(version, Job(key, when: when) with { DelaySeconds = delay })));
+		Assert.Contains(message, error.Message);
+	}
 
     [Theory]
     [InlineData(1, "start", "done", null, null, "version 2")]

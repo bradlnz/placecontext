@@ -2,6 +2,7 @@ using PlaceContext.Application.Access.Models;
 using Microsoft.Extensions.DependencyInjection;
 using PlaceContext.Application.Build;
 using PlaceContext.Application.Billing;
+using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Communications;
 using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Dtos;
@@ -904,6 +905,61 @@ public class JobChainTests
         Assert.Equal("message-123", actionStep.ExternalId);
         Assert.Null(actionStep.Error);
     }
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task Manifest_delay_only_pauses_the_selected_route_and_preserves_the_run(bool approved)
+	{
+		var jobs = new InMemoryJobRepository();
+		var chains = new InMemoryJobChainRepository();
+		var runs = new InMemoryChainRunRepository();
+		var dispatcher = new FakeRunDispatcher();
+		var review = MakeJob("review");
+		var finalize = MakeJob("finalize");
+		var notify = MakeJob("notify");
+		var decline = MakeJob("decline");
+		var fixtures = new Dictionary<string, Job> { ["review"] = review, ["finalize"] = finalize, ["notify"] = notify, ["decline"] = decline };
+		foreach (var job in fixtures.Values)
+		{
+			await jobs.AddAsync(job);
+			dispatcher.Results[job.Id] = Run(job.Id, "Succeeded", ["{\"decision\":true}"]);
+		}
+		var ids = fixtures.ToDictionary(x => x.Key, x => x.Value.Id);
+		CodeWorkflowStep[] definition =
+		[
+			new("job", Job: "review", When: "eq:approved:true", Key: "review", NextStep: "finalize", ElseStep: "decline"),
+			new("job", Job: "finalize", Key: "finalize", NextStep: "notify", DelaySeconds: 300),
+			new("job", Job: "notify", Key: "notify"),
+			new("job", Job: "decline", Key: "decline"),
+		];
+		var chain = JobChain.Create(ProjectId, "SDK delay", null,
+			definition.Select(step => CodeManifestMapping.ToStage(step, ids)).ToArray(), T0);
+		await chains.AddAsync(chain);
+		var handler = RunHandler(chains, jobs, dispatcher, runs);
+		var started = await handler.HandleAsync(new(chain.Id, System.Text.Json.JsonSerializer.Serialize(new { approved })));
+		if (!approved)
+		{
+			Assert.Equal("Succeeded", started.Status);
+			Assert.Equal(decline.Id, Assert.Single(dispatcher.DispatchedJobIds));
+			return;
+		}
+
+		Assert.Equal("Waiting", started.Status);
+		Assert.Equal(review.Id, Assert.Single(dispatcher.DispatchedJobIds));
+		var saved = (await runs.GetByIdAsync(started.Id))!;
+		Assert.Equal(T0.AddMinutes(5), saved.ResumeAt);
+		Assert.Equal(1, saved.ResumeStageIndex);
+
+		var resumed = await RunHandler(chains, jobs, dispatcher, runs)
+			.HandleAsync(new(chain.Id, saved.FinalOutput, saved.Id, ResumeFromStageIndex: 1));
+		Assert.Equal(started.Id, resumed.Id);
+		Assert.Equal("Succeeded", resumed.Status);
+		Assert.Equal(new[] { review.Id, finalize.Id, notify.Id }, dispatcher.DispatchedJobIds);
+		using var payload = System.Text.Json.JsonDocument.Parse(dispatcher.Payloads[1]!);
+		Assert.True(payload.RootElement.GetProperty("approved").GetBoolean());
+		Assert.True(payload.RootElement.GetProperty("decision").GetBoolean());
+	}
 
     [Fact]
     public async Task Wait_gate_persists_state_and_resume_continues_the_same_run_without_delaying()
