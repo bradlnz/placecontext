@@ -27,12 +27,14 @@
 - **Put decisions in the workflow.** Give agents focused tasks, branch on results, and pause
   for human approval. Inspect the evidence, logs and outputs for each run.
 
-## Try a release approval workflow
+## Watch a release approval workflow
 
-Run the [synthetic release approval example](sdks/examples/release-approval.md) in a disposable
-PlaceContext workspace. Inspect test and scan evidence, submit a labelled mock agent review, then
-approve or decline in a separate human step. Both paths leave a JSON decision record. The example
-never calls a model, signs an artifact, publishes, or deploys anything.
+![PlaceContext pauses for a mock agent review, asks for human approval, and records the decision](docs/images/release-approval-workflow.gif)
+
+This 11-second demo uses the PlaceContext UI with synthetic release evidence and a mock agent review.
+The workflow pauses for a human decision, then records the result without publishing or deploying anything.
+
+[Run the example locally](sdks/examples/release-approval.md) (optional).
 
 ## Get started
 
