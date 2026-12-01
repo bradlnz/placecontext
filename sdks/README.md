@@ -2,24 +2,27 @@
 
 Declare workflows on classes and actions on their methods. The SDK pushes definitions, input fields, defaults and execution results to your PlaceContext instance. Your application runs the functions; PlaceContext coordinates jobs, workflows and human/agent responses.
 
-## Pass data from earlier workflow steps
+## Receive a PlaceContext event
 
-A job can read the complete effective input without declaring a separate form field for each
-value. The object includes the starting payload and earlier merged workflow outputs, not a
-separate history of each step. Declared defaults fill absent top-level fields; incoming values,
-including explicit null, take precedence. Named parameters keep their existing validation.
+A job can receive a `PlaceContextEvent` carrying the entire effective input. It includes
+the starting payload and earlier merged workflow outputs, not a separate history of each step.
+Declared defaults fill absent top-level fields; supplied values, including explicit null,
+take precedence.
 
-| SDK | Read the whole input |
+| SDK | Receive the event |
 | --- | --- |
-| [.NET](dotnet/PlaceContext.Sdk/README.md#use-the-whole-workflow-input) | `IFunctionInput input`; use `input.Data` or `input.Read<YourDto>()` |
-| [Java](java/README.md) | `FunctionInput input`; use `input.data()` |
-| [Python](python/README.md) | Annotate an argument with `FunctionInput`; use `input.data` |
-| [Ruby](ruby/README.md) | Request `function_input:`; use `function_input.data` |
-| [Node.js](node/README.md#use-the-whole-workflow-input) | The job's first argument is the full object |
-| [Rust](rust/README.md#use-the-whole-workflow-input) | The job's first argument is a `serde_json::Value` |
+| [.NET](dotnet/PlaceContext.Sdk/README.md#receive-a-typed-workflow-event) | Declare `PlaceContextEvent<OrderState> input`; use `input.Data` |
+| [Java](java/README.md) | Declare `PlaceContextEvent<OrderState> input`; use `input.data()` |
+| [Python](python/README.md) | Annotate `input: PlaceContextEvent[OrderState]`; use `input.data` |
+| [Ruby](ruby/README.md) | Request the `event:` keyword; use `event.data` |
+| [Node.js](node/README.md) | Set job option `{ input: 'event' }`; use `event.data` |
+| [Rust](rust/README.md) | Use `register_event_job` with `PlaceContextEvent<OrderState>`; use `event.data` |
 
-These SDK bindings work for local and connected invocations. They do not grant database
-access, add manifest fields or change the worker protocol.
+The SDK binds the event in local and connected invocations. It does not add form fields,
+change the worker protocol or grant data-access permissions. Existing named inputs and
+raw-payload handlers keep working. Use the SDK's native asynchronous handler support for
+I/O, for example .NET `Task<T>` or `ValueTask<T>`, Java `CompletionStage<T>`, Python
+`async def`, Node.js `async` functions, or Rust async closures.
 
 ## Configuration and class attributes
 

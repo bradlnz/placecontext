@@ -26,11 +26,11 @@ class InvocationContextTest < Minitest::Test
 		end
 	end
 
-	def test_worker_combines_full_input_and_query_context
-		handler = lambda do |address:, function_input:, invocation_context:, cancellation:|
-			assert_equal address, function_input.data.fetch('address')
+	def test_worker_combines_event_and_query_context
+		handler = lambda do |address:, event:, invocation_context:, cancellation:|
+			assert_equal address, event.data.fetch('address')
 			refute cancellation.cancelled?
-			invocation_context.query_data('site-address', address: function_input.data.fetch('address'))
+			invocation_context.query_data('site-address', address: event.data.fetch('address'))
 		end
 		with_worker(handler) do |requests|
 			assert_equal RESULT, requests.find { |path, _, _| path == 'sdk/complete' }[2]['output']

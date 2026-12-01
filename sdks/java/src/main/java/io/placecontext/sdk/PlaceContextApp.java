@@ -79,8 +79,11 @@ public final class PlaceContextApp {
                 JsonObject defaults = new JsonObject();
                 for (Parameter parameter : method.getParameters()) {
 					Class<?> parameterType = parameter.getType();
-					if (parameterType == CancellationToken.class || parameterType == SdkInvocationContext.class
-						|| parameterType == FunctionInput.class) continue;
+					if (parameterType == PlaceContextEvent.class) {
+						PlaceContextEvent.payloadType(parameter.getParameterizedType());
+						continue;
+					}
+					if (parameterType == CancellationToken.class || parameterType == SdkInvocationContext.class) continue;
                     Input input = parameter.getAnnotation(Input.class);
                     String name = parameterName(parameter);
                     JsonObject field = new JsonObject();
@@ -252,7 +255,7 @@ public final class PlaceContextApp {
         if (function == null) throw new IllegalArgumentException("Unknown job: " + key);
         Object[] arguments = new Object[function.method().getParameterCount()];
 		JsonObject defaults = function.definition().getAsJsonObject("defaults");
-		FunctionInput functionInput = null;
+		JsonObject effectiveInput = null;
         int index = 0;
         for (Parameter parameter : function.method().getParameters()) {
             if (parameter.getType() == CancellationToken.class) { arguments[index++] = cancellation; continue; }
@@ -261,9 +264,13 @@ public final class PlaceContextApp {
 				arguments[index++] = context;
 				continue;
 			}
-			if (parameter.getType() == FunctionInput.class) {
-				if (functionInput == null) functionInput = new FunctionInputSnapshot(defaults, input);
-				arguments[index++] = functionInput;
+			if (parameter.getType() == PlaceContextEvent.class) {
+				if (effectiveInput == null) {
+					effectiveInput = defaults.deepCopy();
+					for (var entry : input.entrySet()) effectiveInput.add(entry.getKey(), entry.getValue().deepCopy());
+				}
+				arguments[index++] = new PlaceContextEvent<>(effectiveInput, gson,
+					PlaceContextEvent.payloadType(parameter.getParameterizedType()));
 				continue;
 			}
             String name = parameterName(parameter);

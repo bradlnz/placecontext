@@ -4,22 +4,27 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import TypedDict
 import unittest
 
-from placecontext import App, CancellationToken, FunctionInput, SdkInvocationContext
+from placecontext import App, CancellationToken, PlaceContextEvent, SdkInvocationContext
 from test_sdk_data import PROJECT, worker_server
 
 
-class FunctionInputTests(unittest.TestCase):
+class ReportInput(TypedDict, total=False):
+    details: dict[str, list[str]]
+
+
+class PlaceContextEventTests(unittest.TestCase):
     def test_named_inputs_and_defaults_coexist_with_whole_object(self):
         app = App("payloads")
 
         @app.job("prepare")
         def prepare(
-            raw: FunctionInput, cancellation: CancellationToken, region: str = "Queensland",
+            raw: PlaceContextEvent[dict[str, object]], cancellation: CancellationToken, region: str = "Queensland",
             profile: dict = {"level": "standard", "currency": "AUD"}, page: int = 1,
         ):
-            self.assertIsInstance(raw, FunctionInput)
+            self.assertIsInstance(raw, PlaceContextEvent)
             self.assertIsInstance(cancellation, CancellationToken)
             self.assertIsNone(region)
             self.assertEqual({"currency": "NZD"}, profile)
@@ -37,14 +42,14 @@ class FunctionInputTests(unittest.TestCase):
         app = App("payloads")
 
         @app.job("echo")
-        def echo(raw: FunctionInput, details: dict):
+        def echo(raw: PlaceContextEvent[ReportInput], details: dict):
             first = raw.data
             first["details"]["tags"].append("changed")
             details["tags"].append("changed separately")
             return raw.data
 
         @app.job("empty")
-        async def empty(raw: FunctionInput):
+        async def empty(raw: PlaceContextEvent):
             return raw.data
 
         payload = {"details": {"tags": ["original"]}}
@@ -55,7 +60,7 @@ class FunctionInputTests(unittest.TestCase):
         app = App("feasibility")
 
         @app.job("prepare")
-        def prepare(raw: FunctionInput, data: SdkInvocationContext, address: str):
+        def prepare(raw: PlaceContextEvent[dict[str, object]], data: SdkInvocationContext, address: str):
             return {
                 "payload": raw.data,
                 "query": data.query_data("site-address", {"address": address}),
@@ -73,7 +78,7 @@ class FunctionInputTests(unittest.TestCase):
 
     def test_readme_example_runs_through_the_local_cli(self):
         readme = Path(__file__).resolve().parents[1] / "README.md"
-        section = readme.read_text(encoding="utf-8").split("## Read the whole function input", 1)[1]
+        section = readme.read_text(encoding="utf-8").split("## Read the function event", 1)[1]
         snippet = re.search(r"```python\n(.*?)```", section, re.S).group(1)
         output = subprocess.check_output(
             [sys.executable, "-c", snippet, "invoke", "summarise"],

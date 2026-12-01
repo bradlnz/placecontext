@@ -4,21 +4,27 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
 
-## Read the whole function input
+## Read the function event
 
-Annotate a job parameter with `FunctionInput` to read the complete JSON object,
+Annotate a job parameter with `PlaceContextEvent[T]` to read the complete JSON object,
 including fields not declared as job parameters. Named parameters still work
 normally. The SDK injects the wrapper in both local and connected invocations;
 it is not a workflow parameter.
 
 ```python
-from placecontext import App, FunctionInput
+from typing import TypedDict
+
+from placecontext import App, PlaceContextEvent
+
+class ReportInput(TypedDict, total=False):
+    details: dict[str, str]
+
 
 app = App("feasibility")
 
 @app.job("summarise")
-def summarise(input_data: FunctionInput, region: str = "Queensland"):
-    return {"region": region, "details": input_data.data.get("details")}
+def summarise(event: PlaceContextEvent[ReportInput], region: str = "Queensland"):
+    return {"region": region, "details": event.data.get("details")}
 
 if __name__ == "__main__":
     app.run()
@@ -26,7 +32,10 @@ if __name__ == "__main__":
 
 For example, pipe `{"details":{"address":"12 Main Street"}}` to
 `python feasibility.py invoke summarise`. Input values override defaults at
-the top level, including explicit `null`. Each read of `.data` returns a copy.
+the top level, including explicit `null`. Each read of `.data` returns a copy. The type
+argument describes a JSON-shaped mapping for static typing; it does not perform
+runtime validation or construct a model. Use `PlaceContextEvent[dict[str, object]]`
+for unstructured input.
 
 ## Define project agents
 

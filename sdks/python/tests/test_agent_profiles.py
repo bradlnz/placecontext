@@ -140,7 +140,8 @@ class AgentProfilesTest(unittest.TestCase):
 
     def test_readme_snippet_runs_through_the_manifest_cli(self):
         readme = Path(__file__).resolve().parents[1] / "README.md"
-        snippet = re.search(r"```python\n(.*?)```", readme.read_text(encoding="utf-8"), re.S).group(1)
+        section = readme.read_text(encoding="utf-8").split("## Define project agents", 1)[1]
+        snippet = re.search(r"```python\n(.*?)```", section, re.S).group(1)
         output = subprocess.check_output([sys.executable, "-c", snippet, "manifest"], text=True)
         manifest = json.loads(output)
         self.assertEqual(7, manifest["version"])

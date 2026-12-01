@@ -66,18 +66,31 @@ and does not keep a worker busy. To use Jev for an agent review, select
 
 ### Use the whole workflow input
 
-A job's first argument is the complete effective `serde_json::Value`. Read fields from
-earlier workflow steps without declaring each one as a parameter, or use `serde_json::from_value`
-for a typed DTO. Supplied top-level fields, including null, override named defaults.
+Use `PlaceContextEvent<T>` to read the effective input as typed data,
+including output from earlier workflow steps. Keep named parameters for
+manifest metadata and required-field validation. Supplied top-level fields,
+including null, override defaults.
 
 ```rust
-# use placecontext_sdk::{App, Job};
-# let mut app = App::new("orders")?;
-app.register_job(Job::new("complete"), |input| async move {
-	Ok(serde_json::json!({ "customer": input["customer"], "approved": input["approved"] }))
+use placecontext_sdk::{App, Job, PlaceContextEvent};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct OrderInput {
+	customer: String,
+	approved: bool,
+}
+
+let mut app = App::new("orders")?;
+app.register_event_job(Job::new("complete"), |event: PlaceContextEvent<OrderInput>| async move {
+	Ok(serde_json::json!({ "customer": event.data.customer, "approved": event.data.approved }))
 })?;
 # Ok::<(), placecontext_sdk::Error>(())
 ```
+
+Existing `register_job` and `register_job_with_context` handlers still accept a raw
+`serde_json::Value`. Use `register_event_job_with_context` for typed data alongside
+the active invocation’s saved-query context.
 
 ### Define agents in code
 

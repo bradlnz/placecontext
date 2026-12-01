@@ -3,6 +3,8 @@
 
 use std::{collections::BTreeMap, future::Future, pin::Pin};
 
+use serde::de::DeserializeOwned;
+
 mod agent;
 mod manifest;
 mod worker;
@@ -35,6 +37,19 @@ pub enum Error {
 	Manifest(#[from] serde_json::Error),
 }
 
+/// Typed data passed to a job after applying its defaults and required-input checks.
+pub struct PlaceContextEvent<T> {
+	pub data: T,
+}
+
+impl<T: DeserializeOwned> PlaceContextEvent<T> {
+	fn from_input(input: serde_json::Value) -> std::result::Result<Self, String> {
+		let data = serde_json::from_value(input)
+			.map_err(|_| "Job input could not be decoded as the event data type")?;
+		Ok(Self { data })
+	}
+}
+
 pub struct App {
 	package: String,
 	jobs: BTreeMap<String, (Job, Handler)>,
@@ -65,6 +80,19 @@ impl App {
 		)
 	}
 
+	/// Register a job that receives the effective invocation data as a typed event.
+	pub fn register_event_job<T, F, Fut>(&mut self, job: Job, handler: F) -> Result<()>
+	where
+		T: DeserializeOwned,
+		F: Fn(PlaceContextEvent<T>) -> Fut + Send + Sync + 'static,
+		Fut: Future<Output = JobResult> + Send + 'static,
+	{
+		self.register_job(job, move |input| {
+			let future = PlaceContextEvent::from_input(input).map(&handler);
+			async move { future?.await }
+		})
+	}
+
 	/// Register a job that requires an active worker invocation (local invocation is unavailable).
 	pub fn register_job_with_context<F>(&mut self, job: Job, handler: F) -> Result<()>
 	where
@@ -74,6 +102,23 @@ impl App {
 			+ 'static,
 	{
 		self.add_job(job, Handler::Connected(Box::new(handler)))
+	}
+
+	/// Register a typed event job with access to the active worker invocation.
+	pub fn register_event_job_with_context<T, F>(&mut self, job: Job, handler: F) -> Result<()>
+	where
+		T: DeserializeOwned,
+		F: for<'a> Fn(PlaceContextEvent<T>, SdkInvocationContext<'a>) -> JobFuture<'a>
+			+ Send
+			+ Sync
+			+ 'static,
+	{
+		self.register_job_with_context(job, move |input, context| {
+			match PlaceContextEvent::from_input(input) {
+				Ok(event) => handler(event, context),
+				Err(error) => Box::pin(async move { Err(error) }),
+			}
+		})
 	}
 
 	fn add_job(&mut self, job: Job, handler: Handler) -> Result<()> {

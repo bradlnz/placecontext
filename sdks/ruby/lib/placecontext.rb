@@ -111,7 +111,7 @@ module PlaceContext
 	end
 
 	# Snapshot of the complete effective JSON input for one function invocation.
-	class FunctionInput
+	class PlaceContextEvent
 		def initialize(values)
 			@json = JSON.generate(values).freeze
 		end
@@ -405,8 +405,8 @@ module PlaceContext
       keywords = callable.parameters.filter_map { |kind, name| name if kind == :key || kind == :keyreq }
       arguments[:cancellation] = cancellation if keywords.include?(:cancellation)
       # A pre-existing explicit input declaration takes precedence over implicit injection.
-      if keywords.include?(:function_input) && definition[:parameters].none? { |parameter| parameter.fetch(:name).to_s == 'function_input' }
-        arguments[:function_input] = FunctionInput.new(values)
+      if keywords.include?(:event) && definition[:parameters].none? { |parameter| parameter.fetch(:name).to_s == 'event' }
+        arguments[:event] = PlaceContextEvent.new(values)
       end
       if keywords.include?(:invocation_context)
         raise 'SDK data queries require an active worker invocation' unless context

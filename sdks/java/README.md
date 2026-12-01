@@ -6,20 +6,22 @@ See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/ma
 
 ## Read the complete job input
 
-Add a `FunctionInput` parameter alongside any named parameters. It works in
-local invocations and connected workers without adding a workflow input.
-`data()` returns an independent JSON copy of the defaults with incoming
-top-level values overlaid. Explicit JSON nulls override defaults too.
+Add a `PlaceContextEvent<T>` parameter alongside any named parameters. It works
+in local invocations and connected workers without adding a workflow input.
+`data()` binds the complete input to your type. Incoming top-level values,
+including explicit JSON nulls, override job defaults. Use
+`PlaceContextEvent<JsonObject>` for a defensive copy of the raw JSON.
 
 ```java
-import com.google.gson.JsonObject;
 import io.placecontext.sdk.*;
 
 public class OrderJobs {
+	public record Order(String status, String orderId) { }
+
 	@Job("inspect")
-	public static JsonObject inspect(@Input(name = "status", defaultJson = "\"pending\"") String status,
-		FunctionInput input) {
-		return input.data();
+	public static Order inspect(@Input(name = "status", defaultJson = "\"pending\"") String status,
+		PlaceContextEvent<Order> event) {
+		return event.data();
 	}
 }
 ```

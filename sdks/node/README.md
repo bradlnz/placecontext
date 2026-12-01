@@ -6,15 +6,28 @@ See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/ma
 
 ## Use the whole workflow input
 
-A job receives the entire effective JSON object as its first argument. It contains the
-workflow's starting values and earlier merged output, including fields you did not declare.
-Supplied top-level fields, including null, override named defaults.
+By default, a job receives the entire effective JSON object as its first argument.
+It contains starting values and earlier merged output, including fields you did
+not declare. Supplied top-level fields, including null, override named defaults.
+
+To receive a `PlaceContextEvent` instead, opt in for that job:
 
 ```js
-app.job('complete', input => ({ customer: input.customer, approved: input.approved }));
+import { App } from '@placecontext/sdk';
+
+const app = new App('orders');
+
+/** @param {import('@placecontext/sdk').PlaceContextEvent<{ customer: string, approved: boolean }>} event */
+const complete = event => ({ customer: event.data.customer, approved: event.data.approved });
+
+app.job('complete', complete, { input: 'event' });
 ```
 
-The optional second argument provides capabilities such as cancellation and saved queries.
+`event.data` is a JSON snapshot of the same effective object. Mutating it does
+not change the caller's input or job defaults. Jobs without the option still
+receive the raw object. The optional second argument still provides capabilities
+such as cancellation and saved queries. Neither the manifest nor the wire
+payload adds an event envelope.
 
 ## Define project agents
 
