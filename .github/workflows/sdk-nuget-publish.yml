@@ -1,0 +1,147 @@
+name: Release .NET SDK to NuGet
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/sdk-nuget-*.yml"
+      - "global.json"
+      - "Directory.Build.props"
+      - "sdks/dotnet/**"
+      - "sdks/examples/dotnet/**"
+      - "sdks/stage-nuget.py"
+      - "sdks/tests/test_stage_nuget.py"
+  push:
+    tags:
+      - "sdk-dotnet-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Pack and verify SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
+      sdk: ${{ steps.stage.outputs.sdk }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test the release tag gate
+        run: python3 sdks/tests/test_stage_nuget.py
+      - name: Build, restore and smoke-test the exact package
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/nuget-candidate"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+              echo "::error::SDK release tags must reference a commit already merged into main."
+              exit 1
+            fi
+            python3 sdks/stage-nuget.py "$output" --release-tag "$GITHUB_REF_NAME"
+            printf 'version=%s\nsdk=%s\n' "${GITHUB_REF_NAME#sdk-dotnet-v}" "$(dotnet --version)" >> "$GITHUB_OUTPUT"
+          else
+            python3 sdks/stage-nuget.py "$output"
+          fi
+      - name: Keep the verified tag artifact for publication
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: placecontext-nuget-${{ github.sha }}
+          path: ${{ runner.temp }}/nuget-candidate/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified package with NuGet Trusted Publishing
+    if: github.repository == 'bradlnz/placecontext' && github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-dotnet-v')
+    needs: verify
+    environment:
+      name: nuget-release
+      url: https://www.nuget.org/packages/PlaceContext.Sdk
+    permissions:
+      id-token: write
+    concurrency:
+      group: nuget-placecontext-sdk
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SDK_VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Require explicit environment configuration
+        shell: bash
+        env:
+          NUGET_PUBLISH_ENABLED: ${{ vars.NUGET_PUBLISH_ENABLED }}
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          set -euo pipefail
+          if [[ "$NUGET_PUBLISH_ENABLED" != true || -z "$NUGET_USER" ]]; then
+            echo "::error::The protected nuget-release environment must be configured and explicitly enabled."
+            exit 1
+          fi
+          [[ "$GITHUB_REF_NAME" == "sdk-dotnet-v$SDK_VERSION" && "$SDK_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf 'PACKAGE_DIR=%s/nuget-candidate\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: placecontext-nuget-${{ github.sha }}
+          path: ${{ env.PACKAGE_DIR }}
+
+      - name: Check the verified artifact and confirm the version is new
+        shell: bash
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: |
+          set -euo pipefail
+          expected="PlaceContext.Sdk.$SDK_VERSION.nupkg"
+          test -f "$expected"
+          test "$(awk '{print $2}' SHA256SUMS)" = "$expected"
+          sha256sum --strict --check SHA256SUMS
+          curl --fail --silent --show-error --retry 3 --max-time 20 \
+            https://api.nuget.org/v3-flatcontainer/placecontext.sdk/index.json \
+            -o versions.json
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          versions = json.loads(Path("versions.json").read_text())["versions"]
+          if not isinstance(versions, list) or "0.2.0" not in versions:
+              raise SystemExit("NuGet did not confirm the baseline public package; refuse to publish")
+          version = os.environ["SDK_VERSION"]
+          if version in versions:
+              raise SystemExit(f"PlaceContext.Sdk {version} already exists on NuGet.org; refuse to publish")
+          PY
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: ${{ needs.verify.outputs.sdk }}
+
+      - name: Exchange GitHub OIDC token for a short-lived NuGet key
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push the verified package to NuGet.org
+        shell: bash
+        working-directory: ${{ env.PACKAGE_DIR }}
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$NUGET_API_KEY"
+          dotnet nuget push "PlaceContext.Sdk.$SDK_VERSION.nupkg" \
+            --source https://api.nuget.org/v3/index.json --no-symbols

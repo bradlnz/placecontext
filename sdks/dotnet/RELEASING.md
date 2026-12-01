@@ -1,36 +1,50 @@
-# Stage and publish the .NET SDK
+# Release the .NET SDK to NuGet
 
-The public target is `PlaceContext.Sdk` on NuGet.org. The package targets .NET 10.
-SDK 0.2.0 named workflows require a PlaceContext server that accepts version 2 SDK manifests.
+The public package is [`PlaceContext.Sdk`](https://www.nuget.org/packages/PlaceContext.Sdk). It targets .NET 10.
+Named workflows in SDK 0.2.0 and later require a PlaceContext server that accepts version 2 SDK manifests.
 
-1. Review and merge the matching SDK and server changes before staging a public release.
-   Run **Stage .NET SDK NuGet package** on the default branch, or from a clean checkout of that commit run:
+## One-time configuration
 
-   ```sh
-   python3 sdks/stage-nuget.py /absolute/path/to/new-output-directory
-   ```
+1. In [GitHub Environments](https://github.com/bradlnz/placecontext/settings/environments), **create**
+   `nuget-release` before using the release workflow. Add an authorised required reviewer, disallow
+   admin bypass, and allow deployment only from the tag pattern `sdk-dotnet-v*` (no branches). Enable
+   prevention of self-review when a second maintainer is available. Protect the same tag namespace
+   with a [tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets);
+   limit creation to release maintainers and restrict tag updates or deletion.
+2. In [NuGet Trusted Publishing](https://www.nuget.org/account/TrustedPublishing), add a GitHub
+   policy under the existing package owner **`bradlnz`**:
 
-   The staging job does not publish. It checks the embedded repository commit, license and README,
-   restores the exact package from an isolated local feed into an independent consumer, and verifies the
-   named route manifest and a sample invocation. Download the workflow artifact for the chosen commit,
-   extract it, and use `sha256sum -c SHA256SUMS` inside its directory.
-2. Confirm the package ID and version at [NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk).
-   An absent listing is not a reservation. For a first release, select the intended owning account or
-   organization, then upload the verified `.nupkg` using the signed-in [NuGet upload page](https://www.nuget.org/packages/manage/upload).
-   Review the package ID, version, license, README preview, and owner before manually submitting.
-   See the [official publishing instructions](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package).
-3. If publishing via CLI instead, use the owner's short-lived publish key with **Push new packages and
-   package versions** scoped to the exact `PlaceContext.Sdk` pattern. Supply it securely as
-   `NUGET_API_KEY` (.NET SDK 10.0.300 or newer), not in chat, tickets, source, command arguments or logs.
-   After checksum verification, the owner can run:
+   | Setting | Value |
+   | --- | --- |
+   | Repository owner | `bradlnz` |
+   | Repository | `placecontext` |
+   | Workflow file | `sdk-nuget-publish.yml` (filename only) |
+   | Environment | `nuget-release` |
+   | Scope | Push only new package versions |
+   | Package pattern | `PlaceContext.Sdk` (no wildcard) |
 
-   ```sh
-   dotnet nuget push PlaceContext.Sdk.0.2.0.nupkg --source https://api.nuget.org/v3/index.json
-   ```
+   See the [official Trusted Publishing instructions](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing).
+3. In the **`nuget-release` environment** (not at repository scope), set secret `NUGET_USER` to
+   `bradlnz`, the NuGet profile name, not an email address or key. After checking the environment
+   protections and trusted publishing policy, set environment variable `NUGET_PUBLISH_ENABLED`
+   to `true`. Do not store a NuGet API key in GitHub. The release job exchanges OIDC identity for
+   a short-lived key. With no enablement, username, or matching policy, it must not publish.
 
-4. Wait for NuGet validation and indexing. Verify the exact version is listed under the intended owner,
-   then restore it into a new consumer from NuGet.org with clean package caches and verify its manifest.
-   Package versions cannot be overwritten. A bad version needs a corrected new version and, if appropriate, an unlist.
+## Release a new version
 
-The SDK staging workflow does not configure trusted publishing, create a tag, publish a release, or
-hold NuGet credentials. It is independent of the application's release workflow.
+1. Update the SDK package version and release notes. Merge the SDK and compatible server changes.
+   PRs that touch the .NET SDK or staging code run the package consumer checks without NuGet credentials
+   or registry pushes. A staging-only workflow is available separately as **Stage .NET SDK NuGet package**
+   on the default branch, or run `python3 sdks/stage-nuget.py /absolute/path/to/new-output-directory`
+   from a clean checkout. Its artifact includes a SHA-256 checksum for the package.
+2. When ready to publish a **new stable version**, push the tag `sdk-dotnet-vMAJOR.MINOR.PATCH`
+   pointing to the corresponding merged commit on `main`. The tag version must exactly match the
+   package version. App releases triggered by `v*` do not publish the SDK. **Do not tag or retry
+   0.2.0**: it was uploaded manually, and this pipeline rejects that version and older versions.
+3. Review the **Release .NET SDK to NuGet** run and its verified package artifact before approving
+   `nuget-release`. It checks the artifact checksum and refuses any version already present on
+   NuGet.org before authenticating. A race or duplicate push fails rather than being treated as success.
+4. Once accepted, wait for NuGet validation and indexing. Confirm the exact version and intended owner
+   in the [package listing](https://www.nuget.org/packages/PlaceContext.Sdk), then restore it from
+   NuGet.org into a fresh consumer. Do not rerun a push just because indexing takes time. Published
+   versions cannot be replaced; fix issues in a new version and unlist a faulty version if needed.

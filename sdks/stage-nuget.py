@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "sdks/dotnet/PlaceContext.Sdk/PlaceContext.Sdk.csproj"
 EXAMPLE = ROOT / "sdks/examples/dotnet"
 DOTNET = os.environ.get("DOTNET", "dotnet")
+RELEASE_TAG = re.compile(r"sdk-dotnet-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))")
 NUSPEC = {"n": "http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd"}
 
 
@@ -25,6 +27,16 @@ def run(*args, cwd=ROOT, env=None, input=None, capture=False):
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
+
+
+def validate_release_tag(tag, version):
+	match = RELEASE_TAG.fullmatch(tag)
+	require(match is not None, "Expected an SDK release tag of the form sdk-dotnet-vMAJOR.MINOR.PATCH")
+	tagged_version = match.group(1)
+	require(tagged_version == version, f"Release tag version {tagged_version} does not match PackageVersion {version}")
+	require(tuple(map(int, tagged_version.split("."))) > (0, 2, 0),
+			"The release pipeline is for versions after the manually published SDK 0.2.0")
+	return tagged_version
 
 
 def verify_package(package, package_id, version, commit):
@@ -98,7 +110,9 @@ def verify_consumer(package, package_id, version, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="a new or empty directory for the verified package and checksum")
-    out = parser.parse_args().output.resolve()
+    parser.add_argument("--release-tag", help="verify a public SDK release tag matches the SDK project version")
+    args = parser.parse_args()
+    out = args.output.resolve()
     require(not out.exists() or (out.is_dir() and not any(out.iterdir())), "Choose a new or empty output directory")
     require(not run("git", "status", "--porcelain", capture=True), "Stage from a clean Git checkout")
     commit = run("git", "rev-parse", "HEAD", capture=True).strip()
@@ -106,6 +120,8 @@ def main():
     package_id = project.findtext("./PropertyGroup/PackageId")
     version = project.findtext("./PropertyGroup/Version")
     require(package_id == "PlaceContext.Sdk" and version, "SDK project must declare package ID and version")
+    if args.release_tag is not None:
+        validate_release_tag(args.release_tag, version)
     with TemporaryDirectory(prefix="placecontext-nuget-stage-") as temp:
         work = Path(temp)
         feed = work / "feed"
