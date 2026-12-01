@@ -1,0 +1,104 @@
+import importlib.util
+from pathlib import Path
+import os
+import subprocess
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("auto_release", Path(__file__).resolve().parents[1] / "auto-release.py")
+automation = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(automation)
+BEFORE = "1" * 40
+HEAD = "2" * 40
+TAG = "sdk-python-v0.3.0"
+
+
+class AutoReleaseTests(unittest.TestCase):
+	def test_manifest_name_version_validation(self):
+		self.assertEqual(automation.manifest_version("python", '[project]\nname="placecontext"\nversion="0.3.0"'), "0.3.0")
+		self.assertEqual(automation.manifest_version("ruby", 'spec.name = "placecontext"\nspec.version = "0.3.0"'), "0.3.0")
+		self.assertEqual(automation.manifest_version("dotnet", "<Project><PropertyGroup><PackageId>PlaceContext.Sdk</PackageId><Version>0.3.0</Version></PropertyGroup></Project>"), "0.3.0")
+		with self.assertRaises(ValueError):
+			automation.manifest_version("ruby", 'spec.name = "other"\nspec.version = "0.3.0"')
+
+	@patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"})
+	@patch.object(automation, "require_main_commit")
+	def test_plan_unchanged_and_exact_changed_version(self, require_main):
+		with patch.object(automation, "read_version", return_value="0.2.0"):
+			self.assertEqual(automation.plan({"before": BEFORE}, HEAD), [])
+		def read(sdk, sha):
+			return "0.3.0" if sdk == "python" and sha == HEAD else "0.2.0"
+		with patch.object(automation, "read_version", side_effect=read):
+			self.assertEqual(automation.plan({"before": BEFORE}, HEAD), [
+				{"sdk": "python", "tag": TAG, "sha": HEAD, "workflow": "sdk-pypi-publish.yml"},
+			])
+
+	@patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
+	@patch.object(automation, "require_main_commit")
+	@patch.object(automation, "read_version", return_value="0.2.0")
+	def test_original_commit_only_for_first_release(self, read, require_main):
+		for sdk in ("python", "ruby"):
+			plan = automation.plan({"inputs": {"sdk": sdk, "version": "0.2.0"}}, HEAD)
+			self.assertEqual(plan[0]["sha"], automation.BOOTSTRAP_COMMIT)
+			with self.assertRaises(ValueError):
+				automation.plan({"inputs": {"sdk": sdk, "version": "0.2.0", "commit": HEAD}}, HEAD)
+		with self.assertRaises(ValueError):
+			automation.plan({"inputs": {"sdk": "dotnet", "version": "0.2.0"}}, HEAD)
+
+	@patch.object(automation, "run")
+	@patch.object(automation, "tag_target")
+	def test_tag_conflicts_and_recovery(self, target, run):
+		target.return_value = HEAD
+		self.assertFalse(automation.ensure_tag(TAG, HEAD, manual=False))
+		self.assertTrue(automation.ensure_tag(TAG, HEAD, manual=True))
+		with self.assertRaises(ValueError):
+			automation.ensure_tag(TAG, BEFORE, manual=True)
+		run.assert_not_called()
+		target.side_effect = [None, HEAD]
+		self.assertTrue(automation.ensure_tag(TAG, HEAD, manual=False))
+		run.assert_called_once_with("gh", "api", "--method", "POST",
+			"repos/bradlnz/placecontext/git/refs", "-f", f"ref=refs/tags/{TAG}", "-f", f"sha={HEAD}")
+
+	@patch.object(automation, "run", side_effect=subprocess.CalledProcessError(1, "gh"))
+	@patch.object(automation, "tag_target", return_value=HEAD)
+	def test_failed_dispatch_does_not_modify_refs(self, target, run):
+		with self.assertRaises(subprocess.CalledProcessError):
+			automation.dispatch(TAG, HEAD, "sdk-pypi-publish.yml")
+		run.assert_called_once_with("gh", "api", "--method", "POST",
+			"repos/bradlnz/placecontext/actions/workflows/sdk-pypi-publish.yml/dispatches",
+			"-f", f"ref={TAG}", "-F", "inputs[publish]=true")
+		run.reset_mock()
+		with self.assertRaises(ValueError):
+			automation.dispatch(TAG, BEFORE, "sdk-pypi-publish.yml")
+		run.assert_not_called()
+
+	@patch.object(automation, "run", side_effect=subprocess.CalledProcessError(1, "gh", stderr="gh: conflict (HTTP 422)"))
+	@patch.object(automation, "tag_target", side_effect=[None, HEAD, None, BEFORE])
+	def test_concurrent_tag_creation_rereads_immutable_ref(self, target, run):
+		self.assertFalse(automation.ensure_tag(TAG, HEAD, manual=False))
+		with self.assertRaisesRegex(ValueError, "created concurrently"):
+			automation.ensure_tag(TAG, HEAD, manual=False)
+		self.assertEqual(target.call_count, 4)
+
+	@patch.object(automation, "dispatch", side_effect=[subprocess.CalledProcessError(1, "gh"), None])
+	@patch.object(automation, "require_main_commit")
+	@patch.object(automation, "read_version", return_value="0.3.0")
+	def test_dispatch_continues_after_another_sdk_fails(self, read, require_main, dispatch):
+		items = [automation.release(sdk, "0.3.0", HEAD) for sdk in ("python", "ruby")]
+		with self.assertRaisesRegex(ValueError, TAG):
+			automation.execute("dispatch", items, manual=False)
+		self.assertEqual(dispatch.call_count, 2)
+		dispatch.assert_called_with("sdk-ruby-v0.3.0", HEAD, "sdk-rubygems-publish.yml")
+
+	@patch.object(automation, "ensure_tag")
+	@patch.object(automation, "require_main_commit")
+	@patch.object(automation, "read_version", return_value="0.3.1")
+	@patch.object(automation, "set_output")
+	def test_older_automatic_event_does_not_mutate_refs(self, output, read, require_main, ensure_tag):
+		automation.execute("tag", [automation.release("python", "0.3.0", HEAD)], manual=False)
+		ensure_tag.assert_not_called()
+		output.assert_called_once_with("releases", [])
+
+
+if __name__ == "__main__":
+	unittest.main()
