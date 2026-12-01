@@ -48,7 +48,7 @@ Object storage is optional and must be configured separately. The installer also
 ### Clone and run from source
 
 Prerequisites: Git, Bash, `curl`, a running Docker daemon, and the .NET SDK selected by
-[`global.json`](global.json) (10.0.403, with patch roll-forward).
+[`global.json`](global.json) (10.0.404, with patch roll-forward).
 
 ```bash
 git clone https://github.com/bradlnz/placecontext.git
