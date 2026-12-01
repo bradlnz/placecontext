@@ -170,11 +170,15 @@ public sealed partial class JobChainsViewModel
     // ── Editor ────────────────────────────────────────────────────────────────────────────────
     public void NewChain() => NewChain(null, null);
 
+	private IReadOnlyList<JobChainStageView>? _sdkControlledStages;
+	private const string SyncSdkWorkflowMessage = "Edit and sync SDK-defined step routing and policies from the SDK.";
+
     public void NewChain(string? name, IReadOnlyList<ChainStage>? stages)
     {
         NavigateToWorkflow(null);
         _openedWorkflowUpdatedAt = null;
         EditChainId = null;
+		_sdkControlledStages = null;
         EdName = name ?? "";
         EdDescription = "";
         EdStages.Clear();
@@ -209,6 +213,8 @@ public sealed partial class JobChainsViewModel
         ChainRuns = null;
         _runRevisions = new();
         EditChainId = chain.Id;
+		_sdkControlledStages = chain.Stages.Any(stage => stage.Action is LoopChainActionView { ResponseTimeoutSeconds: not null })
+			? chain.Stages : null;
         _openedWorkflowUpdatedAt = chain.UpdatedAt;
         EdName = chain.Name;
         EdDescription = chain.Description ?? "";
@@ -1204,7 +1210,7 @@ public sealed partial class JobChainsViewModel
             QueryDataChainAction query => new QueryDataChainActionView(query.Sql, query.OutputField),
         ScoringGateChainAction score => new ScoringGateChainActionView(score.InputField, score.OutputField, score.Criteria, score.PassScore, score.MinimumConfidence, score.StopOnFailure),
         RepeatFlowChainAction repeat => new RepeatFlowChainActionView(repeat.UntilCondition, repeat.MaxAttempts),
-            LoopChainAction loop => new LoopChainActionView(loop.Type, loop.Instructions, loop.ResponseField, loop.ResponseType, loop.AgentProvider, loop.ConnectionId, loop.Model, loop.AgentId),
+            LoopChainAction loop => new LoopChainActionView(loop.Type, loop.Instructions, loop.ResponseField, loop.ResponseType, loop.AgentProvider, loop.ConnectionId, loop.Model, loop.AgentId, loop.ResponseTimeoutSeconds, loop.OnTimeoutStep),
             SendEmailChainAction email => new SendEmailChainActionView(email.Recipient, email.RecipientName, email.Subject, email.Body, email.AttachmentPath),
             SendSmsChainAction sms => new SendSmsChainActionView(sms.Recipient, sms.Body),
             null => null,
@@ -1216,6 +1222,12 @@ public sealed partial class JobChainsViewModel
     public async Task SaveChainAsync(bool closeEditor = true)
     {
         EditorError = null;
+		if (_sdkControlledStages is not null)
+		{
+			EditorError = SyncSdkWorkflowMessage;
+			NotifyStateChanged();
+			return;
+		}
         if (MarkupError is not null)
         {
             EditorError = "Fix the YAML errors before saving the workflow.";

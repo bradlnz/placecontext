@@ -167,6 +167,27 @@ public class WorkflowLoopEditorTests
         Assert.Equal(LoopChainAction.YesNoResponse, action.ResponseType);
         Assert.IsType<WaitGate>(reopened.EdStageGates[0]);
     }
+	[Fact]
+	public async Task Timed_sdk_workflow_opens_and_preserves_routes_without_canvas_writes()
+	{
+		var vm = new JobChainsViewModel(null!, null!, null!, new Navigation());
+		var workflow = new JobChainView(Guid.NewGuid(), Guid.NewGuid(), "SDK review", null, [
+			new JobChainStageView([], Action: new LoopChainActionView(LoopChainAction.HumanType,
+				"Approve?", "approval", ResponseTimeoutSeconds: 30, OnTimeoutStep: "expired"),
+				Routing: new("review", "expired", null)),
+			new JobChainStageView([new(Guid.NewGuid(), "Complete")], Routing: new("expired", ChainStageRouting.End, null))
+		], DateTimeOffset.UtcNow);
+		await vm.OpenChainEditorAsync(workflow);
+		var action = Assert.IsType<LoopChainAction>(vm.EdStageActions[0]);
+		Assert.Equal(30, action.ResponseTimeoutSeconds);
+		Assert.Equal("expired", action.OnTimeoutStep);
+		Assert.Contains("routing:", vm.MarkupText);
+		Assert.Contains("onTimeoutStep: expired", vm.MarkupText);
+		Assert.False(vm.ApplyMarkup(vm.MarkupText.Replace("SDK review", "Edited")));
+		await vm.SaveChainAsync();
+		Assert.Contains("from the SDK", vm.EditorError);
+	}
+
     private sealed class Navigation : NavigationManager
     {
         public Navigation() => Initialize("http://localhost/", "http://localhost/");
