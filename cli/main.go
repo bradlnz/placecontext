@@ -14,6 +14,7 @@ import (
 )
 
 const usage = `Usage: placecontext [--endpoint ORIGIN] COMMAND
+  setup [--output FILE]
   deployment status
   project export --project UUID [--output FILE]
   code validate MANIFEST
@@ -22,13 +23,13 @@ const usage = `Usage: placecontext [--endpoint ORIGIN] COMMAND
 `
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "placecontext:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, output io.Writer) error {
+func run(args []string, input io.Reader, output io.Writer) error {
 	global := flag.NewFlagSet("placecontext", flag.ContinueOnError)
 	global.SetOutput(output)
 	global.Usage = func() { fmt.Fprint(output, usage) }
@@ -40,6 +41,9 @@ func run(args []string, output io.Writer) error {
 		return errors.New("invalid global arguments")
 	}
 	args = global.Args()
+	if len(args) > 0 && args[0] == "setup" {
+		return runSetup(args[1:], input, output)
+	}
 	if len(args) < 2 {
 		return errors.New("choose a command; see placecontext --help")
 	}
@@ -156,6 +160,10 @@ func run(args []string, output io.Writer) error {
 		_, err = output.Write(b)
 		return err
 	}
+	return writeNewOutput(destination, b)
+}
+
+func writeNewOutput(destination string, b []byte) error {
 	f, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return errors.New("Could not create the output file; existing files are never replaced.")

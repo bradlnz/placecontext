@@ -41,6 +41,24 @@ placecontext project export --project "$PLACECONTEXT_PROJECT_ID" --output projec
 upgrades, or infrastructure change plans, use the
 [deployment guide](../deploy/release/README.md) and [Terraform](../terraform/README.md).
 
+### Plan your deployment interactively
+
+Run `placecontext setup` to choose local/lab or production Kubernetes and the
+appropriate PostgreSQL setup. The local installer uses bundled PostgreSQL;
+production requires external HA PostgreSQL (managed or self-operated). The
+wizard asks for the portal port or production DNS and Kubernetes settings,
+then prints a plan and the matching installer command.
+
+```sh
+placecontext setup
+placecontext setup --output deployment.plan.yaml
+```
+
+For `--output`, review the plan and confirm saving to a new file. Existing
+files are never replaced. The wizard does not contact a deployment, ask for
+credentials, install infrastructure, or apply the plan. The YAML is for
+review, not an SDK code-sync manifest. Type `cancel` at any prompt to stop.
+
 ### Review a project in Git
 
 Export calls the scoped

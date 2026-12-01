@@ -90,10 +90,77 @@ class CliTests(unittest.TestCase):
 		self.env = dict(os.environ, PLACECONTEXT_API_KEY=KEY,
 						PLACECONTEXT_URL=f"http://127.0.0.1:{self.server.server_port}")
 
-	def cli(self, *args, env=None):
+	def cli(self, *args, env=None, answers=None):
 		executable = os.environ["PLACECONTEXT_TEST_EXECUTABLE"]
 		return subprocess.run([executable, *map(str, args)], cwd=self.work,
-			env=env or self.env, text=True, capture_output=True, timeout=5)
+			env=env or self.env, input=answers, text=True, capture_output=True, timeout=5)
+
+	def test_setup_local_defaults_and_with_no_side_effects(self):
+		result = self.cli("setup", answers="\n\n\n")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertIn("Deployment plan (not applied):", result.stdout)
+		self.assertIn("database: bundled-postgresql", result.stdout)
+		self.assertIn("bash ./install.sh --port 7700", result.stdout)
+		self.assertNotIn(KEY, result.stdout + result.stderr)
+		self.assertEqual(list(self.work.iterdir()), [self.file])
+		self.assertEqual(self.server.requests, [])
+
+	def test_setup_reprompts_and_saves_only_after_confirmation(self):
+		destination = self.work / "deployment.yaml"
+		result = self.cli("setup", "--output", destination,
+			answers="invalid\nlocal\nsqlite\n\n0\n65536\n7788\nyes\n")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertIn("Choose: local, production.", result.stdout)
+		self.assertIn("Choose: bundled-postgresql.", result.stdout)
+		self.assertEqual(result.stdout.count("Enter a port from 1 to 65535."), 2)
+		self.assertEqual(yaml.safe_load(destination.read_text()), {
+			"apiVersion": "placecontext.io/v1", "kind": "DeploymentSetupPlan",
+			"deployment": "local", "database": "bundled-postgresql", "port": 7788,
+		})
+		self.assertNotEqual(self.cli("code", "validate", destination).returncode, 0)
+		self.assertEqual(self.server.requests, [])
+
+	def test_setup_production_requires_safe_names_and_external_postgresql(self):
+		result = self.cli("setup", answers=(
+			"production\nbundled-postgresql\nself-operated-postgresql\nself-operated\n"
+			"https://unsafe.example/path\nplacecontext..example\nplacecontext.example.com\n"
+			"secret;echo-invalid\nproduction-tls\n"
+		))
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertIn("database: self-operated-postgresql", result.stdout)
+		self.assertIn("at least three Ready control-plane nodes", result.stdout)
+		self.assertIn("external HA PostgreSQL", result.stdout)
+		self.assertIn(' --hostname placecontext.example.com --tls-secret production-tls', result.stdout)
+		self.assertNotIn("--managed-control-plane", result.stdout)
+		self.assertNotIn("echo-invalid", result.stdout)
+		self.assertEqual(self.server.requests, [])
+
+		managed = self.cli("setup", answers="production\n\n\nplacecontext.example.com\n\n")
+		self.assertEqual(managed.returncode, 0, managed.stderr)
+		self.assertIn("database: managed-postgresql", managed.stdout)
+		self.assertIn("--tls-secret placecontext-tls --managed-control-plane", managed.stdout)
+		self.assertEqual(self.server.requests, [])
+
+	def test_setup_cancel_decline_and_eof_do_not_save(self):
+		for answers in ("cancel\n", "production\n", "\n\n\n", "\n\n\nno\n"):
+			with self.subTest(answers=answers):
+				destination = self.work / "deployment.yaml"
+				result = self.cli("setup", "--output", destination, answers=answers)
+				self.assertEqual(result.returncode, 0, result.stderr)
+				self.assertFalse(destination.exists())
+		self.assertEqual(self.server.requests, [])
+
+	def test_setup_output_never_overwrites_existing_plan_or_symlink(self):
+		symlink = self.work / "link.yaml"
+		symlink.symlink_to(self.file)
+		for path in (self.file, symlink):
+			with self.subTest(path=path):
+				result = self.cli("setup", "--output", path, answers="\n\n\nyes\n")
+				self.assertNotEqual(result.returncode, 0)
+				self.assertIn("existing files are never replaced", result.stderr)
+				self.assertEqual(self.file.read_text(), MANIFEST)
+		self.assertTrue(symlink.is_symlink())
+		self.assertEqual(self.server.requests, [])
 
 	def test_export_preserves_topology_and_excludes_all_unlisted_fields(self):
 		first = self.cli("project", "export", "--project", PROJECT)
