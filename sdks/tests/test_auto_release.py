@@ -99,6 +99,35 @@ class AutoReleaseTests(unittest.TestCase):
 		ensure_tag.assert_not_called()
 		output.assert_called_once_with("releases", [])
 
+	@patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
+	@patch.object(automation, "read_version", return_value="0.2.0")
+	@patch.object(automation, "require_main_commit")
+	@patch.object(automation, "run")
+	def test_one_off_python_recovery_requires_original_source(self, run, require_main, version):
+		run.side_effect = [automation.BOOTSTRAP_COMMIT + "\n", ""]
+		event = {"inputs": {"sdk": "python-recovery", "version": "0.2.0"}}
+		self.assertEqual(automation.plan(event, HEAD), [automation.python_recovery(HEAD)])
+		self.assertEqual(run.call_args.args, ("git", "merge-base", "--is-ancestor", automation.BOOTSTRAP_COMMIT, HEAD))
+		for override in ({"commit": BEFORE}, {"version": "0.2.1"}):
+			with self.assertRaises(ValueError):
+				automation.plan({"inputs": {**event["inputs"], **override}}, HEAD)
+		run.side_effect = [BEFORE]
+		with self.assertRaisesRegex(ValueError, "unchanged original"):
+			automation.plan(event, HEAD)
+
+	@patch.dict(os.environ, {"GITHUB_SHA": HEAD})
+	@patch.object(automation, "dispatch")
+	@patch.object(automation, "require_main_commit")
+	def test_one_off_recovery_not_an_automatic_release(self, require_main, dispatch):
+		item = automation.python_recovery(HEAD)
+		with self.assertRaises(ValueError):
+			automation.execute("dispatch", [item], manual=False)
+		with self.assertRaises(ValueError):
+			automation.execute("dispatch", [automation.python_recovery(BEFORE)], manual=True)
+		dispatch.assert_not_called()
+		automation.execute("dispatch", [item], manual=True)
+		dispatch.assert_called_once_with(automation.PYTHON_RECOVERY_REF, HEAD, "sdk-pypi-publish.yml")
+
 
 if __name__ == "__main__":
 	unittest.main()

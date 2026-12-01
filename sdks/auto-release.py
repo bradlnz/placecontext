@@ -16,6 +16,7 @@ SUPPORTED = {
 	"ruby": ("sdks/ruby/placecontext.gemspec", "sdk-rubygems-publish.yml"),
 }
 BOOTSTRAP_COMMIT = "2edc0f60977be97a5e4d19b1abee6b720621bb1c"
+PYTHON_RECOVERY_REF = "sdk-python-v0.2.0-recovery1"
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 MAIN = "refs/remotes/origin/main"
@@ -61,6 +62,12 @@ def release(sdk, version, sha):
 	return {"sdk": sdk, "tag": f"sdk-{sdk}-v{version}", "sha": sha, "workflow": workflow}
 
 
+def python_recovery(sha):
+	if not COMMIT.fullmatch(sha):
+		raise ValueError("Invalid recovery workflow commit")
+	return {"sdk": "python", "tag": PYTHON_RECOVERY_REF, "sha": sha, "workflow": SUPPORTED["python"][1]}
+
+
 def read_version(sdk, sha):
 	manifest, _ = SUPPORTED[sdk]
 	return manifest_version(sdk, run("git", "show", f"{sha}:{manifest}"))
@@ -71,6 +78,14 @@ def plan(event, head):
 	if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
 		inputs = event["inputs"]
 		sdk, version, sha = inputs["sdk"], inputs["version"], inputs.get("commit", "")
+		if sdk == "python-recovery":
+			if version != "0.2.0" or sha:
+				raise ValueError("Python recovery only accepts version 0.2.0 with no commit override")
+			original = run("git", "rev-parse", "--verify", "refs/tags/sdk-python-v0.2.0^{commit}").strip()
+			if original != BOOTSTRAP_COMMIT or read_version("python", original) != version:
+				raise ValueError("Recovery requires the unchanged original Python 0.2.0 tag")
+			run("git", "merge-base", "--is-ancestor", original, head)
+			return [python_recovery(head)]
 		if version == "0.2.0":
 			if sdk == "dotnet":
 				raise ValueError(".NET SDK 0.2.0 is already public and cannot be bootstrapped")
@@ -152,7 +167,10 @@ def execute(mode, items, manual):
 	for item in items:
 		sdk, tag, sha = (item[key] for key in ("sdk", "tag", "sha"))
 		version = tag.removeprefix(f"sdk-{sdk}-v")
-		if item != release(sdk, version, sha):
+		if tag == PYTHON_RECOVERY_REF:
+			if not manual or item != python_recovery(os.environ["GITHUB_SHA"]):
+				raise ValueError("Python recovery requires a manual run on the selected main commit")
+		elif item != release(sdk, version, sha):
 			raise ValueError("Unexpected SDK release data")
 		try:
 			require_main_commit(sha)

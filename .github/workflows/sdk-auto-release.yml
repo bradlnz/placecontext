@@ -19,14 +19,14 @@ on:
       sdk:
         description: SDK to bootstrap or recover
         type: choice
-        options: [dotnet, python, ruby]
+        options: [dotnet, python, ruby, python-recovery]
         required: true
       version:
         description: Exact version (Python/Ruby 0.2.0 use the fixed first-release commit)
         type: string
         required: true
       commit:
-        description: Complete main commit SHA (optional only for 0.2.0)
+        description: Complete main commit SHA (leave blank for Python/Ruby 0.2.0)
         type: string
         required: false
 
