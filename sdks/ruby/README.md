@@ -2,7 +2,15 @@
 
 Declare jobs and human/agent workflow steps in your code. Configure your PlaceContext endpoint, project ID and API key, sync metadata, and run the SDK worker inside your application.
 
-See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
+See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes require server support for SDK manifest v2. Use the [RubyGems package](https://rubygems.org/gems/placecontext) or install a local build.
+
+## What's new in 0.3.0
+
+- Named-step delays use manifest v3; agent-response deadlines use v4.
+- Code-defined intake queues use v5; automatic agent tasks with an explicit MCP tool allowlist use v6.
+- Code-managed agent profiles and stable agent references use v7. Parent and child relationships do not inherit permissions.
+
+Upgrade your PlaceContext server and executors before syncing manifests that use these features. Existing numbered and named workflows keep their earlier manifest versions if no newer feature is used.
 
 ## Submit to an existing workflow queue
 
@@ -47,3 +55,14 @@ does not delete omitted queues, adopt manual queues by name, overwrite UI
 edits, or repoint a queue at a different workflow. To change the target,
 declare another queue and drain the original. Message TTL applies before
 dispatch and is separate from workflow waits.
+
+## Define project agents in code
+
+Use stable keys in the declaration and refer to the child key from an automatic
+agent step. The parent relationship does not grant tool or data access.
+
+```ruby
+app.agent_profile('reviewer', name: 'Feasibility reviewer')
+app.agent_profile('worker', name: 'Feasibility worker', parent: 'reviewer')
+app.sync
+```

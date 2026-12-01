@@ -17,7 +17,11 @@ run('uv', 'build', str(ROOT / 'python'), '--out-dir', str(OUT / 'pypi'))
 (OUT / 'npm').mkdir(exist_ok=True)
 run('npm', 'pack', '--pack-destination', str(OUT / 'npm'), cwd=ROOT / 'node')
 (OUT / 'rubygems').mkdir(exist_ok=True)
-run('gem', 'build', 'placecontext.gemspec', '--output', str(OUT / 'rubygems/placecontext-0.2.0.gem'), cwd=ROOT / 'ruby')
+ruby = ROOT / 'ruby'
+gem = subprocess.check_output(
+	('ruby', '-e', 'puts Gem::Specification.load("placecontext.gemspec").file_name'),
+	cwd=ruby, text=True).strip()
+run('gem', 'build', 'placecontext.gemspec', '--output', str(OUT / 'rubygems' / gem), cwd=ruby)
 run(os.environ.get('MVN', 'mvn'), '--batch-mode', 'verify', cwd=ROOT / 'java')
 java = OUT / 'maven/io/placecontext/placecontext-sdk/0.2.0'
 java.mkdir(parents=True, exist_ok=True)

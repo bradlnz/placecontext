@@ -2,4 +2,26 @@
 
 Declare jobs and human/agent workflow steps in your code. Configure your PlaceContext endpoint, project ID and API key, sync metadata, and run the SDK worker inside your application.
 
-See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2. Install the [.NET package from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0), or use a local build for development.
+See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Use the [NuGet package](https://www.nuget.org/packages/PlaceContext.Sdk/) or build the SDK locally.
+
+## What's new in 0.3.0
+
+- Named-step delays and agent-response deadlines require server support for SDK manifests v3 and v4, respectively.
+- Code-managed project agents and stable workflow agent keys require manifest v7. Relationships do not inherit permissions.
+- [Approved project data reads](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md) require the updated server and database migration, a saved query explicitly approved by fingerprint for the function, and a live invocation started by a member with the required permissions. Queries are read-only and do not accept raw SQL from the worker.
+
+Existing numbered workflows and v2 named routes still use their established manifest versions when none of the new features are declared.
+
+### Query approved project data in a connected job
+
+Register the class containing this method in your worker. Have a project member
+with `jobs.run` and `data.read` start the run after an operator approves the saved
+query revision for this job. Runs started only with the management API key cannot read project data.
+
+```csharp
+[Job("lookup")]
+public static Task<SdkDataQueryResult> Lookup(
+	string address, SdkInvocationContext data, CancellationToken cancellationToken) =>
+	data.QueryDataAsync("site-address",
+		new Dictionary<string, object?> { ["address"] = address }, cancellationToken);
+```

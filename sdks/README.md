@@ -179,8 +179,8 @@ dotnet add package PlaceContext.Sdk --version 0.2.0 --source https://api.nuget.o
 # Local package installation examples
 pip install sdks/dist/pypi/placecontext-0.2.0-py3-none-any.whl
 npm install ./sdks/dist/npm/placecontext-sdk-0.2.0.tgz
-gem install --local sdks/dist/rubygems/placecontext-0.2.0.gem
-dotnet add package PlaceContext.Sdk --version 0.2.0 --source /absolute/path/to/sdks/dist/nuget
+gem install --local sdks/dist/rubygems/placecontext-0.3.0.gem
+dotnet add package PlaceContext.Sdk --version 0.3.0 --source /absolute/path/to/sdks/dist/nuget
 ```
 
 For Java, add the `file:///absolute/path/to/sdks/dist/maven` repository alongside Maven Central (for Gson), then use the dependency in Maven or Gradle:
