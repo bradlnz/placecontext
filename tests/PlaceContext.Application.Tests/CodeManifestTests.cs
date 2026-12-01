@@ -23,7 +23,7 @@ public sealed class CodeManifestTests
     {
         var manifest = Manifest();
         Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(manifest with { Jobs = [manifest.Jobs[0], manifest.Jobs[0]] }));
-        Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(manifest with { Version = 5 }));
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(manifest with { Version = int.MaxValue }));
         Assert.Throws<ArgumentException>(() => CodeManifestMapping.ToStage(new("job", Job: "missing"), new Dictionary<string, Guid>()));
         Assert.Throws<ArgumentException>(() => CodeManifestMapping.ToStage(new("arbitrary"), new Dictionary<string, Guid>()));
     }

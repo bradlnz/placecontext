@@ -33,31 +33,8 @@ public sealed class DbChainQueueService(AppDbContext db, ICurrentTenant tenant, 
     public async Task<ChainQueueDefinition> SaveAsync(Guid? id, Guid projectId, Guid chainId, string name, bool enabled, int messageTtlSeconds = 86400, int receiptRetentionDays = 30, int maxAttempts = 3, int retryDelaySeconds = 3, int deliveryDelaySeconds = 0, CancellationToken ct = default)
     {
         await RequireAsync(Permission.ChainsManage, ct);
-        if (messageTtlSeconds is < 1 or > 604800)
-        {
-            throw new ArgumentException("Message TTL must be between 1 and 604,800 seconds (7 days).");
-        }
-        if (receiptRetentionDays is < 1 or > 365)
-        {
-            throw new ArgumentException("Receipt retention must be between 1 and 365 days.");
-        }
-        if (maxAttempts is < 1 or > 10)
-        {
-            throw new ArgumentException("Maximum attempts must be between 1 and 10, including the first attempt.");
-        }
-        if (retryDelaySeconds is < 1 or > 86400)
-        {
-            throw new ArgumentException("Retry delay must be between 1 and 86,400 seconds.");
-        }
-        if (deliveryDelaySeconds is < 0 or > 604800)
-        {
-            throw new ArgumentException("Delivery delay must be between 0 and 604,800 seconds (7 days).");
-        }
-        name = name.Trim();
-        if (name.Length is < 1 or > 120)
-        {
-            throw new ArgumentException("Queue name must contain 1–120 characters.");
-        }
+		name = ChainQueueDefinition.ValidateSettings(name, messageTtlSeconds, receiptRetentionDays, maxAttempts,
+			retryDelaySeconds, deliveryDelaySeconds);
         if (!await db.JobChains.AsNoTracking().AnyAsync(chain => chain.Id == chainId && chain.ProjectId == projectId, ct))
         {
             throw new ArgumentException("Choose a chain in this project.");

@@ -8,10 +8,11 @@ using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
+using PlaceContext.Application.Jobs;
 using PlaceContext.Infrastructure.Persistence;
 
 namespace PlaceContext.Infrastructure.CodeSync;
-public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCommand, JobView> createJob, ICommandHandler<UpdateJobCommand, JobView> updateJob, ICommandHandler<CreateJobChainCommand, JobChainView> createWorkflow, ICommandHandler<UpdateJobChainCommand, JobChainView> updateWorkflow) : ICodeSyncStore
+public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCommand, JobView> createJob, ICommandHandler<UpdateJobCommand, JobView> updateJob, ICommandHandler<CreateJobChainCommand, JobChainView> createWorkflow, ICommandHandler<UpdateJobChainCommand, JobChainView> updateWorkflow, IChainQueueService queues) : ICodeSyncStore
 {
     private sealed record Entry(string Kind, string Key, Guid Id, string DesiredHash, string AppliedHash);
     public async Task EnsureProjectAccessAsync(Guid projectId, CancellationToken ct)
@@ -108,6 +109,7 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                 result.Add(new("job", job.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
             }
 
+			var workflowIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
             foreach (var workflow in manifest.Workflows)
             {
                 var stages = workflow.Steps.Select(step => CodeManifestMapping.ToStage(step, jobIds)).ToArray();
@@ -131,8 +133,14 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                     entries.Add(new("workflow", workflow.Key, id, desired, Fingerprint(row)));
                 }
 
+				workflowIds.Add(workflow.Key, id);
                 result.Add(new("workflow", workflow.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
             }
+
+			if (manifest.Queues is { Count: > 0 } definitions)
+			{
+				await ReconcileQueuesAsync(projectId, definitions, workflowIds, entries, result, ct);
+			}
 
             if (package is null)
             {
@@ -155,6 +163,48 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
             throw new CodeSyncConflictException("Definitions changed during sync. Refresh and retry; no changes from this sync were committed.");
         }
     }
+
+	private async Task ReconcileQueuesAsync(Guid projectId, IReadOnlyList<CodeQueueDefinition> definitions,
+		IReadOnlyDictionary<string, Guid> workflowIds, List<Entry> entries, List<CodeSyncItem> result, CancellationToken ct)
+	{
+		var existing = (await queues.ListAsync(projectId, ct)).ToDictionary(queue => queue.Id);
+		foreach (var definition in definitions)
+		{
+			var prior = entries.SingleOrDefault(entry => entry.Kind == "queue" && entry.Key == definition.Key);
+			var current = prior is null ? null : existing.GetValueOrDefault(prior.Id);
+			var chainId = workflowIds[definition.Workflow];
+			if (prior is not null && (current is null || Fingerprint(current) != prior.AppliedHash))
+			{
+				throw new CodeSyncConflictException($"Queue '{definition.Key}' was edited or deleted outside code sync. Queue reconciliation never overwrites out-of-band changes.");
+			}
+
+			if (current is not null && current.ChainId != chainId)
+			{
+				throw new CodeSyncConflictException($"Queue '{definition.Key}' cannot switch workflows. Declare another queue and drain the existing queue.");
+			}
+
+			if (existing.Values.Any(queue => queue.Id != current?.Id &&
+				string.Equals(queue.Name, definition.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+			{
+				throw new CodeSyncConflictException($"Queue name '{definition.Name}' is already in use in this project. Choose a distinct name.");
+			}
+
+			var desired = Fingerprint(new { Definition = definition, ChainId = chainId });
+			if (current is not null && prior!.DesiredHash == desired)
+			{
+				result.Add(new("queue", definition.Key, current.Id, "unchanged"));
+				continue;
+			}
+
+			var saved = await queues.SaveAsync(current?.Id, projectId, chainId, definition.Name, definition.Enabled,
+				definition.MessageTtlSeconds, definition.ReceiptRetentionDays, definition.MaxAttempts,
+				definition.RetryDelaySeconds, definition.DeliveryDelaySeconds, ct);
+			existing[saved.Id] = saved;
+			entries.RemoveAll(entry => entry.Kind == "queue" && entry.Key == definition.Key);
+			entries.Add(new("queue", definition.Key, saved.Id, desired, Fingerprint(saved)));
+			result.Add(new("queue", definition.Key, saved.Id, current is null ? "created" : "updated"));
+		}
+	}
 
     private static string Fingerprint(object value)
     {
