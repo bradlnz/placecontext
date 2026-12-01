@@ -14,12 +14,14 @@ SUPPORTED = {
 	"dotnet": ("sdks/dotnet/PlaceContext.Sdk/PlaceContext.Sdk.csproj", "sdk-nuget-publish.yml"),
 	"python": ("sdks/python/pyproject.toml", "sdk-pypi-publish.yml"),
 	"ruby": ("sdks/ruby/placecontext.gemspec", "sdk-rubygems-publish.yml"),
+	"rust": ("sdks/rust/Cargo.toml", "sdk-rust-publish.yml"),
 }
 BOOTSTRAP_COMMIT = "2edc0f60977be97a5e4d19b1abee6b720621bb1c"
 PYTHON_RECOVERY_REF = "sdk-python-v0.2.0-recovery1"
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 MAIN = "refs/remotes/origin/main"
+RUST_INITIAL_VERSION = "0.1.0"
 
 
 def run(*args):
@@ -27,7 +29,12 @@ def run(*args):
 
 
 def manifest_version(sdk, content):
-	if sdk == "python":
+	expected_name = "placecontext"
+	if sdk == "rust":
+		package = tomllib.loads(content)["package"]
+		name, version = package["name"], package["version"]
+		expected_name = "placecontext-sdk"
+	elif sdk == "python":
 		project = tomllib.loads(content)["project"]
 		name, version = project["name"], project["version"]
 	elif sdk == "dotnet":
@@ -44,7 +51,7 @@ def manifest_version(sdk, content):
 				raise ValueError(f"Expected exactly one literal gemspec {field}")
 			return matches[0][1]
 		name, version = literal("name"), literal("version")
-	if name != "placecontext" or not isinstance(version, str) or not VERSION.fullmatch(version):
+	if name != expected_name or not isinstance(version, str) or not VERSION.fullmatch(version):
 		raise ValueError(f"Invalid stable {sdk} SDK package name or version")
 	return version
 
@@ -86,7 +93,13 @@ def plan(event, head):
 				raise ValueError("Recovery requires the unchanged original Python 0.2.0 tag")
 			run("git", "merge-base", "--is-ancestor", original, head)
 			return [python_recovery(head)]
-		if version == "0.2.0":
+		if sdk == "rust-bootstrap":
+			if version != RUST_INITIAL_VERSION or sha or read_version("rust", head) != version:
+				raise ValueError("Rust bootstrap requires the initial version at this main commit with no commit override")
+			return [release("rust", version, head)]
+		if sdk == "rust" and version == RUST_INITIAL_VERSION:
+			raise ValueError("Use the explicit rust-bootstrap mode for the initial crate")
+		if sdk != "rust" and version == "0.2.0":
 			if sdk == "dotnet":
 				raise ValueError(".NET SDK 0.2.0 is already public and cannot be bootstrapped")
 			if sha and sha != BOOTSTRAP_COMMIT:
@@ -150,8 +163,11 @@ def ensure_tag(tag, sha, manual):
 def dispatch(tag, sha, workflow):
 	if tag_target(tag) != sha:
 		raise ValueError(f"Ref {tag} is not at the reviewed commit")
+	inputs = ["-F", "inputs[publish]=true"]
+	if workflow == SUPPORTED["rust"][1] and tag == f"sdk-rust-v{RUST_INITIAL_VERSION}":
+		inputs.extend(["-F", "inputs[bootstrap]=true"])
 	run("gh", "api", "--method", "POST", f"repos/{REPOSITORY}/actions/workflows/{workflow}/dispatches",
-		"-f", f"ref={tag}", "-F", "inputs[publish]=true")
+		"-f", f"ref={tag}", *inputs)
 
 
 def set_output(name, value):

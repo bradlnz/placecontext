@@ -291,3 +291,26 @@ blank. This dispatches `sdk-python-v0.2.0-recovery1` from the reviewed automatio
 on `main`. It leaves the original tag untouched and rebuilds the original
 0.2.0 source. The package version, PyPI trusted publisher, and `pypi-release`
 approval requirements do not change. Do not use this path for any later release.
+
+### Publish the first Rust crate
+
+1. Verify the GitHub-linked crates.io account's email. Confirm that
+   `placecontext-sdk` is still unclaimed.
+2. Set up GitHub's `cratesio-release` environment with required reviewers and
+   administrator bypass disabled. Allow only `sdk-rust-v*` tags. Set
+   `CRATES_IO_PUBLISH_ENABLED=true` only in that environment.
+3. Create a short-lived crates.io token with only the **Publish new crates**
+   scope for `placecontext-sdk`. Enter it directly in the GitHub environment
+   secret `CRATES_IO_BOOTSTRAP_TOKEN`. Do not paste it in an issue or a chat.
+4. Run **Create SDK releases from main**, choose `rust-bootstrap`, enter
+   `0.1.0` and leave the commit blank. Review the publisher's package and
+   checksum before approving the protected deployment. The workflow verifies
+   the public registry checksum after publication.
+
+After verifying the first publication, remove the GitHub secret and revoke the
+bootstrap token. Register a crates.io Trusted Publisher for only
+`bradlnz/placecontext`, workflow `sdk-rust-publish.yml`, environment
+`cratesio-release`. The bootstrap token is never used for later releases.
+Future Rust stable version bumps on `main` use the exact matching
+`sdk-rust-v*` tag and the protected OIDC workflow. They do not fall back to a
+static token.

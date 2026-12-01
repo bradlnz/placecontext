@@ -128,6 +128,37 @@ class AutoReleaseTests(unittest.TestCase):
 		automation.execute("dispatch", [item], manual=True)
 		dispatch.assert_called_once_with(automation.PYTHON_RECOVERY_REF, HEAD, "sdk-pypi-publish.yml")
 
+	@patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
+	@patch.object(automation, "require_main_commit")
+	@patch.object(automation, "read_version", return_value="0.1.0")
+	def test_rust_bootstrap_is_explicit_and_only_initial_version(self, read, require_main):
+		inputs = {"sdk": "rust-bootstrap", "version": "0.1.0"}
+		self.assertEqual(automation.plan({"inputs": inputs}, HEAD), [automation.release("rust", "0.1.0", HEAD)])
+		for override in ({"commit": BEFORE}, {"version": "0.1.1"}, {"sdk": "rust"}):
+			with self.assertRaises(ValueError):
+				automation.plan({"inputs": {**inputs, **override}}, HEAD)
+
+	@patch.object(automation, "run")
+	@patch.object(automation, "tag_target", return_value=HEAD)
+	def test_only_initial_rust_dispatch_adds_bootstrap_input(self, target, run):
+		workflow = "sdk-rust-publish.yml"
+		automation.dispatch("sdk-rust-v0.1.0", HEAD, workflow)
+		self.assertEqual(run.call_args.args[-4:], ("-F", "inputs[publish]=true", "-F", "inputs[bootstrap]=true"))
+		automation.dispatch("sdk-rust-v0.1.1", HEAD, workflow)
+		self.assertEqual(run.call_args.args[-2:], ("-F", "inputs[publish]=true"))
+		self.assertNotIn("inputs[bootstrap]=true", run.call_args.args)
+
+	@patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"})
+	@patch.object(automation, "require_main_commit")
+	def test_rust_stable_bump_is_a_normal_release(self, require_main):
+		def read(sdk, sha):
+			return "0.1.1" if sdk == "rust" and sha == HEAD else "0.1.0"
+		with patch.object(automation, "read_version", side_effect=read):
+			self.assertEqual(automation.plan({"before": BEFORE}, HEAD), [automation.release("rust", "0.1.1", HEAD)])
+		self.assertEqual(automation.manifest_version("rust", '[package]\nname="placecontext-sdk"\nversion="0.1.1"'), "0.1.1")
+		with self.assertRaises(ValueError):
+			automation.manifest_version("rust", '[package]\nname="different"\nversion="0.1.1"')
+
 
 if __name__ == "__main__":
 	unittest.main()
