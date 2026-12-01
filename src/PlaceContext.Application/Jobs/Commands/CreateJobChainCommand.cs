@@ -18,5 +18,6 @@ public sealed record CreateJobChainCommand(
     IReadOnlyList<IReadOnlyList<Guid>>? Stages = null,
     IReadOnlyList<ChainGate?>? StageGates = null,
     IReadOnlyList<ChainAction?>? StageActions = null,
-    IReadOnlyList<StepExecutionPolicy?>? StagePolicies = null)
+    IReadOnlyList<StepExecutionPolicy?>? StagePolicies = null,
+    IReadOnlyList<ChainStageRouting?>? StageRoutings = null)
     : ICommand<JobChainView>;

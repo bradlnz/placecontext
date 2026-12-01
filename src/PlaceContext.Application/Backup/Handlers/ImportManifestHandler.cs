@@ -315,7 +315,7 @@ public sealed class ImportManifestHandler : ICommandHandler<ImportManifestComman
                                 ? new ParallelWorkflowsChainAction((parallel.Branches ?? []).Select(branch => branch with
                                     { WorkflowId = chainMap.TryGetValue(branch.WorkflowId, out var id) ? id : throw new KeyNotFoundException() }).ToArray(), parallel.OutputField ?? "parallel_results")
                                 : ToAction(stage.Action);
-                        return new ChainStage(jobs, gate, action: action, executionPolicy: stage.ExecutionPolicy);
+                        return new ChainStage(jobs, gate, action: action, executionPolicy: stage.ExecutionPolicy, routing: stage.Routing);
                     }
                     try { stages.AddRange(cm.Stages.Select(RestoreStage)); }
                     catch (KeyNotFoundException) { dangling = true; }

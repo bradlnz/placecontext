@@ -122,12 +122,14 @@ application or service, separately from the Kubernetes workers that execute isol
    PlaceContext coordinates steps and approvals, records returned results and gives your app a
    durable run reference for status and cancellation.
 
-The initial SDK workflow model supports sequential steps and conditions. Cancellation is
+Steps can use string keys and explicit next targets. A condition can skip a step and send the run
+to a named alternative. Existing numbered workflows still run in order. Cancellation is
 cooperative: your application code must honour the cancellation signal.
 
-**Availability:** The 0.1.0 SDK packages are buildable from the repository for local installation.
-Package registry publication is a separate release step. For evaluation, run the current source
-build of PlaceContext alongside the SDK.
+**Availability:** Build SDK 0.2.0 packages from this repository for local installation. Package
+registry publication is a separate release step. For named routes, use a PlaceContext server
+that supports SDK manifest version 2. Upgrade all API and workflow executor instances before
+syncing workflows with named routes.
 
 [SDK setup and local packages](sdks/README.md) · [Runnable examples](sdks/README.md#run-examples)
 

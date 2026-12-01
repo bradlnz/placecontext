@@ -65,36 +65,72 @@ module PlaceContext
       step
     end
 
-    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, &block)
+    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, &block)
       callable ||= block
       raise ArgumentError, 'Job needs a callable' unless callable.respond_to?(:call)
       step = register(key, { type: 'job', job: key.to_s })
-      place(key, order, when_condition)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
       @jobs[key.to_s] = [callable, { key: key.to_s, name: name, description: description, parameters: parameters,
         defaults: defaults }]
       step
     end
 
-    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil)
-      place(key, order, when_condition)
+    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
       register(key, { type: 'humanInput', instructions: instructions, responseField: response_field,
         responseType: response_type, agentProvider: 'external' })
     end
 
-    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil)
-      place(key, order, when_condition)
+    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
       register(key, { type: 'agentInput', instructions: instructions, responseField: response_field,
         agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil)
-      place(key, order, when_condition)
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
       register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
         agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def place(key, order, condition)
-      @placements << [key.to_s, nil, order, condition] unless order.nil?
+    def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil)
+      if step_key.nil? && (!next_step.nil? || !else_step.nil?)
+        raise ArgumentError, 'Routing requires step_key'
+      end
+      @placements << [key.to_s, nil, order, condition, step_key, next_step, else_step] unless order.nil? && step_key.nil?
+    end
+
+    def named_workflow_steps(placements)
+      by_key = {}
+      placements.each do |placement|
+        _, _, order, condition, key, _, else_step = placement
+        unless order.nil? && key.is_a?(String) && /\A[a-zA-Z][a-zA-Z0-9_.-]{0,119}\z/.match?(key) && !by_key.key?(key)
+          raise ArgumentError, 'Named workflows require every step to have a unique key and no numeric order'
+        end
+        raise ArgumentError, 'else_step requires when_condition' if !else_step.nil? && condition.to_s.strip.empty?
+        by_key[key] = placement
+      end
+      incoming = by_key.keys.to_h { |key| [key, 0] }
+      successors = ->(p) { p[5..6].compact.reject { |target| target == '$end' }.uniq }
+      placements.each do |placement|
+        successors.call(placement).each do |target|
+          raise ArgumentError, "Unknown next step: #{target}" unless incoming.key?(target)
+          incoming[target] += 1
+        end
+      end
+      ready = incoming.select { |_, count| count.zero? }.keys
+      raise ArgumentError, 'Named workflows require one starting step' unless ready.length == 1
+      ordered = []
+      until ready.empty?
+        placement = by_key.fetch(ready.sort!.shift)
+        ordered << placement
+        successors.call(placement).each do |target|
+          incoming[target] -= 1
+          ready << target if incoming[target].zero?
+        end
+      end
+      raise ArgumentError, 'Named workflows cannot contain cycles' unless ordered.length == placements.length
+      ordered
     end
 
     def workflow(key, type, name: key.to_s, description: nil)
@@ -114,13 +150,26 @@ module PlaceContext
       raise ArgumentError, 'A step references an undeclared workflow' if @placements.any? { |p| !@workflows.key?(p[1]) }
       workflows = @workflows.values.map do |w|
         placements = @placements.select { |p| p[1] == w[:key] }
-        orders = placements.map { |p| p[2] }
-        if orders.empty? || orders.any? { |n| !n.is_a?(Integer) || n < 1 } || orders.uniq.length != orders.length
-          raise ArgumentError, "Workflow '#{w[:key]}' requires steps with unique positive orders"
+        named = placements.any? { |p| !p[4].nil? }
+        if named
+          ordered = named_workflow_steps(placements)
+        else
+          orders = placements.map { |p| p[2] }
+          if orders.empty? || orders.any? { |n| !n.is_a?(Integer) || n < 1 } || orders.uniq.length != orders.length
+            raise ArgumentError, "Workflow '#{w[:key]}' requires steps with unique positive orders"
+          end
+          ordered = placements.sort_by { |p| p[2] }
         end
-        w.merge(steps: placements.sort_by { |p| p[2] }.map { |key, _, _, condition| @steps.fetch(key).merge(when: condition) })
+        w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step|
+          definition = @steps.fetch(key).merge(when: condition)
+          if named
+            definition.merge!(key: step_key, nextStep: next_step || '$end')
+            definition[:elseStep] = else_step || '$end' unless condition.to_s.strip.empty?
+          end
+          definition
+        end)
       end
-      { version: 1, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
+      { version: (@placements.any? { |p| !p[4].nil? } ? 2 : 1), package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
     end
 
     def request(path, payload)

@@ -1,6 +1,6 @@
 Gem::Specification.new do |spec|
   spec.name = 'placecontext'
-  spec.version = '0.1.0'
+  spec.version = '0.2.0'
   spec.summary = 'Code-first jobs and workflows for PlaceContext'
   spec.authors = ['PlaceContext']
   spec.files = ['lib/placecontext.rb', 'README.md', 'LICENSE']
