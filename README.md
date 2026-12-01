@@ -106,8 +106,8 @@ Steps can use string keys and explicit next targets. A condition can skip a step
 to a named alternative. Existing numbered workflows still run in order. Cancellation is
 cooperative: your application code must honour the cancellation signal.
 
-**Availability:** Build SDK 0.2.0 packages from this repository for local installation. Package
-registry publication is a separate release step. For named routes, use a PlaceContext server
+**Availability:** [.NET SDK 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0).
+Build the other SDKs locally from this repository. For named routes, use a PlaceContext server
 that supports SDK manifest version 2. Upgrade all API and workflow executor instances before
 syncing workflows with named routes.
 
