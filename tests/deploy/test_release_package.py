@@ -1,5 +1,7 @@
 import hashlib
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -31,6 +33,40 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertIn('$ROOT/RUNTIME_IMAGE', installer)
                 self.assertNotIn("start_worker", installer)
                 subprocess.run(["bash", "-n"], input=installer, text=True, check=True)
+                targets = ("linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64")
+                expected = {f"placecontext-deploy/cli/{target}/placecontext" for target in targets}
+                self.assertEqual(expected, {name for name in names if name.endswith("/placecontext")})
+                for name in expected:
+                    self.assertEqual(bundle.getmember(name).mode & 0o111, 0o111)
+
+            download = Path(output) / "download" / "vtest"
+            download.parent.mkdir()
+            shutil.copytree(release, download)
+            destination = Path(output) / "client with spaces"
+            cli = destination / "bin" / "placecontext"
+            env = dict(os.environ, PLACECONTEXT_BASE_URL=Path(output).as_uri(), PLACECONTEXT_FROM_BUNDLE="0")
+            options = ["bash", str(ROOT / "install.sh"), "--cli-only", "--version", "test",
+                       "--install-dir", str(destination)]
+            first = subprocess.run(options, env=env, capture_output=True, text=True)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            self.assertIn("release verified", first.stdout)
+            self.assertFalse((destination / "k3s").exists())
+            self.assertFalse((destination / "state").exists())
+            original = cli.read_bytes()
+            help_result = subprocess.run([str(cli), "--help"], check=True, capture_output=True, text=True)
+            self.assertIn("jobs push", help_result.stdout)
+
+            cli.write_text("old CLI; replace on upgrade")
+            upgraded = subprocess.run(options, env=env, capture_output=True, text=True)
+            self.assertEqual(upgraded.returncode, 0, upgraded.stdout + upgraded.stderr)
+            self.assertEqual(cli.read_bytes(), original)
+
+            with (download / archive.name).open("ab") as tampered:
+                tampered.write(b"corrupt")
+            rejected = subprocess.run(options, env=env, capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("checksum verification failed", rejected.stderr)
+            self.assertEqual(cli.read_bytes(), original)
 
     def test_removed_ai_install_options_fail_before_any_provisioning(self):
         installer = ROOT / "deploy/release/install.sh"

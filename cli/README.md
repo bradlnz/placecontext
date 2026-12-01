@@ -4,13 +4,25 @@ Use the CLI to capture a Git-reviewable project inventory and sync SDK-authored
 job, workflow, queue and agent definitions from a repository. It does not install or upgrade
 the server.
 
-## Install from this repository
+## Install
 
-Python 3.10 or newer:
+The normal PlaceContext installer installs the CLI on Linux and macOS (x86-64
+and ARM64). To install just the CLI from the verified release bundle:
 
 ```sh
-pipx install ./cli
+curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --cli-only
+export PATH="$HOME/.local/share/placecontext/bin:$PATH"
 placecontext --help
+```
+
+If you use `--install-dir DIR`, add `DIR/bin` to your path instead. Running the
+installer again updates the CLI. No Go or Python installation is required.
+
+To build from a source checkout, use Go 1.26 or newer:
+
+```sh
+cd cli
+go build -o placecontext .
 ```
 
 Set `PLACECONTEXT_URL` to the deployment origin. For authenticated commands,
@@ -84,8 +96,9 @@ apply, so this CLI does not offer that operation.
 ## Verify locally
 
 ```sh
-python -m pip install ./cli
-python -m unittest discover -s cli/tests -v
+(cd cli && go test ./... && go build -o placecontext .)
+python -m pip install PyYAML==6.0.3
+PLACECONTEXT_TEST_EXECUTABLE="$PWD/cli/placecontext" python -m unittest discover -s cli/tests -v
 ```
 
 The CLI tests use a loopback HTTP server and never contact a deployment.

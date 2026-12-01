@@ -42,7 +42,8 @@ curl -fsSL https://get.placecontext.io/install.sh | bash
 The installer verifies a release bundle and runs PlaceContext in a local k3d/Kubernetes cluster
 inside Docker. It supports Linux and macOS; Docker access is required, and provisioning Docker
 on Linux may require passwordless `sudo`. This is a single-host evaluation installation.
-Object storage is optional and must be configured separately.
+Object storage is optional and must be configured separately. The installer also adds the
+[PlaceContext CLI](cli/README.md); pass `--cli-only` to install it without provisioning a cluster.
 
 ### Clone and run from source
 
