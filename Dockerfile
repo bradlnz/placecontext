@@ -6,7 +6,7 @@ COPY src/PlaceContext.DesktopAgent/ ./
 RUN cargo test --locked && \
     cargo rustc --locked --release --target x86_64-unknown-linux-gnu -- -C target-feature=+crt-static
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.403@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY . .
@@ -15,9 +15,9 @@ RUN arch="$TARGETARCH"; [ "$arch" != amd64 ] || arch=x64; \
     dotnet restore src/PlaceContext.Host/PlaceContext.Host.csproj -a "$arch" && \
     dotnet publish src/PlaceContext.Host/PlaceContext.Host.csproj -c Release -o /app/host -a "$arch" --no-restore -p:QemuAgentPrebuilt=true
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.14@sha256:1a48394b6f29d3a32c79d9edecd4abda0ecbe8776d567dbfc4590ed6979c740c AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" \
-      org.opencontainers.image.description="Self-hosted job engine for local and distributed infrastructure" \
+      org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
       org.opencontainers.image.licenses="MIT"
 # QEMU uses software emulation by default; prepared desktop images are supplied by the operator.
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 qemu-system-x86 && rm -rf /var/lib/apt/lists/*

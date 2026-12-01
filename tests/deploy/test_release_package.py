@@ -32,6 +32,8 @@ class ReleasePackageTests(unittest.TestCase):
                 installer = bundle.extractfile("placecontext-deploy/install.sh").read().decode()
                 self.assertIn('$ROOT/RUNTIME_IMAGE', installer)
                 self.assertNotIn("start_worker", installer)
+                postgres = bundle.extractfile("placecontext-deploy/k3s/postgres.yaml").read().decode()
+                self.assertRegex(postgres, r"image: pgvector/pgvector:pg16@sha256:[0-9a-f]{64}\b")
                 subprocess.run(["bash", "-n"], input=installer, text=True, check=True)
                 targets = ("linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64")
                 expected = {f"placecontext-deploy/cli/{target}/placecontext" for target in targets}
