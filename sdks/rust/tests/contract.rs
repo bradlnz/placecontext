@@ -573,3 +573,133 @@ async fn redirects_are_not_followed() {
 			.is_err()
 	);
 }
+
+#[tokio::test]
+async fn a_job_receives_all_preceding_workflow_data() {
+	let mut app = App::new("function-input").unwrap();
+	let mut job = Job::new("complete");
+	job.defaults.insert("currency".into(), json!("AUD"));
+	job.defaults.insert("note".into(), json!("default"));
+	app.register_job(job, |input| async move { Ok(input) })
+		.unwrap();
+	let payload = json!({"customer":{"id":17},"quantity":4,"note":null,"input":"literal"});
+	assert_eq!(
+		app.invoke("complete", payload).await.unwrap(),
+		json!({"currency":"AUD","customer":{"id":17},"quantity":4,"note":null,"input":"literal"})
+	);
+	app.register_job(Job::new("snapshot"), |input| async move { Ok(input) })
+		.unwrap();
+	assert_eq!(app.invoke("snapshot", json!({})).await.unwrap(), json!({}));
+}
+
+#[derive(serde::Deserialize)]
+struct OrderInput {
+	customer: String,
+	approved: bool,
+	currency: String,
+	note: Option<String>,
+}
+
+#[tokio::test]
+async fn typed_events_use_effective_input_without_changing_named_parameters() {
+	let mut app = App::new("orders").unwrap();
+	let mut job = Job::new("complete");
+	job.parameters
+		.push(Parameter::new("customer", InputType::Text, true));
+	job.defaults.insert("currency".into(), json!("AUD"));
+	job.defaults.insert("note".into(), json!("default"));
+	app.register_event_job(
+		job,
+		|event: placecontext_sdk::PlaceContextEvent<OrderInput>| async move {
+			let OrderInput {
+				customer,
+				approved,
+				currency,
+				note,
+			} = event.data;
+			Ok(
+				json!({"customer": customer, "approved": approved, "currency": currency, "note": note}),
+			)
+		},
+	)
+	.unwrap();
+	let output = app
+		.invoke(
+			"complete",
+			json!({"customer": "Ava", "approved": true, "note": null}),
+		)
+		.await
+		.unwrap();
+	assert_eq!(
+		output,
+		json!({"customer": "Ava", "approved": true, "currency": "AUD", "note": null})
+	);
+	assert_eq!(
+		app.manifest().unwrap()["jobs"][0]["parameters"],
+		json!([
+			{"name": "customer", "required": true, "type": "text"}
+		])
+	);
+	assert_eq!(
+		app.invoke("complete", json!({})).await.unwrap_err(),
+		"Missing required input 'customer'"
+	);
+	assert_eq!(
+		app.invoke(
+			"complete",
+			json!({"customer": "Ava", "approved": "private-fixture"})
+		)
+		.await
+		.unwrap_err(),
+		"Job input could not be decoded as the event data type"
+	);
+}
+
+#[tokio::test]
+async fn connected_typed_event_job_can_read_an_approved_query() {
+	#[derive(serde::Deserialize)]
+	struct Quantity {
+		quantity: u32,
+	}
+	let (server, client) = fixture().await;
+	let mut app = App::new("orders").unwrap();
+	app.register_event_job_with_context(
+		Job::new("prepare"),
+		|event: placecontext_sdk::PlaceContextEvent<Quantity>, data| {
+			Box::pin(async move {
+				let parameters = json!({"quantity": event.data.quantity});
+				let result = data
+					.query_data("quantity", parameters.as_object())
+					.await
+					.map_err(|error| error.to_string())?;
+				Ok(json!(result))
+			})
+		},
+	)
+	.unwrap();
+	assert_eq!(
+		app.invoke("prepare", json!({"quantity": 2}))
+			.await
+			.unwrap_err(),
+		"This job requires a connected SDK invocation"
+	);
+	let fixture = tokio::spawn(async move {
+		respond(&server, "sdk/claim", 200, claim()).await;
+		let result = json!({"columns": ["quantity"], "rows": [["2"]], "truncated": false});
+		assert_eq!(
+			respond(&server, "sdk/data/query", 200, result.clone()).await,
+			json!({
+				"id": ID, "lease": LEASE, "queryName": "quantity", "parameters": {"quantity": 2}
+			})
+		);
+		assert_eq!(
+			respond(&server, "sdk/complete", 200, json!({})).await,
+			json!({"id": ID, "lease": LEASE, "output": result})
+		);
+	});
+	assert_eq!(
+		client.work_once(&app).await.unwrap(),
+		WorkOutcome::Completed
+	);
+	fixture.await.unwrap();
+}

@@ -110,6 +110,18 @@ module PlaceContext
 		end
 	end
 
+	# Snapshot of the complete effective JSON input for one function invocation.
+	class PlaceContextEvent
+		def initialize(values)
+			@json = JSON.generate(values).freeze
+		end
+
+		# Each read returns a detached copy, including nested arrays and objects.
+		def data
+			JSON.parse(@json)
+		end
+	end
+
   class App
     def initialize(package, config: nil)
       @package = package
@@ -390,8 +402,13 @@ module PlaceContext
         raise ArgumentError, "Missing input: #{name}" if p.fetch(:required, true) && !values.key?(name)
         args[name.to_sym] = values[name] if values.key?(name)
       end
-      arguments[:cancellation] = cancellation if callable.parameters.any? { |kind, name| [:key, :keyreq].include?(kind) && name == :cancellation }
-      if callable.parameters.any? { |kind, name| [:key, :keyreq].include?(kind) && name == :invocation_context }
+      keywords = callable.parameters.filter_map { |kind, name| name if kind == :key || kind == :keyreq }
+      arguments[:cancellation] = cancellation if keywords.include?(:cancellation)
+      # A pre-existing explicit input declaration takes precedence over implicit injection.
+      if keywords.include?(:event) && definition[:parameters].none? { |parameter| parameter.fetch(:name).to_s == 'event' }
+        arguments[:event] = PlaceContextEvent.new(values)
+      end
+      if keywords.include?(:invocation_context)
         raise 'SDK data queries require an active worker invocation' unless context
         arguments[:invocation_context] = context
       end

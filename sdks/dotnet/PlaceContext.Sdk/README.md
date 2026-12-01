@@ -4,6 +4,25 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Use the [NuGet package](https://www.nuget.org/packages/PlaceContext.Sdk/) or build the SDK locally.
 
+## Receive a typed workflow event
+
+Add a `PlaceContextEvent<T>` parameter to a job. The SDK injects the effective input into
+`Data` and does not expose the event as a named workflow parameter.
+
+```csharp
+[Job("complete"), Step("complete")]
+public static object Complete(PlaceContextEvent<OrderState> order)
+	=> new { order.Data.Customer, order.Data.Approved };
+
+public sealed record OrderState(string Customer, bool Approved);
+```
+
+Use `PlaceContextEvent<JsonElement>` for the complete raw JSON input. The payload includes the
+starting data and merged earlier outputs, not a separate history of each step. Supplied top-level
+fields, including JSON null, override named job defaults. Named parameters, cancellation and
+saved-query context still work. Return `Task<T>` or `ValueTask<T>` from handlers that await I/O;
+synchronous handlers can continue to return a value directly.
+
 ## What's new in 0.3.0
 
 - Named-step delays and agent-response deadlines require server support for SDK manifests v3 and v4, respectively.

@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from ipaddress import ip_address
 from urllib.error import HTTPError
@@ -52,6 +53,25 @@ class CancellationToken:
     def wait(self, seconds):
         self._event.wait(seconds)
         self.raise_if_cancelled()
+
+
+_EventData = typing.TypeVar("_EventData", bound=Mapping[str, object])
+
+
+class PlaceContextEvent(typing.Generic[_EventData]):
+    """The effective JSON object supplied to a job, including undeclared fields."""
+
+    def __init__(self, data: _EventData):
+        self.__data = deepcopy(data)
+
+    @property
+    def data(self) -> _EventData:
+        """Return a defensive copy of the invocation's effective input."""
+        return deepcopy(self.__data)
+
+
+def _is_event_annotation(annotation):
+    return annotation is PlaceContextEvent or typing.get_origin(annotation) is PlaceContextEvent
 
 
 class SdkInvocationContext:
@@ -240,9 +260,10 @@ class App:
             for p in inspect.signature(fn).parameters.values():
                 if p.kind not in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY):
                     raise ValueError("Jobs require named parameters; variadic and positional-only arguments are unsupported")
-                if hints.get(p.name) in (CancellationToken, SdkInvocationContext):
+                hint = hints.get(p.name)
+                if hint in (CancellationToken, SdkInvocationContext) or _is_event_annotation(hint):
                     continue
-                kind = {str: "text", int: "integer", float: "number", bool: "checkbox"}.get(hints.get(p.name), "json")
+                kind = {str: "text", int: "integer", float: "number", bool: "checkbox"}.get(hint, "json")
                 parameters.append(dict(name=p.name, type=kind, required=p.default is p.empty))
                 if p.default is not p.empty:
                     defaults[p.name] = p.default
@@ -415,7 +436,9 @@ class App:
                 continue
             if hint is CancellationToken:
                 arguments[name] = token
-            if hint is SdkInvocationContext:
+            elif _is_event_annotation(hint):
+                arguments[name] = PlaceContextEvent(values)
+            elif hint is SdkInvocationContext:
                 if context is None:
                     raise RuntimeError("SDK data queries are only available in a connected invocation")
                 arguments[name] = context

@@ -75,6 +75,18 @@ function queryParameters(parameters) {
 	return Object.fromEntries(entries);
 }
 
+/**
+ * A handler-local snapshot of the effective JSON input.
+ * @template {object} [T=Record<string, unknown>]
+ */
+export class PlaceContextEvent {
+	/** @param {T} data */
+	constructor(data) {
+		/** @type {T} */
+		this.data = JSON.parse(JSON.stringify(data));
+	}
+}
+
 export class App {
 	#agents = new Map();
   #jobs = new Map();
@@ -121,10 +133,11 @@ export class App {
     return reference;
   }
 
-  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep } = {}) {
+  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, input = 'raw', order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep } = {}) {
+	if (input !== 'raw' && input !== 'event') throw new TypeError("Job input mode must be 'raw' or 'event'");
     const step = this.#register(key, { type: 'job', job: key });
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
-    this.#jobs.set(key, { fn, definition: { key, name, description, parameters, defaults } });
+    this.#jobs.set(key, { fn, input, definition: { key, name, description, parameters, defaults } });
     return step;
   }
 
@@ -325,10 +338,11 @@ export class App {
     for (const p of job.definition.parameters) {
       if (p.required !== false && (values[p.name] === undefined || values[p.name] === null)) throw new Error(`Missing input: ${p.name}`);
     }
+	const input = job.input === 'event' ? new PlaceContextEvent(values) : values;
     // Keep local CLI JSON output separate from function logging.
     const log = console.log;
     console.log = (...args) => process.stderr.write(format(...args) + '\n');
-    try { return await job.fn(values, context); } finally { console.log = log; }
+    try { return await job.fn(input, context); } finally { console.log = log; }
   }
 
   async run() {

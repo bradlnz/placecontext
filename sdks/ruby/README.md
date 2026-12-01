@@ -89,3 +89,25 @@ Local `invoke` cannot supply a context, and a worker's management key does not
 authorize reads on its own. Use HTTPS outside loopback. Set up the saved query
 and grant on a compatible PlaceContext server; see the
 [project data guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md).
+
+## Read a function event
+
+Declare `event:` to receive a `PlaceContext::PlaceContextEvent` in a connected
+worker or local `invoke`. Ruby carries the whole effective JSON object in
+`event.data`; use Ruby's normal duck typing rather than a type parameter.
+There is no event metadata and the job does not need to declare individual
+fields as parameters.
+
+```ruby
+app.job('prepare', defaults: { region: 'AU' }) do |event:|
+	input = event.data
+	{ region: input['region'], site: input['site'] }
+end
+```
+
+Supplied fields replace top-level defaults, even when the supplied value is
+`nil`. Fields absent from the declared schema remain visible in `data`, and
+each read returns a detached JSON object. A JSON field called `event` is
+ordinary data and cannot replace the injected object. If an existing job
+explicitly declares `event` as a named parameter, it continues receiving that
+named value instead.

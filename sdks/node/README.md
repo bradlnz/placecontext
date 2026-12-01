@@ -4,6 +4,31 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
 
+## Use the whole workflow input
+
+By default, a job receives the entire effective JSON object as its first argument.
+It contains starting values and earlier merged output, including fields you did
+not declare. Supplied top-level fields, including null, override named defaults.
+
+To receive a `PlaceContextEvent` instead, opt in for that job:
+
+```js
+import { App } from '@placecontext/sdk';
+
+const app = new App('orders');
+
+/** @param {import('@placecontext/sdk').PlaceContextEvent<{ customer: string, approved: boolean }>} event */
+const complete = event => ({ customer: event.data.customer, approved: event.data.approved });
+
+app.job('complete', complete, { input: 'event' });
+```
+
+`event.data` is a JSON snapshot of the same effective object. Mutating it does
+not change the caller's input or job defaults. Jobs without the option still
+receive the raw object. The optional second argument still provides capabilities
+such as cancellation and saved queries. Neither the manifest nor the wire
+payload adds an event envelope.
+
 ## Define project agents
 
 Use `agentProfile` to declare project agents and their approval hierarchy. In

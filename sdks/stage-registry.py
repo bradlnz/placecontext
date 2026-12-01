@@ -1,6 +1,7 @@
 """Build and smoke-test one unsigned SDK candidate without publishing."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -46,7 +47,8 @@ def stage_node(output, consumer, version):
 	(consumer / "orders.mjs").write_text(example.replace("'../node/index.mjs'", "'@placecontext/sdk'"))
 	shutil.copyfile(ROOT / "node/test/agent-profiles.test.mjs", consumer / "agent-profiles.test.mjs")
 	shutil.copyfile(ROOT / "node/test/tenant-data.test.mjs", consumer / "tenant-data.test.mjs")
-	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", cwd=consumer)
+	shutil.copyfile(ROOT / "node/test/function-input.test.mjs", consumer / "function-input.test.mjs")
+	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", "function-input.test.mjs", cwd=consumer)
 	run("node", "--input-type=module", "-e", """
 import assert from 'node:assert/strict';
 import { app } from './orders.mjs';
@@ -63,9 +65,13 @@ assert.deepEqual(await app.invoke('prepare', { customer: 'Ada', quantity: 2 }),
 
 def stage_java(output, consumer, version):
 	source = ROOT / "java"
-	repository = consumer / "maven"
+	repository = Path(os.environ.get("PLACECONTEXT_MAVEN_REPOSITORY", consumer / "maven")).resolve()
+	settings = os.environ.get("PLACECONTEXT_MAVEN_SETTINGS")
+	maven = ["mvn", "--batch-mode", "-ntp", "--strict-checksums", f"-Dmaven.repo.local={repository}"]
+	if settings:
+		maven.extend(("--settings", str(Path(settings).resolve(strict=True))))
 	shutil.rmtree(source / "target", ignore_errors=True)
-	run("mvn", "--batch-mode", "-ntp", f"-Dmaven.repo.local={repository}", "verify", cwd=source)
+	run(*maven, "verify", cwd=source)
 	group = Path("io/placecontext/placecontext-sdk") / version
 	artifacts = output / group
 	artifacts.mkdir(parents=True)
@@ -78,7 +84,11 @@ def stage_java(output, consumer, version):
 			binary = artifacts / name
 	for path in (ROOT / "examples/java").glob("*.java"):
 		shutil.copyfile(path, consumer / path.name)
-	gson, = (repository / "com/google/code/gson/gson").glob("*/*.jar")
+	gson_version = ET.parse(source / "pom.xml").findtext(
+		"m:dependencies/m:dependency[m:artifactId='gson']/m:version", namespaces=MAVEN_XML)
+	if not gson_version or not re.fullmatch(STABLE_VERSION, gson_version):
+		raise ValueError("Expected a fixed Gson version in the Java SDK POM")
+	gson = repository / "com/google/code/gson/gson" / gson_version / f"gson-{gson_version}.jar"
 	classpath = f"{binary}:{gson}"
 	run("javac", "--release", "17", "-parameters", "-classpath", classpath,
 		"Orders.java", "CancellationExample.java", cwd=consumer)

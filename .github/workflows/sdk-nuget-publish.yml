@@ -12,6 +12,7 @@ on:
       - "sdks/examples/dotnet/**"
       - "sdks/stage-nuget.py"
       - "sdks/tests/test_stage_nuget.py"
+      - "sdks/tests/dotnet-workflow-event/**"
   push:
     tags:
       - "sdk-dotnet-v*"
@@ -47,6 +48,8 @@ jobs:
           python-version: "3.12"
       - name: Test the release tag gate
         run: python3 sdks/tests/test_stage_nuget.py
+      - name: Verify workflow event binding
+        run: dotnet run --project sdks/tests/dotnet-workflow-event
       - name: Build, restore and smoke-test the exact package
         id: stage
         shell: bash

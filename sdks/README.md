@@ -2,6 +2,28 @@
 
 Declare workflows on classes and actions on their methods. The SDK pushes definitions, input fields, defaults and execution results to your PlaceContext instance. Your application runs the functions; PlaceContext coordinates jobs, workflows and human/agent responses.
 
+## Receive a PlaceContext event
+
+A job can receive a `PlaceContextEvent` carrying the entire effective input. It includes
+the starting payload and earlier merged workflow outputs, not a separate history of each step.
+Declared defaults fill absent top-level fields; supplied values, including explicit null,
+take precedence.
+
+| SDK | Receive the event |
+| --- | --- |
+| [.NET](dotnet/PlaceContext.Sdk/README.md#receive-a-typed-workflow-event) | Declare `PlaceContextEvent<OrderState> input`; use `input.Data` |
+| [Java](java/README.md) | Declare `PlaceContextEvent<OrderState> input`; use `input.data()` |
+| [Python](python/README.md) | Annotate `input: PlaceContextEvent[OrderState]`; use `input.data` |
+| [Ruby](ruby/README.md) | Request the `event:` keyword; use `event.data` |
+| [Node.js](node/README.md) | Set job option `{ input: 'event' }`; use `event.data` |
+| [Rust](rust/README.md) | Use `register_event_job` with `PlaceContextEvent<OrderState>`; use `event.data` |
+
+The SDK binds the event in local and connected invocations. It does not add form fields,
+change the worker protocol or grant data-access permissions. Existing named inputs and
+raw-payload handlers keep working. Use the SDK's native asynchronous handler support for
+I/O, for example .NET `Task<T>` or `ValueTask<T>`, Java `CompletionStage<T>`, Python
+`async def`, Node.js `async` functions, or Rust async closures.
+
 ## Configuration and class attributes
 
 Every connection requires an explicit **endpoint**, **project ID** and **API key**. There is no default instance. Offline manifest generation and local function invocation do not need a connection.

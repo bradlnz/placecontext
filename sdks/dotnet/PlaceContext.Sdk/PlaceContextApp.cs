@@ -102,7 +102,7 @@ public sealed class PlaceContextApp
                     var defaults = new JsonObject();
                     foreach (var p in method.GetParameters())
                     {
-                        if (p.ParameterType == typeof(CancellationToken) || p.ParameterType == typeof(SdkInvocationContext)) { continue; }
+                        if (p.ParameterType == typeof(CancellationToken) || p.ParameterType == typeof(SdkInvocationContext) || IsPlaceContextEvent(p.ParameterType)) { continue; }
                         if (p.ParameterType.IsByRef || p.GetCustomAttribute<ParamArrayAttribute>() is not null)
                         {
                             throw new ArgumentException("Jobs require named value parameters.");
@@ -364,6 +364,20 @@ public sealed class PlaceContextApp
         return JsonNode.Parse(body)!;
     }
 
+	private static bool IsPlaceContextEvent(Type type)
+		=> type.IsGenericType && type.GetGenericTypeDefinition() == typeof(PlaceContextEvent<>);
+
+	private static JsonElement ApplyInputDefaults(JsonElement payload, JsonObject defaults)
+	{
+		if (defaults.Count == 0) return payload;
+		var effective = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+		foreach (var entry in defaults)
+			effective[entry.Key] = JsonSerializer.SerializeToElement(entry.Value, Json);
+		foreach (var entry in payload.EnumerateObject())
+			effective[entry.Name] = entry.Value;
+		return JsonSerializer.SerializeToElement(effective, Json);
+	}
+
     public Task<object?> InvokeAsync(string key, JsonElement payload, CancellationToken ct = default)
 		=> InvokeCoreAsync(key, payload, null, ct);
 
@@ -373,10 +387,18 @@ public sealed class PlaceContextApp
         {
             throw new ArgumentException("Job input must be a JSON object.");
         }
-        var (method, target, _) = _jobs[key];
+        var (method, target, definition) = _jobs[key];
+		JsonElement? eventInput = null;
 		object? Bind(ParameterInfo parameter)
 		{
 			if (parameter.ParameterType == typeof(CancellationToken)) return ct;
+			if (IsPlaceContextEvent(parameter.ParameterType))
+			{
+				eventInput ??= ApplyInputDefaults(payload, definition["defaults"]!.AsObject());
+				var dataType = parameter.ParameterType.GetGenericArguments()[0];
+				var data = eventInput.Value.Deserialize(dataType, Json);
+				return Activator.CreateInstance(parameter.ParameterType, [data]);
+			}
 			if (parameter.ParameterType == typeof(SdkInvocationContext))
 			{
 				return context ?? throw new InvalidOperationException("SDK invocation context is only available in a connected worker.");
@@ -391,12 +413,22 @@ public sealed class PlaceContextApp
         {
             Console.SetOut(Console.Error);
             var result = method.Invoke(target, arguments);
-            if (result is Task task)
-            {
-                await task;
-                return task.GetType().GetProperty("Result")?.GetValue(task);
-            }
-            return result;
+			if (result is ValueTask pending)
+			{
+				await pending.ConfigureAwait(false);
+				return null;
+			}
+			var returnType = method.ReturnType;
+			var isGenericValueTask = returnType.IsGenericType
+				&& returnType.GetGenericTypeDefinition() == typeof(ValueTask<>);
+			if (isGenericValueTask)
+				result = returnType.GetMethod(nameof(ValueTask<int>.AsTask))!.Invoke(result, null);
+			if (result is Task task)
+			{
+				await task.ConfigureAwait(false);
+				return task.GetType().GetProperty("Result")?.GetValue(task);
+			}
+			return result;
         }
         finally
         {
