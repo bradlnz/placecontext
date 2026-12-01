@@ -20,6 +20,9 @@ from urllib.parse import urlparse
 from uuid import UUID
 
 
+_CODE_KEY = re.compile(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}")
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -152,7 +155,7 @@ def _named_workflow_steps(placements):
     by_key = {}
     for placement in placements:
         _, key, condition, _, else_step, *_ = placement
-        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}", key) or key in by_key:
+        if not isinstance(key, str) or not _CODE_KEY.fullmatch(key) or key in by_key:
             raise ValueError("Named workflows require every step to have a unique key and no numeric order")
         if else_step is not None and not (condition or "").strip():
             raise ValueError("else_step requires when")
@@ -190,13 +193,46 @@ class App:
         self.config = config
         self._placements = []
         self._jobs, self._workflows, self._agents, self._keys = {}, {}, {}, set()
+        self._queues = {}
+
+    def queue(self, key, *, workflow, name=None, enabled=False, message_ttl_seconds=86_400,
+              receipt_retention_days=30, max_attempts=3, retry_delay_seconds=3, delivery_delay_seconds=0):
+        """Declare a durable queue targeting a workflow in this package."""
+        if not isinstance(key, str) or not _CODE_KEY.fullmatch(key):
+            raise ValueError("Queue keys must start with a letter and contain letters, digits, dots, underscores or hyphens (up to 120 characters)")
+        if key in self._queues:
+            raise ValueError(f"Duplicate queue: {key}")
+        if len(self._queues) >= 100:
+            raise ValueError("A package supports up to 100 queues")
+        if not isinstance(workflow, str) or not _CODE_KEY.fullmatch(workflow):
+            raise ValueError("A queue requires a valid workflow key")
+        name = key if name is None else name
+        if not isinstance(name, str) or not 1 <= len(name.strip().encode("utf-16-le")) // 2 <= 120:
+            raise ValueError("Queue name must contain 1–120 characters")
+        name = name.strip()
+        if any(queue["name"].casefold() == name.casefold() for queue in self._queues.values()):
+            raise ValueError(f"Duplicate queue name: {name}")
+        if type(enabled) is not bool:
+            raise ValueError("Queue enabled must be a boolean")
+        for setting, value, minimum, maximum in (
+                ("message_ttl_seconds", message_ttl_seconds, 1, 604_800),
+                ("receipt_retention_days", receipt_retention_days, 1, 365),
+                ("max_attempts", max_attempts, 1, 10),
+                ("retry_delay_seconds", retry_delay_seconds, 1, 86_400),
+                ("delivery_delay_seconds", delivery_delay_seconds, 0, 604_800)):
+            if type(value) is not int or not minimum <= value <= maximum:
+                raise ValueError(f"Queue {setting} must be an integer between {minimum} and {maximum}")
+        self._queues[key] = dict(key=key, workflow=workflow, name=name, enabled=enabled,
+            messageTtlSeconds=message_ttl_seconds, receiptRetentionDays=receipt_retention_days,
+            maxAttempts=max_attempts, retryDelaySeconds=retry_delay_seconds, deliveryDelaySeconds=delivery_delay_seconds)
+
 
     def agent_profile(self, key, *, name=None, instructions="", parent=None, children=(),
                       model_connection_id=None, model=None, workflow_access="none", table_access="none",
                       source_access="none", artifact_access="none", workflow_keys=(),
                       mcp_connection_ids=(), source_capabilities=()):
         """Declare a project agent profile, distinct from a workflow agent step."""
-        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}", key):
+        if not isinstance(key, str) or not _CODE_KEY.fullmatch(key):
             raise ValueError("Agent profile keys must start with a letter and contain only letters, digits, dots, "
                 "underscores or hyphens (up to 120 characters)")
         if key in self._agents:
@@ -374,6 +410,11 @@ class App:
         manifest = dict(version=version, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
         if self._agents:
             manifest.update(version=7, agents=self._agent_manifest())
+        if self._queues:
+            if any(queue["workflow"] not in self._workflows for queue in self._queues.values()):
+                raise ValueError("Each queue must target a workflow declared in this package")
+            manifest.update(version=max(manifest["version"], 5),
+                queues=[dict(queue) for queue in self._queues.values()])
         return manifest
 
     def _request(self, path, payload):

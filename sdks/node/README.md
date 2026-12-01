@@ -87,3 +87,33 @@ credentials, or a project or connection override. Use HTTPS outside loopback.
 Before running the connected worker, upgrade the server and approve the saved
 query and its exact revision for the package/function. Start the workflow as an
 authorized project member. See [server setup](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md).
+
+## Declare a workflow queue
+
+Declare intake for a workflow in the same SDK package:
+
+```js
+app.queue('orders-intake', {
+	workflow: 'orders',
+	name: 'Orders intake',
+	messageTtlSeconds: 1800,
+	receiptRetentionDays: 30,
+	maxAttempts: 3,
+	retryDelaySeconds: 10,
+	deliveryDelaySeconds: 60,
+});
+```
+
+Queues start disabled unless you explicitly set `enabled: true`. Adding a queue
+raises the manifest to at least v5; it also works in v7 manifests with agent
+profiles. Sync with a server that supports code-defined queues and a credential
+that can manage them. Sync returns the queue ID; it does not submit a message.
+Keep the queue key and workflow target stable. Omitting a queue does not delete
+it, and sync does not adopt an existing manual queue by name. To change its
+workflow target, declare a new queue and drain the original.
+
+Message TTL limits how long work can wait before starting. Delivery delay
+schedules the first attempt, retry delay applies between attempts, and receipt
+retention governs completed tracking records. The respective defaults are
+86,400 seconds, zero seconds, three seconds, and 30 days, with three total
+attempts.

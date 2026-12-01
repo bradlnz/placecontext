@@ -91,3 +91,30 @@ sending and before returning results. Pass scalar parameters, not SQL.
 An operator must [approve the saved query revision](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md)
 for the job's package and function. The original user must have job-run and data-read
 permissions. HTTPS is required outside local loopback.
+
+## Define a workflow queue
+
+Declare the queue and its target workflow in the same package. The queue is
+disabled unless you explicitly pass `enabled=True`. Sync this application with
+a PlaceContext server that accepts SDK manifest v5 or newer to register both.
+
+```python
+from placecontext import App
+
+app = App("feasibility")
+app.queue("site-reviews", workflow="review", message_ttl_seconds=3600, max_attempts=4)
+
+@app.workflow("review")
+class Review:
+    @app.step("prepare")
+    @app.job("prepare")
+    def prepare(address: str):
+        return {"address": address}
+
+if __name__ == "__main__":
+    app.run()
+```
+
+Run `python feasibility.py manifest` to inspect the definition without connecting.
+Options also include `name`, `receipt_retention_days`, `retry_delay_seconds`,
+and `delivery_delay_seconds`. Queue definitions don't enqueue messages.

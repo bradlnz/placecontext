@@ -159,4 +159,31 @@ query name and scalar parameters, and returns nullable text cells. The
 server checks permissions and executes read-only SQL; the SDK never accepts
 SQL, a project override, or database credentials.
 
-This SDK does not declare queues, expose a job timeout, or implement the deployment CLI.
+### Define workflow queues
+
+Available in the current source, not the published 0.1.0 crate. Use a server that
+supports SDK manifest v5 or later. Register a queue against a workflow key
+declared in the same package and sync the app normally.
+
+```rust
+use placecontext_sdk::{App, Queue, ResponseType, Step, Workflow};
+
+let mut app = App::new("orders")?;
+app.register_workflow(Workflow::new("approval", vec![
+	Step::human("approve", "Approve this order?", "approved", ResponseType::YesNo),
+]))?;
+let mut queue = Queue::new("incoming-orders", "approval");
+queue.message_ttl_seconds = 3_600;
+queue.max_attempts = 3;
+app.register_queue(queue)?;
+assert_eq!(app.manifest()?["version"], 5);
+# Ok::<(), placecontext_sdk::Error>(())
+```
+
+Queues start disabled. Set `enabled` to `true` only once the workflow is
+ready for delivery. In addition to the message TTL and maximum attempts
+(including the first attempt), you can set `receipt_retention_days`,
+`retry_delay_seconds`, and `delivery_delay_seconds`. The server owns
+delivery and retries. Agent definitions and queues can be used together.
+
+This SDK does not expose a job timeout or implement the deployment CLI.

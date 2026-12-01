@@ -7,10 +7,12 @@ use serde::de::DeserializeOwned;
 
 mod agent;
 mod manifest;
+mod queue;
 mod worker;
 
 pub use agent::{AgentProfile, ReadAccess, SourceAccess, SourceCapability, WorkflowAccess};
 pub use manifest::{AgentProvider, END, InputType, Job, Parameter, ResponseType, Step, Workflow};
+pub use queue::Queue;
 pub use worker::{Client, SdkDataQueryResult, SdkInvocationContext, WorkOutcome};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -55,6 +57,7 @@ pub struct App {
 	jobs: BTreeMap<String, (Job, Handler)>,
 	workflows: BTreeMap<String, Workflow>,
 	agents: BTreeMap<String, AgentProfile>,
+	queues: BTreeMap<String, Queue>,
 }
 
 impl App {
@@ -66,6 +69,7 @@ impl App {
 			jobs: BTreeMap::new(),
 			workflows: BTreeMap::new(),
 			agents: BTreeMap::new(),
+			queues: BTreeMap::new(),
 		})
 	}
 
@@ -158,6 +162,26 @@ impl App {
 		Ok(())
 	}
 
+	/// Register a queue for a workflow in this package. Workflow references are checked at sync.
+	pub fn register_queue(&mut self, mut queue: Queue) -> Result<()> {
+		queue.validate()?;
+		let name = queue.name.to_lowercase();
+		if self.queues.len() >= queue::MAX_QUEUES
+			|| self.queues.contains_key(&queue.key)
+			|| self
+				.queues
+				.values()
+				.any(|registered| registered.name.to_lowercase() == name)
+		{
+			return Err(Error::Invalid(format!(
+				"Too many queues or duplicate queue key or name '{}'",
+				queue.key
+			)));
+		}
+		self.queues.insert(queue.key.clone(), queue);
+		Ok(())
+	}
+
 	pub fn manifest(&self) -> Result<serde_json::Value> {
 		let agents = agent::definitions(&self.agents, |key| self.workflows.contains_key(key))?;
 		for key in self.workflows.values().flat_map(Workflow::agent_keys) {
@@ -165,8 +189,18 @@ impl App {
 				return Err(Error::Invalid(format!("Unknown agent profile '{key}'")));
 			}
 		}
+		for queue in self.queues.values() {
+			if !self.workflows.contains_key(&queue.workflow) {
+				return Err(Error::Invalid(format!(
+					"Queue '{}' must target a workflow declared in this package",
+					queue.key
+				)));
+			}
+		}
 		let version = if !agents.is_empty() {
 			agent::MANIFEST_VERSION
+		} else if !self.queues.is_empty() {
+			queue::MANIFEST_VERSION
 		} else if self.workflows.values().any(Workflow::has_delay) {
 			3
 		} else if self.workflows.is_empty() {
@@ -180,6 +214,7 @@ impl App {
 			jobs: self.jobs.values().map(|(job, _)| job).collect(),
 			workflows: self.workflows.values().collect(),
 			agents,
+			queues: self.queues.values().collect(),
 		})?)
 	}
 

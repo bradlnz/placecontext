@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::{Error, Result, agent::AgentDefinition};
+use crate::{Error, Queue, Result, agent::AgentDefinition};
 
 pub const END: &str = "$end";
 
@@ -331,4 +331,6 @@ pub(crate) struct Manifest<'a> {
 	pub workflows: Vec<&'a Workflow>,
 	#[serde(skip_serializing_if = "Vec::is_empty")]
 	pub agents: Vec<AgentDefinition<'a>>,
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	pub queues: Vec<&'a Queue>,
 }

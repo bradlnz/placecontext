@@ -1,7 +1,7 @@
 use std::{future::pending, time::Duration};
 
 use placecontext_sdk::{
-	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, ReadAccess,
+	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, Queue, ReadAccess,
 	SourceAccess, SourceCapability, Step, WorkOutcome, Workflow, WorkflowAccess,
 };
 use serde_json::{Value, json};
@@ -452,6 +452,115 @@ async fn lost_lease_cancels_pending_data_read_without_completing() {
 		WorkOutcome::LeaseLost
 	);
 	fixture.await.unwrap();
+}
+
+#[tokio::test]
+async fn queue_sync_uses_manifest_five_and_composes_with_agents() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare"), |_| async { Ok(json!({})) })
+		.unwrap();
+	assert!(app.manifest().unwrap().get("queues").is_none());
+	app.register_queue(Queue::new("default", "order")).unwrap();
+	assert!(
+		app.manifest()
+			.unwrap_err()
+			.to_string()
+			.contains("target a workflow")
+	);
+	app.register_workflow(Workflow::new(
+		"order",
+		vec![Step::job("prepare", "prepare").delay_seconds(1)],
+	))
+	.unwrap();
+	let mut scheduled = Queue::new("scheduled", "order");
+	scheduled.name = "  Scheduled orders  ".into();
+	scheduled.enabled = true;
+	scheduled.message_ttl_seconds = 604_800;
+	scheduled.receipt_retention_days = 365;
+	scheduled.max_attempts = 10;
+	scheduled.retry_delay_seconds = 86_400;
+	scheduled.delivery_delay_seconds = 604_800;
+	app.register_queue(scheduled).unwrap();
+
+	let fixture = tokio::spawn(async move {
+		let first = respond(&server, "code/sync", 200, json!({})).await;
+		assert_eq!(first["version"], 5);
+		assert_eq!(first["workflows"][0]["steps"][0]["delaySeconds"], 1);
+		assert_eq!(
+			first["queues"],
+			json!([
+				{
+					"key": "default", "workflow": "order", "name": "default", "enabled": false,
+					"messageTtlSeconds": 86400, "receiptRetentionDays": 30, "maxAttempts": 3,
+					"retryDelaySeconds": 3, "deliveryDelaySeconds": 0,
+				},
+				{
+					"key": "scheduled", "workflow": "order", "name": "Scheduled orders", "enabled": true,
+					"messageTtlSeconds": 604800, "receiptRetentionDays": 365, "maxAttempts": 10,
+					"retryDelaySeconds": 86400, "deliveryDelaySeconds": 604800,
+				}
+			])
+		);
+		let second = respond(&server, "code/sync", 200, json!({})).await;
+		assert_eq!(second["version"], 7);
+		assert_eq!(second["agents"][0]["key"], "reviewer");
+		assert_eq!(second["queues"], first["queues"]);
+	});
+	client.sync(&app, false).await.unwrap();
+	app.register_agent_profile(AgentProfile::new("reviewer"))
+		.unwrap();
+	client.sync(&app, false).await.unwrap();
+	fixture.await.unwrap();
+}
+
+#[test]
+fn rejects_invalid_queue_keys_settings_names_and_count() {
+	let mut app = App::new("orders").unwrap();
+	for (change, label) in [
+		(
+			(|queue: &mut Queue| queue.message_ttl_seconds = 0) as fn(&mut Queue),
+			"TTL",
+		),
+		(|queue| queue.message_ttl_seconds = 604_801, "TTL"),
+		(|queue| queue.receipt_retention_days = 0, "retention"),
+		(|queue| queue.receipt_retention_days = 366, "retention"),
+		(|queue| queue.max_attempts = 0, "attempts"),
+		(|queue| queue.max_attempts = 11, "attempts"),
+		(|queue| queue.retry_delay_seconds = 0, "Retry delay"),
+		(|queue| queue.retry_delay_seconds = 86_401, "Retry delay"),
+		(
+			|queue| queue.delivery_delay_seconds = 604_801,
+			"Delivery delay",
+		),
+		(|queue| queue.name = " ".into(), "Queue name"),
+		(|queue| queue.name = "𝄞".repeat(61), "Queue name"),
+		(|queue| queue.key = "1off".into(), "Keys"),
+		(|queue| queue.workflow = "/wrong".into(), "Keys"),
+	] {
+		let mut queue = Queue::new("delivery", "order");
+		change(&mut queue);
+		assert!(
+			app.register_queue(queue)
+				.unwrap_err()
+				.to_string()
+				.contains(label)
+		);
+	}
+
+	app.register_queue(Queue::new("delivery", "order")).unwrap();
+	assert!(app.register_queue(Queue::new("delivery", "order")).is_err());
+	let mut duplicate_name = Queue::new("other", "order");
+	duplicate_name.name = " DELIVERY ".into();
+	assert!(app.register_queue(duplicate_name).is_err());
+	for index in 1..100 {
+		app.register_queue(Queue::new(format!("other-{index}"), "order"))
+			.unwrap();
+	}
+	assert!(
+		app.register_queue(Queue::new("one-too-many", "order"))
+			.is_err()
+	);
 }
 
 async fn fixture() -> (TcpListener, Client) {

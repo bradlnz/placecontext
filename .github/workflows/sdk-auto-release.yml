@@ -45,7 +45,12 @@ jobs:
           persist-credentials: false
       - run: python3 sdks/tests/test_auto_release.py
 
+  sdk-parity:
+    if: github.event_name != 'pull_request' && github.repository == 'bradlnz/placecontext' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/sdk-parity.yml
+
   plan:
+    needs: sdk-parity
     if: github.event_name != 'pull_request' && github.repository == 'bradlnz/placecontext' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

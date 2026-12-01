@@ -323,10 +323,41 @@ module PlaceContext
 			end
 			@queues ||= {}
 			raise ArgumentError, "Duplicate queue: #{key}" if @queues.key?(key)
+			raise ArgumentError, 'A package supports up to 100 queues' if @queues.length >= 100
+
+			name = normalize_queue_name(name)
+			if @queues.values.any? { |queue| queue.fetch(:name).casecmp?(name) }
+				raise ArgumentError, "Duplicate queue name: #{name}"
+			end
+			raise ArgumentError, 'Queue enabled must be a boolean' unless enabled.equal?(true) || enabled.equal?(false)
+
+			{
+				message_ttl_seconds: [message_ttl_seconds, 1, 604_800],
+				receipt_retention_days: [receipt_retention_days, 1, 365],
+				max_attempts: [max_attempts, 1, 10],
+				retry_delay_seconds: [retry_delay_seconds, 1, 86_400],
+				delivery_delay_seconds: [delivery_delay_seconds, 0, 604_800]
+			}.each do |setting, (value, minimum, maximum)|
+				unless value.is_a?(Integer) && value.between?(minimum, maximum)
+					raise ArgumentError, "Queue #{setting} must be an integer between #{minimum} and #{maximum}"
+				end
+			end
 
 			@queues[key] = { key: key, workflow: workflow.to_s, name: name, enabled: enabled,
 				messageTtlSeconds: message_ttl_seconds, receiptRetentionDays: receipt_retention_days,
 				maxAttempts: max_attempts, retryDelaySeconds: retry_delay_seconds, deliveryDelaySeconds: delivery_delay_seconds }
+		end
+
+		private def normalize_queue_name(name)
+			message = 'Queue name must contain 1–120 characters'
+			raise ArgumentError, message unless name.is_a?(String) && name.valid_encoding?
+
+			name = name.encode(Encoding::UTF_8).gsub(/\A[[:space:]]+|[[:space:]]+\z/, '')
+			raise ArgumentError, message unless (name.encode(Encoding::UTF_16LE).bytesize / 2).between?(1, 120)
+
+			name
+		rescue EncodingError
+			raise ArgumentError, message
 		end
 
 		private def agent_manifest

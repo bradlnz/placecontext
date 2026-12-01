@@ -80,3 +80,27 @@ Register `FeasibilityJobs.class` in your app. See the
 for operator approval and required permissions. Start the workflow as an entitled
 project member, not with the worker's key. Reads require HTTPS outside local
 loopback and a server that supports this endpoint.
+
+## Define a workflow queue in code
+
+A queue targets a workflow key declared in the same package. Register the
+annotated class as usual; the worker sync publishes the definition to the
+platform. Queues are disabled by default. Use `enabled = true` only when the
+queue should accept work. This requires a server that supports SDK manifest v5
+or later.
+
+```java
+import io.placecontext.sdk.*;
+
+@Workflow("orders")
+@WorkflowQueue(value = "order-inbox", workflow = "orders", messageTtlSeconds = 3_600,
+	receiptRetentionDays = 14, maxAttempts = 3, retryDelaySeconds = 10, deliveryDelaySeconds = 5)
+public class Orders {
+	@Job("receive")
+	@Step(1)
+	public static String receive(String orderId) { return orderId; }
+}
+```
+
+Compile with `-parameters` and register with `new PlaceContextApp("orders").register(Orders.class)`.
+Use additional `@WorkflowQueue` annotations for multiple queues.
