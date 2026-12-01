@@ -112,6 +112,36 @@ REPORT_LOOKUP = app.agent_task('report_lookup',
 
 `connection_id` on the task selects its model connection; `mcp[:connection_id]` is the separate MCP connection ID. Restricted tasks send manifest v6; upgrade all PlaceContext server and worker replicas before syncing these workflows. This is not a direct deterministic MCP invocation or a capability for Jev or human input steps.
 
+## Declare project agents as code
+
+.NET `[Agent]` and Ruby `agent_profile` declare shared project agents. Keep stable keys even when changing display names. Use `[ParentAgent]` or repeatable `[ChildAgent]` to describe the same relationship from either side. A relationship controls the existing approval hierarchy; it does not inherit model settings, tool access, or data permissions.
+
+```csharp
+[Agent("reviewer", Name = "Feasibility reviewer", Instructions = "Review report findings")]
+[ChildAgent("worker")]
+sealed class Reviewer { }
+
+[Agent("worker", Name = "Feasibility worker")]
+[ParentAgent("reviewer")]
+sealed class Worker { }
+
+var manifestApp = new PlaceContextApp("feasibility")
+    .Register<Reviewer>().Register<Worker>();
+await manifestApp.SyncAsync();
+```
+
+Ruby uses the same manifest:
+
+```ruby
+app.agent_profile('reviewer', name: 'Feasibility reviewer', children: ['worker'])
+app.agent_profile('worker', name: 'Feasibility worker', parent: 'reviewer')
+app.sync
+```
+
+Configure the SDK endpoint, project ID and API key before syncing. The key needs project management in addition to the usual code-sync permissions. Use `AgentKey = "worker"` (.NET) or `agent_key: 'worker'` (Ruby) on an automatic agent step to select a profile in the same package instead of an existing `AgentId`. Continue to supply the step's usual model fallback. Agents without any declared capabilities start with no workflow, table, source, artifact, or MCP access. Use explicit grants and same-package workflow keys, and reference model and MCP connection IDs already configured in the project or workspace. Do not put credentials in attributes.
+
+Agent manifests use version 7. Unknown or conflicting parent relationships and cycles are rejected. An existing agent with the same display name is not adopted. Omitting a profile does not delete it. If a code-owned profile has been changed or deleted outside code sync, a normal sync reports a conflict; use the SDK's explicit overwrite option only after reviewing the difference.
+
 ## Packages
 
 [PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.

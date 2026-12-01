@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PlaceContext.Application.Access;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Build;
+using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Secrets;
 using PlaceContext.Application.Tenancy;
 using PlaceContext.Infrastructure.Persistence;
@@ -29,19 +30,48 @@ public sealed class DbProjectAgentStore(IServiceScopeFactory scopes, ICurrentUse
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var row = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new InvalidOperationException("Project not found.");
-        var catalog = row.AgentSettings is null ? new() : JsonSerializer.Deserialize<ProjectAgentCatalog>(encryption.Unprotect(row.AgentSettings, Purpose))!;
-        catalog.Version = row.AgentSettingsVersion;
-        return catalog;
+        return Read(row);
     }
+
+	private ProjectAgentCatalog Read(ProjectRow row)
+	{
+		var catalog = row.AgentSettings is null ? new() : JsonSerializer.Deserialize<ProjectAgentCatalog>(encryption.Unprotect(row.AgentSettings, Purpose))!;
+		catalog.Version = row.AgentSettingsVersion;
+		return catalog;
+	}
+
+	internal async Task<(ProjectRow Row, ProjectAgentCatalog Catalog)> LoadForCodeSyncAsync(AppDbContext db, Guid projectId, CancellationToken ct)
+	{
+		await CheckAsync(Permission.ProjectsManage, ct);
+		await db.EnsureProjectAccessAsync(projectId, ct);
+		var row = await db.Projects.SingleOrDefaultAsync(p => p.Id == projectId, ct) ?? throw new KeyNotFoundException("Project not found.");
+		return (row, Read(row));
+	}
+
+	internal async Task SaveForCodeSyncAsync(AppDbContext db, ProjectRow row, ProjectAgentCatalog catalog, CancellationToken ct)
+	{
+		await CheckAsync(Permission.ProjectsManage, ct);
+		await SaveAsync(db, row, catalog, ct);
+	}
 
     public async Task SaveAsync(Guid projectId, ProjectAgentCatalog catalog, CancellationToken ct = default)
     {
         await CheckAsync(Permission.ProjectsManage, ct);
-        catalog.Validate();
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var row = await db.Projects.SingleOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new InvalidOperationException("Project not found.");
+        try { await SaveAsync(db, row, catalog, ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new InvalidOperationException("Agents changed in another session. Close the editor and refresh before saving again.");
+        }
+    }
+
+	private async Task SaveAsync(AppDbContext db, ProjectRow row, ProjectAgentCatalog catalog, CancellationToken ct)
+	{
+		catalog.Validate();
+		var projectId = row.Id;
         if (row.AgentSettingsVersion != catalog.Version)
             throw new InvalidOperationException("Agents changed in another session. Close the editor and refresh before saving again.");
         var previous = row.AgentSettings is null ? new ProjectAgentCatalog()
@@ -64,11 +94,7 @@ public sealed class DbProjectAgentStore(IServiceScopeFactory scopes, ICurrentUse
         }
         row.AgentSettings = encryption.Protect(JsonSerializer.Serialize(catalog), Purpose);
         row.AgentSettingsVersion++;
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new InvalidOperationException("Agents changed in another session. Close the editor and refresh before saving again.");
-        }
+        await db.SaveChangesAsync(ct);
         catalog.Version++;
     }
 }

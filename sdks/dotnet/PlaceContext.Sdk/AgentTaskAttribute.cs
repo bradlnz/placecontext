@@ -9,4 +9,5 @@ public sealed class AgentTaskAttribute(string key, string instructions, string r
     public string ConnectionId { get; } = connectionId;
     public string Model { get; } = model;
     public string? AgentId { get; set; }
+	public string? AgentKey { get; set; }
 }

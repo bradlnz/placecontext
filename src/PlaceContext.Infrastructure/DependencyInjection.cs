@@ -86,7 +86,8 @@ public static class DependencyInjection
             configuration.GetSection("PlaceContext:OpenSearch"));
 
         services.AddScoped<PlaceContext.Application.Build.IBuildChatStore, Build.DbBuildChatStore>();
-        services.AddScoped<PlaceContext.Application.Build.IProjectAgentStore, Build.DbProjectAgentStore>();
+        services.AddScoped<Build.DbProjectAgentStore>();
+		services.AddScoped<PlaceContext.Application.Build.IProjectAgentStore>(provider => provider.GetRequiredService<Build.DbProjectAgentStore>());
         services.AddScoped<PlaceContext.Application.Build.IWorkflowDemoShares, Build.WorkflowDemoShares>();
         services.AddScoped<PlaceContext.Application.Build.IConversationShares, Build.ConversationShares>();
         services.AddScoped<Build.LocalCliModels>();

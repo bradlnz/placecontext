@@ -10,4 +10,5 @@ public sealed class AgentInTheLoopAttribute(string key, string instructions, str
     public string? ConnectionId { get; set; }
     public string? Model { get; set; }
     public string? AgentId { get; set; }
+	public string? AgentKey { get; set; }
 }

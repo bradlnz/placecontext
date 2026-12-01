@@ -21,7 +21,7 @@ public sealed class CodeSyncController(IDispatcher dispatcher) : ControllerBase
     {
         try
         {
-			var manifest = new CodeManifest(request.Version, request.Package, request.Jobs, request.Workflows, request.Queues);
+			var manifest = new CodeManifest(request.Version, request.Package, request.Jobs, request.Workflows, request.Queues, request.Agents);
             return Ok(await dispatcher.Send(new SyncCodeCommand(projectId, manifest, overwrite), HttpContext.RequestAborted));
         }
         catch (CodeSyncConflictException ex)
