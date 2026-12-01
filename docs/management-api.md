@@ -165,6 +165,19 @@ Permission: `projects.view`.
 
 Returns one project, or `404`. Permission: `projects.view`.
 
+### `GET /api/v1/projects/{id}/definition-inventory`
+
+An allowlisted snapshot for reviewing project, job, and workflow topology in Git.
+Requires the management API key and `projects.view`, `jobs.view`, and
+`chains.manage`. Returns `404` for an inaccessible or nonexistent project.
+The response contains `apiVersion: placecontext.io/v1`, `kind: ProjectDefinitionInventory`,
+and the scoped `project`, `jobs`, and `workflows` fields. Jobs and workflows are
+ordered by ID; stage order is preserved. No job code, environment values, prompts,
+connection credentials, condition expressions, timestamps, or run data are returned.
+
+The [PlaceContext CLI](../cli/README.md) writes this as YAML. An inventory is not an
+importable backup or an SDK code manifest.
+
 ### `POST /api/v1/projects`
 
 Registers a project. **Idempotent by `path`**: re-posting a known path returns the

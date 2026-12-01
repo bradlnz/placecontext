@@ -47,6 +47,24 @@ public sealed class ProjectsController : ControllerBase
         return project is null ? NotFound() : Ok(ProjectApiMapper.ToResponse(project));
     }
 
+	/// <summary>GET a sanitized repository inventory of the selected project's jobs and workflow topology.</summary>
+	[HttpGet("{id:guid}/definition-inventory")]
+	[Authorize(Policy = Permission.ProjectsView)]
+	[Authorize(Policy = Permission.JobsView)]
+	[Authorize(Policy = Permission.ChainsManage)]
+	public async Task<ActionResult<ProjectDefinitionInventory>> DefinitionInventory(Guid id)
+	{
+		var ct = HttpContext.RequestAborted;
+		var project = await _svc.GetProjectByIdAsync(id, ct);
+		if (project is null)
+		{
+			return NotFound();
+		}
+		var jobs = await _svc.ListJobsAsync(id, ct);
+		var workflows = await _svc.ListJobChainsAsync(id, ct);
+		return Ok(ProjectDefinitionInventoryMapper.ToResponse(project, jobs, workflows));
+	}
+
     /// <summary>
     /// POST /api/v1/projects — registers a new project. Idempotent by path: re-posting a known path
     /// returns the existing project (still 201, matching the underlying command's idempotent-create
