@@ -9,6 +9,8 @@ on:
       - "sdks/node/**"
       - "sdks/java/**"
       - "sdks/examples/orders.mjs"
+      - "sdks/examples/release-approval*"
+      - "sdks/tests/release-approval.test.mjs"
       - "sdks/examples/java/**"
   push:
     tags: ["sdk-node-v*", "sdk-java-v*"]
@@ -41,6 +43,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Test the synthetic release approval example
+        if: matrix.sdk == 'node'
+        run: node --test sdks/tests/release-approval.test.mjs
       - name: Build and verify the exact public-registry candidate
         shell: bash
         env:
