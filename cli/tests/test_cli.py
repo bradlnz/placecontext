@@ -1,0 +1,192 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = "70000000-0000-0000-0000-000000000001"
+JOB = "70000000-0000-0000-0000-000000000002"
+FLOW = "70000000-0000-0000-0000-000000000003"
+KEY = "local-test-only"
+MANIFEST = """version: 3
+package: feasibility
+jobs:
+  - key: collect
+    name: Collect evidence
+    parameters: []
+    defaults: {}
+workflows:
+  - key: feasibility
+    name: Feasibility check
+    steps:
+      - type: job
+        job: collect
+        key: collect
+        delaySeconds: 3
+        nextStep: $end
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+	def handle_request(self):
+		size = int(self.headers.get("Content-Length", 0))
+		body = json.loads(self.rfile.read(size)) if size else None
+		self.server.requests.append((self.command, self.path, self.headers.get("X-Api-Key"), body))
+		if self.command == "POST":
+			status, payload = self.server.post_result
+		elif self.path == "/healthz":
+			status, payload = 200, "ok"
+		else:
+			status, payload = self.server.get_result
+		response = json.dumps(payload).encode()
+		self.send_response(status)
+		if status == 302:
+			self.send_header("Location", "/other")
+		self.send_header("Content-Type", "application/json")
+		self.send_header("Content-Length", str(len(response)))
+		self.end_headers()
+		self.wfile.write(response)
+
+	do_GET = do_POST = handle_request
+
+	def log_message(self, *args):
+		pass
+
+
+class CliTests(unittest.TestCase):
+	def setUp(self):
+		self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+		self.server.requests = []
+		self.server.post_result = (200, {"package": "feasibility", "items": [{"status": "created"}, {"status": "unchanged"}]})
+		self.server.get_result = (200, {
+			"apiVersion": "placecontext.io/v1", "kind": "ProjectDefinitionInventory",
+			"project": {"id": PROJECT, "name": "Feasibility", "path": "/project", "authToken": "private"},
+			"jobs": [{
+				"id": JOB, "name": "Collect evidence", "mapSourceKind": "code", "retryCount": 1,
+				"retryDelaySeconds": 5, "concurrencyLimit": 4, "allowNetworkEgress": False,
+				"allowApiInvocation": False, "mapEnv": {"API_KEY": "private"}, "mapFiles": ["private"],
+			}],
+			"workflows": [{"id": FLOW, "name": "Feasibility check", "stages": [
+				{"jobIds": [JOB], "key": "collect", "nextStep": "$end", "gateKind": "wait", "delaySeconds": 3.0,
+				 "condition": "private", "connectionSecret": "private", "elseStages": [{"jobIds": [], "instructions": "private"}]}
+			]}],
+		})
+		worker = Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+		worker.start()
+		self.addCleanup(worker.join)
+		self.addCleanup(self.server.server_close)
+		self.addCleanup(self.server.shutdown)
+		directory = tempfile.TemporaryDirectory()
+		self.addCleanup(directory.cleanup)
+		self.work = Path(directory.name)
+		self.file = self.work / "manifest.yaml"
+		self.file.write_text(MANIFEST, encoding="utf-8")
+		self.env = dict(os.environ, PYTHONPATH=str(ROOT), PLACECONTEXT_API_KEY=KEY,
+						PLACECONTEXT_URL=f"http://127.0.0.1:{self.server.server_port}")
+
+	def cli(self, *args, env=None):
+		executable = os.getenv("PLACECONTEXT_TEST_EXECUTABLE")
+		if executable:
+			environment = dict(env or self.env)
+			environment.pop("PYTHONPATH", None)
+			command = [executable]
+		else:
+			environment = env or self.env
+			command = [sys.executable, "-m", "placecontext_cli"]
+		return subprocess.run([*command, *map(str, args)], cwd=self.work,
+			env=environment, text=True, capture_output=True, timeout=5)
+
+	def test_export_preserves_topology_and_excludes_all_unlisted_fields(self):
+		first = self.cli("project", "export", "--project", PROJECT)
+		second = self.cli("project", "export", "--project", PROJECT)
+		self.assertEqual(first.returncode, 0, first.stderr)
+		self.assertEqual(first.stdout, second.stdout)
+		self.assertNotIn("private", first.stdout)
+		stage = yaml.safe_load(first.stdout)["workflows"][0]["stages"][0]
+		self.assertEqual(stage["jobIds"], [JOB])
+		self.assertEqual(stage["nextStep"], "$end")
+		self.assertEqual(stage["delaySeconds"], 3)
+		self.assertEqual(stage["elseStages"], [{"jobIds": []}])
+		self.assertEqual(self.server.requests, [("GET", f"/api/v1/projects/{PROJECT}/definition-inventory", KEY, None)] * 2)
+		self.file.write_text(first.stdout, encoding="utf-8")
+		self.assertIn("for review, not apply", self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm").stderr)
+		self.assertEqual(len(self.server.requests), 2)
+
+	def test_file_export_never_overwrites_an_existing_file(self):
+		unchanged = self.file.read_text()
+		result = self.cli("project", "export", "--project", PROJECT, "--output", self.file)
+		self.assertEqual(result.returncode, 1)
+		self.assertEqual(self.file.read_text(), unchanged)
+
+	def test_auth_and_exact_target_match_are_required(self):
+		self.server.get_result[1]["project"]["id"] = JOB
+		result = self.cli("project", "export", "--project", PROJECT)
+		self.assertEqual(result.returncode, 1)
+		self.assertIn("different project", result.stderr)
+		self.env.pop("PLACECONTEXT_API_KEY")
+		self.assertIn("Set PLACECONTEXT_API_KEY", self.cli("project", "export", "--project", PROJECT).stderr)
+		self.assertEqual(len(self.server.requests), 1)
+
+	def test_validate_and_unconfirmed_apply_never_contact_the_deployment(self):
+		self.assertEqual(self.cli("code", "validate", self.file).returncode, 0)
+		result = self.cli("code", "apply", self.file, "--project", PROJECT)
+		self.assertIn("Nothing sent", result.stderr)
+		self.assertFalse(self.server.requests)
+
+	def test_apply_posts_exact_definition_and_never_forces(self):
+		result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertIn("1 created", result.stdout)
+		actual = self.server.requests[0]
+		self.assertEqual(actual, ("POST", f"/api/v1/projects/{PROJECT}/code/sync?overwrite=false", KEY, yaml.safe_load(MANIFEST)))
+
+		self.server.post_result = (409, {"error": "private-invalid-definition"})
+		result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+		self.assertEqual(result.returncode, 1)
+		self.assertIn("drift", result.stderr)
+		self.assertNotIn("private", result.stderr)
+		self.assertEqual(len(self.server.requests), 2)
+
+	def test_jobs_push_only_accepts_jobs_only_manifests(self):
+		result = self.cli("jobs", "push", self.file, "--project", PROJECT, "--confirm")
+		self.assertEqual(result.returncode, 1)
+		self.assertFalse(self.server.requests)
+		content = yaml.safe_load(MANIFEST)
+		content["workflows"] = []
+		self.file.write_text(yaml.safe_dump(content))
+		self.server.post_result = (200, {"package": "feasibility", "items": [{"status": "updated"}]})
+		self.assertEqual(self.cli("jobs", "push", self.file, "--project", PROJECT, "--confirm").returncode, 0)
+		self.assertEqual(self.server.requests[0][-1], content)
+
+	def test_unsupported_native_payload_and_ambiguous_yaml_are_rejected(self):
+		cases = (MANIFEST + "\nversion: 2", "a: &a b\nb: *a", "a: !!python/object/apply:os.system ['x']",
+				 MANIFEST.replace("defaults: {}", "defaults: {}\n    mapEnv: {API_KEY: secret}"))
+		for bad in cases:
+			with self.subTest(bad=bad):
+				self.file.write_text(bad)
+				result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+				self.assertEqual(result.returncode, 1)
+				self.assertNotIn("secret", result.stderr)
+		self.assertFalse(self.server.requests)
+
+	def test_redirects_dont_forward_credentials_and_liveness_sends_no_key(self):
+		self.server.get_result = (302, {"untrusted": "destination"})
+		self.assertEqual(self.cli("project", "export", "--project", PROJECT).returncode, 1)
+		self.assertEqual(len(self.server.requests), 1)
+		result = self.cli("deployment", "status")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertEqual(self.server.requests[1], ("GET", "/healthz", None, None))
+		self.assertEqual(self.cli("--endpoint", "http://example.test", "deployment", "status").returncode, 1)
+		self.assertEqual(len(self.server.requests), 2)
+
+
+if __name__ == "__main__":
+	unittest.main()

@@ -269,7 +269,7 @@ and persistence boundaries. See [repository conventions](CONTRIBUTING.md#design-
 | Use chat and configure models | [Dashboard chat](docs/build-chat.md) |
 | Configure decisions and execution | [Platform reference](docs/platform-reference.md) |
 | Check data quality | [Data contracts and readiness checks](docs/job-data-saas-foundation.md) |
-| Integrate with other systems | [Management API](docs/management-api.md) · [Terraform](terraform/README.md) |
+| Integrate with other systems | [CLI and repository YAML](cli/README.md) · [Management API](docs/management-api.md) · [Terraform](terraform/README.md) |
 | Run jobs inside your application | [Connected SDK workers](sdks/README.md) · [SDK examples](sdks/README.md#run-examples) |
 | Add Kubernetes workers | [Clusters and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) · [Worker networking](src/PlaceContext.Host/Wiki/worker-networking.md) |
 | Manage access | [Security and sharing](src/PlaceContext.Host/Wiki/security-and-sharing.md) · [SSO](src/PlaceContext.Host/Wiki/sso-and-oauth.md) |
