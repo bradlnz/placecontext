@@ -1,10 +1,9 @@
 use std::{future::pending, time::Duration};
 
 use placecontext_sdk::{
-	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, PlaceContextEvent,
-	ReadAccess, SourceAccess, SourceCapability, Step, WorkOutcome, Workflow, WorkflowAccess,
+	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, ReadAccess,
+	SourceAccess, SourceCapability, Step, WorkOutcome, Workflow, WorkflowAccess,
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
 	io::{AsyncReadExt, AsyncWriteExt},
@@ -593,7 +592,7 @@ async fn a_job_receives_all_preceding_workflow_data() {
 	assert_eq!(app.invoke("snapshot", json!({})).await.unwrap(), json!({}));
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 struct OrderInput {
 	customer: String,
 	approved: bool,
@@ -609,15 +608,20 @@ async fn typed_events_use_effective_input_without_changing_named_parameters() {
 		.push(Parameter::new("customer", InputType::Text, true));
 	job.defaults.insert("currency".into(), json!("AUD"));
 	job.defaults.insert("note".into(), json!("default"));
-	app.register_event_job(job, |event: PlaceContextEvent<OrderInput>| async move {
-		let OrderInput {
-			customer,
-			approved,
-			currency,
-			note,
-		} = event.data;
-		Ok(json!({"customer": customer, "approved": approved, "currency": currency, "note": note}))
-	})
+	app.register_event_job(
+		job,
+		|event: placecontext_sdk::PlaceContextEvent<OrderInput>| async move {
+			let OrderInput {
+				customer,
+				approved,
+				currency,
+				note,
+			} = event.data;
+			Ok(
+				json!({"customer": customer, "approved": approved, "currency": currency, "note": note}),
+			)
+		},
+	)
 	.unwrap();
 	let output = app
 		.invoke(
@@ -653,7 +657,7 @@ async fn typed_events_use_effective_input_without_changing_named_parameters() {
 
 #[tokio::test]
 async fn connected_typed_event_job_can_read_an_approved_query() {
-	#[derive(Deserialize)]
+	#[derive(serde::Deserialize)]
 	struct Quantity {
 		quantity: u32,
 	}
@@ -661,7 +665,7 @@ async fn connected_typed_event_job_can_read_an_approved_query() {
 	let mut app = App::new("orders").unwrap();
 	app.register_event_job_with_context(
 		Job::new("prepare"),
-		|event: PlaceContextEvent<Quantity>, data| {
+		|event: placecontext_sdk::PlaceContextEvent<Quantity>, data| {
 			Box::pin(async move {
 				let parameters = json!({"quantity": event.data.quantity});
 				let result = data
