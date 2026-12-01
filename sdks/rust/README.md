@@ -4,7 +4,7 @@ Define named jobs and workflows in Rust and run jobs inside your existing
 Tokio application with a connected worker. PlaceContext owns routing, human
 and agent decisions, and durable waits.
 
-Once released on crates.io, install this version with `cargo add placecontext-sdk@0.1.0`.
+Install the published crate with `cargo add placecontext-sdk@0.1.0`.
 To build from a local checkout instead:
 
 ```toml
@@ -64,6 +64,33 @@ compatible server before syncing. A delay can't share a step with a condition
 and does not keep a worker busy. To use Jev for an agent review, select
 `AgentProvider::Jev` in `Step::agent` and configure Jev on the server.
 
+### Define agents in code
+
+Agent profiles are available in the current source, not in the published 0.1.0
+crate. They require a PlaceContext server that supports manifest v7.
+Relationships do not grant access to tools or data. Workflow allowlists use
+keys declared in the same package. Configure model and MCP connection IDs
+only for existing project connections, when needed.
+
+```rust
+use placecontext_sdk::{AgentProfile, App, Step, Workflow, WorkflowAccess};
+
+let mut app = App::new("feasibility")?;
+let mut reviewer = AgentProfile::new("reviewer");
+reviewer.children.push("analyst".into());
+reviewer.workflow_access = WorkflowAccess::Run;
+reviewer.workflow_keys.push("review".into());
+app.register_agent_profile(reviewer)?;
+app.register_agent_profile(AgentProfile::new("analyst"))?;
+app.register_workflow(Workflow::new("review", vec![
+	Step::agent_profile("review", "Check these findings", "result", "reviewer"),
+]))?;
+assert_eq!(app.manifest()?["version"], 7);
+# Ok::<(), placecontext_sdk::Error>(())
+```
+
+Without profiles, the SDK keeps emitting the lowest compatible manifest version.
+
 Jobs receive a JSON object with supplied inputs and any declared defaults.
 Handlers should yield to the async runtime and should not spawn detached
 work that must be cancelled with the invocation. A rejected heartbeat or
@@ -72,5 +99,4 @@ reporting success. Previously completed side effects are not rolled back.
 Make external writes idempotent. Network errors are returned to the caller;
 run the worker under your application's normal supervision strategy.
 
-This initial API does not declare queues, expose a job timeout, configure
-model connection IDs directly, or implement the deployment CLI.
+This SDK does not declare queues, expose a job timeout, or implement the deployment CLI.

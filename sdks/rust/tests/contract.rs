@@ -1,7 +1,8 @@
 use std::{future::pending, time::Duration};
 
 use placecontext_sdk::{
-	AgentProvider, App, Client, END, InputType, Job, Parameter, Step, WorkOutcome, Workflow,
+	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, ReadAccess,
+	SourceAccess, SourceCapability, Step, WorkOutcome, Workflow, WorkflowAccess,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -98,6 +99,139 @@ fn rejects_invalid_routes_and_delay() {
 				.is_err()
 		);
 	}
+}
+
+#[tokio::test]
+async fn sync_sends_version_seven_agent_definitions_and_workflow_references() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("agent-catalog").unwrap();
+	let mut lead = AgentProfile::new("lead");
+	lead.name = "Lead reviewer".into();
+	lead.instructions = "Review the report".into();
+	lead.children.push("analyst".into());
+	lead.model_connection_id = Some(PROJECT.parse().unwrap());
+	lead.model = Some("review-model".into());
+	lead.workflow_access = WorkflowAccess::Run;
+	lead.workflow_keys.push("review".into());
+	lead.mcp_connection_ids.push(ID.parse().unwrap());
+	lead.source_access = SourceAccess::Read;
+	lead.source_capabilities.push(SourceCapability::Search);
+	lead.table_access = ReadAccess::Read;
+	lead.artifact_access = ReadAccess::Read;
+	app.register_agent_profile(lead).unwrap();
+	let mut analyst = AgentProfile::new("analyst");
+	analyst.parent = Some("lead".into());
+	app.register_agent_profile(analyst).unwrap();
+	app.register_workflow(Workflow::new(
+		"review",
+		vec![Step::agent_profile("review", "Review findings", "result", "lead").delay_seconds(10)],
+	))
+	.unwrap();
+	let server = tokio::spawn(async move {
+		let body = respond(&server, "code/sync", 200, json!({})).await;
+		assert_eq!(
+			body,
+			json!({
+				"version": 7, "package": "agent-catalog", "jobs": [],
+				"agents": [
+					{
+						"key": "analyst", "name": "analyst", "instructions": "", "parentKey": "lead",
+						"workflowAccess": "none", "tableAccess": "none", "sourceAccess": "none",
+						"artifactAccess": "none", "workflowKeys": [], "mcpConnectionIds": [], "sourceCapabilities": [],
+					},
+					{
+						"key": "lead", "name": "Lead reviewer", "instructions": "Review the report",
+						"modelConnectionId": PROJECT, "model": "review-model", "workflowAccess": "run",
+						"tableAccess": "read", "sourceAccess": "read", "artifactAccess": "read",
+						"workflowKeys": ["review"], "mcpConnectionIds": [ID], "sourceCapabilities": ["search"],
+					},
+				],
+				"workflows": [{
+					"key": "review", "name": "review", "steps": [{
+						"type": "agentInput", "agentProvider": "automatic", "instructions": "Review findings",
+						"responseField": "result", "agentKey": "lead", "key": "review", "nextStep": "$end", "delaySeconds": 10,
+					}],
+				}],
+			})
+		);
+	});
+	client.sync(&app, false).await.unwrap();
+	server.await.unwrap();
+}
+
+#[test]
+fn rejects_invalid_agent_relationships_and_workflow_references() {
+	fn profile(key: &str, parent: Option<&str>, children: &[&str]) -> AgentProfile {
+		let mut profile = AgentProfile::new(key);
+		profile.parent = parent.map(String::from);
+		profile.children = children.iter().copied().map(String::from).collect();
+		profile
+	}
+	for (profiles, expected) in [
+		(vec![profile("lead", Some("lead"), &[])], "cycles"),
+		(
+			vec![
+				profile("lead", Some("analyst"), &[]),
+				profile("analyst", Some("lead"), &[]),
+			],
+			"cycles",
+		),
+		(vec![profile("lead", None, &["missing"])], "declared"),
+		(
+			vec![
+				profile("lead", None, &["analyst"]),
+				profile("analyst", Some("other"), &[]),
+				profile("other", None, &[]),
+			],
+			"Conflicting",
+		),
+		(
+			vec![AgentProfile::new("lead"), AgentProfile::new("Lead")],
+			"unique names",
+		),
+	] {
+		let mut app = App::new("catalog").unwrap();
+		for profile in profiles {
+			app.register_agent_profile(profile).unwrap();
+		}
+		assert!(app.manifest().unwrap_err().to_string().contains(expected));
+	}
+
+	let mut app = App::new("catalog").unwrap();
+	app.register_workflow(Workflow::new(
+		"review",
+		vec![Step::agent_profile(
+			"review",
+			"Review findings",
+			"result",
+			"lead",
+		)],
+	))
+	.unwrap();
+	assert!(
+		app.manifest()
+			.unwrap_err()
+			.to_string()
+			.contains("Unknown agent profile")
+	);
+	let mut lead = AgentProfile::new("lead");
+	lead.workflow_keys.push("missing".into());
+	assert!(app.register_agent_profile(lead.clone()).is_err());
+	lead.workflow_access = WorkflowAccess::Read;
+	app.register_agent_profile(lead).unwrap();
+	assert!(
+		app.manifest()
+			.unwrap_err()
+			.to_string()
+			.contains("references a workflow")
+	);
+	assert!(
+		app.register_agent_profile(AgentProfile::new("lead"))
+			.is_err()
+	);
+	let mut invalid_model = AgentProfile::new("analyst");
+	invalid_model.model = Some("review-model".into());
+	assert!(app.register_agent_profile(invalid_model).is_err());
 }
 
 #[tokio::test]

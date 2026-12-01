@@ -102,7 +102,7 @@ idempotent where required.
 ## Connect your application with an SDK
 
 Keep business logic in your application and use PlaceContext to coordinate it. SDK workers are
-available in the source tree for **.NET, Python, Node.js, Ruby and Java**. They run inside your
+available in the source tree for **.NET, Python, Node.js, Ruby, Java and Rust**. They run inside your
 application or service, separately from the Kubernetes workers that execute isolated container jobs.
 
 1. **Declare and sync.** Define jobs, steps and human or agent actions in code. Sync the definitions
@@ -117,15 +117,16 @@ Steps can use string keys and explicit next targets. A condition can skip a step
 to a named alternative. Existing numbered workflows still run in order. Cancellation is
 cooperative: your application code must honour the cancellation signal.
 
-**Availability:** Install [.NET SDK 0.2.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0)
-or [Ruby SDK 0.2.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.2.0).
-Build the remaining SDKs locally from this repository. For named routes, use a PlaceContext server
-that supports SDK manifest version 2. Upgrade all API and workflow executor instances before
-syncing workflows with named routes.
+**Public packages:** [.NET 0.3.0 on NuGet](https://www.nuget.org/packages/PlaceContext.Sdk/0.3.0),
+[Ruby 0.3.0 on RubyGems](https://rubygems.org/gems/placecontext/versions/0.3.0), and
+[Rust 0.1.0 on crates.io](https://crates.io/crates/placecontext-sdk/0.1.0).
+See the [SDK guide](sdks/README.md#packages) for local builds. Named routes require a server that
+supports SDK manifest version 2. Code-defined agents require manifest version 7 throughout the
+installation.
 
-### .NET SDK 0.2.0
+### .NET SDK 0.3.0
 
-In a .NET 10 console project, install with `dotnet add package PlaceContext.Sdk --version 0.2.0`. Put this in `Program.cs`:
+In a .NET 10 console project, install with `dotnet add package PlaceContext.Sdk --version 0.3.0`. Put this in `Program.cs`:
 
 ```csharp
 using PlaceContext.Sdk;
@@ -146,9 +147,9 @@ public sealed class Orders
 
 Inspect the generated workflow with `dotnet run -- manifest`.
 
-### Ruby SDK 0.2.0
+### Ruby SDK 0.3.0
 
-With Ruby 3.1+, run `gem install placecontext -v 0.2.0` and save this as `orders.rb`. The worker
+With Ruby 3.1+, run `gem install placecontext -v 0.3.0` and save this as `orders.rb`. The worker
 prepares the order; PlaceContext pauses the workflow for a human answer. Named steps require SDK 0.2.0 or newer
 and a server that supports manifest version 2.
 
@@ -171,10 +172,9 @@ APP.run
 
 Run `ruby orders.rb manifest` to inspect the definitions locally without a server. See the
 [full Ruby example](sdks/examples/orders.rb) and [worker setup](sdks/README.md#run-examples)
-to sync and execute it. To start runs through a queue on SDK 0.2.0, create the queue in PlaceContext
-and point it at the synced workflow. Declarative SDK queues are not part of 0.2.0.
+to sync and execute it. Ruby 0.3.0 can also [define workflows and queues in code](sdks/ruby/README.md).
 
-[SDK setup and local packages](sdks/README.md) · [Runnable examples](sdks/README.md#run-examples)
+[SDK setup and local packages](sdks/README.md) · [Code-defined agents](sdks/README.md#declare-project-agents-as-code) · [Runnable examples](sdks/README.md#run-examples)
 
 ## Jev reviews
 
@@ -308,7 +308,7 @@ Industry examples are illustrative patterns. The Website Enquiry walkthrough use
 | `src/PlaceContext.Infrastructure` | EF Core persistence, queues, model clients, workload runners and storage adapters. |
 | `src/PlaceContext.Host` | ASP.NET Core host, Blazor UI, management API, MCP and authentication endpoints. |
 | `src/PlaceContext.DesktopAgent` | Guest agent for browser/desktop automation. |
-| `sdks` | Connected application workers for .NET, Python, Node.js, Ruby and Java. |
+| `sdks` | Connected application workers for .NET, Python, Node.js, Ruby, Java and Rust. |
 | `tests` | Layer-specific tests, browser checks and deployment checks. |
 | `deploy` | Release installers, Kubernetes resources and VM setup. |
 
