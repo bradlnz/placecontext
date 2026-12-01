@@ -67,6 +67,8 @@ revokes queued submissions and stops active runs, including human/agent waits.
 SDK workers receive cancellation on heartbeat (409) and signal application code;
 application cancellation is cooperative. Cancellation requests are idempotent.
 
+See [SDK project data reads](sdk-tenant-data.md) for the opt-in named-query capability.
+
 ## Authentication
 
 Two independent schemes exist. A request can only use the scheme(s) an endpoint

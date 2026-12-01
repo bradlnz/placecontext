@@ -1,12 +1,17 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PlaceContext.Application.CodeSync;
+using PlaceContext.Application.Access;
+using PlaceContext.Application.Access.Models;
+using PlaceContext.Application.Auth;
+using PlaceContext.Application.Tenancy;
 using PlaceContext.Application.Secrets;
 using PlaceContext.Application.Workload;
 using PlaceContext.Infrastructure.Persistence;
 
 namespace PlaceContext.Infrastructure.CodeSync;
-public sealed class EfSdkWorkQueue(AppDbContext db, IDataEncryptor encryption) : ISdkWorkQueue
+public sealed class EfSdkWorkQueue(AppDbContext db, IDataEncryptor encryption,
+	ICurrentUser? currentUser = null, IPermissionService? permissions = null, ISdkDataQueryPolicy? dataPolicy = null) : ISdkWorkQueue
 {
     private const string Purpose = "sdk.invocation.v1";
     public async Task<Guid> EnqueueAsync(WorkloadRunRequest request, CancellationToken ct)
@@ -18,12 +23,27 @@ public sealed class EfSdkWorkQueue(AppDbContext db, IDataEncryptor encryption) :
             throw new ArgumentException("Sync this SDK package before executing functions.");
         }
 
+		// Polling uses a management service principal. Only an entitled, real initiating member may authorize data reads.
+		Guid? readerId = null;
+		if (currentUser is { IsAuthenticated: true } && currentUser.UserId != Guid.Empty
+			&& currentUser.UserId != TrustedServicePrincipals.ManagementApiUserId && permissions is not null
+			&& dataPolicy?.HasGrant(project, request.SdkPackage!, request.SdkFunction!) == true)
+		{
+			var effective = await permissions.GetEffectivePermissionsAsync(ct);
+			if (effective.Contains(Permission.JobsRun) && effective.Contains(Permission.DataRead)
+				&& await db.Users.AnyAsync(user => user.Id == currentUser.UserId
+					&& user.Email != TrustedServicePrincipals.LocalOperatorEmail, ct))
+			{
+				readerId = currentUser.UserId;
+			}
+		}
         var row = new SdkInvocationRow
         {
             Id = Guid.NewGuid(),
             ProjectId = project,
             Package = request.SdkPackage!,
             Function = request.SdkFunction!,
+			DataReaderUserId = readerId,
             CorrelationId = request.CorrelationId,
             Input = encryption.Protect(request.StdinPayload, Purpose),
             CreatedAt = DateTimeOffset.UtcNow,

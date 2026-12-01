@@ -304,6 +304,10 @@ public static class DependencyInjection
         // Job / JobRun repositories.
         services.AddScoped<IJobRepository, EfJobRepository>();
         services.AddScoped<Application.CodeSync.ISdkWorkQueue, CodeSync.EfSdkWorkQueue>();
+		services.AddScoped<Application.CodeSync.ISdkInvocationDataAccess, CodeSync.EfSdkInvocationDataAccess>();
+		services.AddScoped<Application.CodeSync.ISdkDataQueryPolicy, CodeSync.ConfiguredSdkDataQueryPolicy>();
+		services.Configure<Application.CodeSync.SdkDataQueryOptions>(
+			configuration.GetSection(Application.CodeSync.SdkDataQueryOptions.SectionName));
         services.AddScoped<Application.CodeSync.ICodeSyncStore, CodeSync.EfCodeSyncStore>();
         services.AddScoped<IJobRunRepository, EfJobRunRepository>();
         services.AddScoped<IJobRunHeartbeat, Scheduling.DbJobRunHeartbeat>();
@@ -416,6 +420,7 @@ public static class DependencyInjection
         services.AddScoped<ProjectData.SqlProjectDataStore>();
         services.AddScoped<IProjectDataStore>(sp => sp.GetRequiredService<ProjectData.SqlProjectDataStore>());
         services.AddScoped<IProjectDataReader>(sp => sp.GetRequiredService<ProjectData.SqlProjectDataStore>());
+		services.AddScoped<Application.CodeSync.ISdkProjectDataReader>(sp => sp.GetRequiredService<ProjectData.SqlProjectDataStore>());
 
         // Cluster page: node inventory + fleet-master admin (promote / join codes over Tailscale).
         // Same in-cluster vs local detection as the workload runner above.
