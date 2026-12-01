@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace PlaceContext.Sdk;
 
@@ -10,7 +11,8 @@ public sealed class PlaceContextApp
 {
     private readonly string package;
     private SdkConfig? _config;
-    private readonly List<(string Key, string Workflow, StepAttribute Step)> _placements = [];
+    private readonly List<Placement> _placements = [];
+    private sealed record Placement(string Key, string Workflow, StepAttribute Step);
 
     public PlaceContextApp(string package, SdkConfig? config = null)
     {
@@ -81,7 +83,7 @@ public sealed class PlaceContextApp
             foreach (var placement in method.GetCustomAttributes<StepAttribute>())
             {
                 if (workflow is null) { throw new ArgumentException("Step methods require a [Workflow] class."); }
-                _placements.Add((key, workflow.Key, placement));
+                _placements.Add(new(key, workflow.Key, placement));
             }
             switch (declarations[0])
             {
@@ -154,6 +156,64 @@ public sealed class PlaceContextApp
         return "json";
     }
 
+    private static IEnumerable<string> Successors(StepAttribute step)
+        => new[] { step.NextStep, step.ElseStep }.OfType<string>().Where(k => k != "$end").Distinct(StringComparer.Ordinal);
+
+    private static Placement[] OrderNamedSteps(Placement[] steps)
+    {
+        var byKey = new Dictionary<string, Placement>(StringComparer.Ordinal);
+        foreach (var placement in steps)
+        {
+            var step = placement.Step;
+            if (step.Key is null || !Regex.IsMatch(step.Key, @"\A[A-Za-z][A-Za-z0-9_.-]{0,119}\z")
+                || !byKey.TryAdd(step.Key, placement))
+            {
+                throw new ArgumentException("Named workflows require every step to have a unique key and no numeric order.");
+            }
+            if (step.ElseStep is not null && string.IsNullOrWhiteSpace(step.When))
+            {
+                throw new ArgumentException("ElseStep requires When.");
+            }
+        }
+        var incoming = byKey.Keys.ToDictionary(k => k, _ => 0, StringComparer.Ordinal);
+        foreach (var placement in steps)
+        {
+            foreach (var target in Successors(placement.Step))
+            {
+                if (!incoming.TryGetValue(target, out var count))
+                {
+                    throw new ArgumentException($"Unknown next step: {target}");
+                }
+                incoming[target] = count + 1;
+            }
+        }
+        var ready = new SortedSet<string>(incoming.Where(e => e.Value == 0).Select(e => e.Key), StringComparer.Ordinal);
+        if (ready.Count != 1)
+        {
+            throw new ArgumentException("Named workflows require one starting step.");
+        }
+        var ordered = new List<Placement>(steps.Length);
+        while (ready.Count != 0)
+        {
+            var key = ready.Min!;
+            ready.Remove(key);
+            var placement = byKey[key];
+            ordered.Add(placement);
+            foreach (var target in Successors(placement.Step))
+            {
+                if (--incoming[target] == 0)
+                {
+                    ready.Add(target);
+                }
+            }
+        }
+        if (ordered.Count != steps.Length)
+        {
+            throw new ArgumentException("Named workflows cannot contain cycles.");
+        }
+        return ordered.ToArray();
+    }
+
     public JsonObject Manifest()
     {
         if (_placements.Any(p => !_workflows.ContainsKey(p.Workflow)))
@@ -163,22 +223,44 @@ public sealed class PlaceContextApp
         var workflows = new JsonArray();
         foreach (var (key, attribute) in _workflows)
         {
-            var steps = _placements.Where(p => p.Workflow == key).OrderBy(p => p.Step.Order).ToArray();
-            if (steps.Length == 0 || steps.Any(p => p.Step.Order < 1) || steps.Select(p => p.Step.Order).Distinct().Count() != steps.Length)
+            var steps = _placements.Where(p => p.Workflow == key).ToArray();
+            if (steps.Any(p => p.Step.Key is not null))
             {
-                throw new ArgumentException($"Workflow '{key}' requires steps with unique positive orders.");
+                steps = OrderNamedSteps(steps);
+            }
+            else
+            {
+                if (steps.Length == 0 || steps.Any(p => p.Step.Order < 1)
+                    || steps.Select(p => p.Step.Order).Distinct().Count() != steps.Length)
+                {
+                    throw new ArgumentException($"Workflow '{key}' requires steps with unique positive orders.");
+                }
+                if (steps.Any(p => p.Step.NextStep is not null || p.Step.ElseStep is not null))
+                {
+                    throw new ArgumentException("Routing requires a named step.");
+                }
+                steps = steps.OrderBy(p => p.Step.Order).ToArray();
             }
             var definitions = new JsonArray();
             foreach (var (stepKey, _, step) in steps)
             {
                 var definition = _steps[stepKey]!.DeepClone().AsObject();
                 definition["when"] = step.When;
+                if (step.Key is not null)
+                {
+                    definition["key"] = step.Key;
+                    definition["nextStep"] = step.NextStep ?? "$end";
+                    if (!string.IsNullOrWhiteSpace(step.When))
+                    {
+                        definition["elseStep"] = step.ElseStep ?? "$end";
+                    }
+                }
                 definitions.Add(definition);
             }
             workflows.Add(new JsonObject { ["key"] = key, ["name"] = attribute.Name ?? key,
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
-        return new JsonObject { ["version"] = 1, ["package"] = package,
+        return new JsonObject { ["version"] = _placements.Any(p => p.Step.Key is not null) ? 2 : 1, ["package"] = package,
             ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
     }
 

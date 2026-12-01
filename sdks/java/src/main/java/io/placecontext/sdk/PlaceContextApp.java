@@ -146,23 +146,76 @@ public final class PlaceContextApp {
         return value;
     }
 
+    private static Set<String> successors(Step step) {
+        Set<String> targets = new HashSet<>();
+        for (String target : List.of(step.nextStep(), step.elseStep()))
+            if (!target.isEmpty() && !target.equals("$end")) targets.add(target);
+        return targets;
+    }
+
+    private static List<Placement> orderNamedSteps(List<Placement> placements) {
+        Map<String, Placement> byKey = new HashMap<>();
+        for (Placement p : placements) {
+            Step step = p.step();
+            if (step.value() != 0 || !step.key().matches("[A-Za-z][A-Za-z0-9_.-]{0,119}")
+                || byKey.putIfAbsent(step.key(), p) != null)
+                throw new IllegalArgumentException("Named workflows require every step to have a unique key and no numeric order");
+            if (!step.elseStep().isEmpty() && step.when().isBlank())
+                throw new IllegalArgumentException("elseStep requires when");
+        }
+        Map<String, Integer> incoming = new HashMap<>();
+        byKey.keySet().forEach(key -> incoming.put(key, 0));
+        for (Placement p : placements) {
+            for (String target : successors(p.step())) {
+                if (!incoming.containsKey(target)) throw new IllegalArgumentException("Unknown next step: " + target);
+                incoming.merge(target, 1, Integer::sum);
+            }
+        }
+        Queue<String> ready = new PriorityQueue<>();
+        incoming.forEach((key, count) -> { if (count == 0) ready.add(key); });
+        if (ready.size() != 1) throw new IllegalArgumentException("Named workflows require one starting step");
+        List<Placement> ordered = new ArrayList<>();
+        while (!ready.isEmpty()) {
+            Placement p = byKey.get(ready.remove());
+            ordered.add(p);
+            for (String target : successors(p.step())) {
+                if (incoming.merge(target, -1, Integer::sum) == 0) ready.add(target);
+            }
+        }
+        if (ordered.size() != placements.size()) throw new IllegalArgumentException("Named workflows cannot contain cycles");
+        return ordered;
+    }
+
     public JsonObject manifest() throws ReflectiveOperationException {
-        JsonObject result = new JsonObject(); result.addProperty("version", 1); result.addProperty("package", packageName);
+        JsonObject result = new JsonObject(); result.addProperty("version", placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1); result.addProperty("package", packageName);
         JsonArray jobDefinitions = new JsonArray(); jobs.values().forEach(job -> jobDefinitions.add(job.definition().deepCopy()));
         JsonArray workflowDefinitions = new JsonArray();
         if (placements.stream().anyMatch(p -> !workflows.containsKey(p.workflow())))
             throw new IllegalArgumentException("A step references an undeclared workflow");
         for (Function workflow : workflows.values()) {
             String key = workflow.definition().get("key").getAsString();
-            List<Placement> ordered = placements.stream().filter(p -> p.workflow().equals(key))
-                .sorted(Comparator.comparingInt(p -> p.step().value())).toList();
-            if (ordered.isEmpty() || ordered.stream().anyMatch(p -> p.step().value() < 1)
-                || ordered.stream().map(p -> p.step().value()).distinct().count() != ordered.size())
-                throw new IllegalArgumentException("Workflow '" + key + "' requires steps with unique positive orders");
+            List<Placement> ordered = placements.stream().filter(p -> p.workflow().equals(key)).toList();
+            if (ordered.stream().anyMatch(p -> !p.step().key().isEmpty())) {
+                ordered = orderNamedSteps(ordered);
+            } else {
+                if (ordered.isEmpty() || ordered.stream().anyMatch(p -> p.step().value() < 1)
+                    || ordered.stream().map(p -> p.step().value()).distinct().count() != ordered.size())
+                    throw new IllegalArgumentException("Workflow '" + key + "' requires steps with unique positive orders");
+                if (ordered.stream().anyMatch(p -> !p.step().nextStep().isEmpty() || !p.step().elseStep().isEmpty()))
+                    throw new IllegalArgumentException("Routing requires a named step");
+                ordered = ordered.stream().sorted(Comparator.comparingInt(p -> p.step().value())).toList();
+            }
             JsonArray definitions = new JsonArray();
             for (Placement placement : ordered) {
                 JsonObject step = steps.get(placement.key()).deepCopy();
-                if (!placement.step().when().isEmpty()) step.addProperty("when", placement.step().when());
+                Step metadata = placement.step();
+                if (!metadata.when().isEmpty()) step.addProperty("when", metadata.when());
+                if (!metadata.key().isEmpty()) {
+                    step.addProperty("key", metadata.key());
+                    step.addProperty("nextStep", metadata.nextStep().isEmpty() ? "$end" : metadata.nextStep());
+                    if (!metadata.when().isBlank())
+                        step.addProperty("elseStep", metadata.elseStep().isEmpty() ? "$end" : metadata.elseStep());
+                }
                 definitions.add(step);
             }
             JsonObject definition = workflow.definition().deepCopy(); definition.add("steps", definitions); workflowDefinitions.add(definition);

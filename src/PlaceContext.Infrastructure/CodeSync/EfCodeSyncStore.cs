@@ -121,7 +121,10 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                     var stageJobs = stages.Select(stage => stage.JobIds).ToArray();
                     var gates = stages.Select(stage => stage.Gate).ToArray();
                     var actions = stages.Select(stage => stage.Action).ToArray();
-                    var saved = exists ? await updateWorkflow.HandleAsync(new(id, workflow.Name, workflow.Description, [], stageJobs, gates, actions), ct) : await createWorkflow.HandleAsync(new(projectId, workflow.Name, workflow.Description, [], stageJobs, gates, actions), ct);
+                    var routings = stages.Select(stage => stage.Routing).ToArray();
+                    var saved = exists
+                        ? await updateWorkflow.HandleAsync(new(id, workflow.Name, workflow.Description, [], stageJobs, gates, actions, StageRoutings: routings), ct)
+                        : await createWorkflow.HandleAsync(new(projectId, workflow.Name, workflow.Description, [], stageJobs, gates, actions, StageRoutings: routings), ct);
                     id = saved.Id;
                     var row = await db.JobChains.AsNoTracking().SingleAsync(item => item.Id == id && item.ProjectId == projectId, ct);
                     entries.RemoveAll(entry => entry.Kind == "workflow" && entry.Key == workflow.Key);

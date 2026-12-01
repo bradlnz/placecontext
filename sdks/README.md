@@ -22,32 +22,48 @@ await app.ServeAsync(ct: stoppingToken);
 [Workflow("order")]
 public class Orders
 {
-    [Job("prepare"), Step(1)]
+    [Job("prepare"), Step("prepare", NextStep = "approval")]
     public static object Prepare(string customer = "Ada", int quantity = 2)
         => new { customer, quantity };
 
     [HumanInTheLoop("approval", "Approve this order?", "approved", ResponseType = "yesNo")]
-    [Step(2)]
+    [Step("approval", NextStep = "complete")]
     public static void Approval() { }
 
-    [Job("complete"), Step(3, When = "eq:approved:true")]
+    [Job("complete"), Step("complete", When = "eq:approved:true", NextStep = "$end", ElseStep = "decline")]
     public static async Task<object> Complete(CancellationToken cancellation, string customer = "Ada", bool approved = false)
     {
         await Task.Delay(100, cancellation);
         return new { customer, approved, status = "complete" };
     }
+
+    [Job("decline"), Step("decline", NextStep = "$end")]
+    public static object Decline(string customer = "Ada")
+        => new { customer, approved = false, status = "declined" };
 }
 ```
 
-The **class attribute's value defines the workflow name/key** (`order`), and therefore the invocation path `workflows/order`. `Name` optionally changes its UI display label. Methods supply action type, order and optional condition. There is no separate step list or workflow method. Orders must be positive and unique within a workflow; reflection/declaration order does not affect execution. Jobs without a step remain independently callable.
+The workflow class sets the invocation key (`workflows/order`). Each named step declares a unique string key and the next step. `When` is evaluated against workflow context **before** the action runs. If it is true, the action runs and follows `NextStep` after success. If it is false, the action is skipped and follows `ElseStep`. `ElseStep` is not an error handler. In the example, approval completes the order and skips `decline`, while rejection skips `complete` and runs `decline`.
 
-`[HumanInTheLoop]`, `[AgentInTheLoop]` and `[AgentTask]` declare platform actions; their method bodies are not executed. Human/agent responses become context for later jobs. External agents wait for a response; automatic agent actions use the configured platform model connection and policies. `[Step(3, When = "eq:approved:true")]` uses the existing platform condition syntax.
+### Named steps across SDKs
 
-.NET accepts static methods or `Register<Orders>(instance)` for application services. Python uses `@app.workflow("order")` on a class and `@app.step(1)` with action decorators on static methods. Java uses `@Workflow("order")` on a class and `@Step(1)` on methods. Native JavaScript and Ruby use class metadata registration (`app.workflow('order', Orders)`) and ordered action declarations on class members, without a compiler or experimental decorators. See [examples](examples).
+| SDK | Step declaration |
+| --- | --- |
+| .NET | `[Step("complete", When = "eq:approved:true", NextStep = "$end", ElseStep = "decline")]` |
+| Python | `@app.step("complete", when="eq:approved:true", next_step="$end", else_step="decline")` |
+| Node.js | Action options: `{ stepKey: 'complete', when: 'eq:approved:true', nextStep: '$end', elseStep: 'decline' }` |
+| Ruby | Action options: `step_key: 'complete', when_condition: 'eq:approved:true', next_step: '$end', else_step: 'decline'` |
+| Java | `@Step(key="complete", when="eq:approved:true", nextStep="$end", elseStep="decline")` |
+
+Targets are case-sensitive step keys in the same workflow, not job keys or UI labels. Use `$end` to finish. A named step without a next target ends on success; a skipped named step without an else target also ends. The graph must have one entry, inferred from incoming routes, and no cycles. Declaration or reflection order does not control named execution. A workflow uses either named steps or numbered steps; both styles can coexist in one app. Numbered steps still run in ascending order and preserve existing conditional-skip behavior.
+
+Packages with named workflows send manifest version 2. Upgrade every PlaceContext API instance and workflow executor before syncing them. Older servers reject version 2, and older executors cannot load saved named steps. Before rolling back to an older server, drain active runs and remove the named workflow definitions or explicitly sync verified version 1 replacements. Apps with only numbered workflows continue to send version 1.
+
+`[HumanInTheLoop]`, `[AgentInTheLoop]` and `[AgentTask]` declare platform actions; their method bodies are not executed. Human and agent responses become context for later steps. Jobs without a workflow step remain independently callable. See the runnable [examples](examples).
 
 ## Packages
 
-Version 0.1.0 packages are buildable and locally installable. Registry publication is a separate release step; these names are not yet advertised as published.
+Version 0.2.0 packages are buildable and locally installable. Registry publication is a separate release step; these names are not yet advertised as published.
 
 | Runtime | Package manager / package | Configuration |
 | --- | --- | --- |
@@ -70,22 +86,22 @@ Artifacts and SHA-256 checksums appear under `sdks/dist`. The script never publi
 
 ```sh
 # Local consumer installation examples
-pip install sdks/dist/pypi/placecontext-0.1.0-py3-none-any.whl
-npm install ./sdks/dist/npm/placecontext-sdk-0.1.0.tgz
-gem install --local sdks/dist/rubygems/placecontext-0.1.0.gem
-dotnet add package PlaceContext.Sdk --version 0.1.0 --source /absolute/path/to/sdks/dist/nuget
+pip install sdks/dist/pypi/placecontext-0.2.0-py3-none-any.whl
+npm install ./sdks/dist/npm/placecontext-sdk-0.2.0.tgz
+gem install --local sdks/dist/rubygems/placecontext-0.2.0.gem
+dotnet add package PlaceContext.Sdk --version 0.2.0 --source /absolute/path/to/sdks/dist/nuget
 ```
 
 For Java, add the `file:///absolute/path/to/sdks/dist/maven` repository alongside Maven Central (for Gson), then use the dependency in Maven or Gradle:
 
 ```xml
 <dependency>
-  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.1.0</version>
+  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.2.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.placecontext:placecontext-sdk:0.1.0'
+implementation 'io.placecontext:placecontext-sdk:0.2.0'
 ```
 
 ## Invoke paths and cancel runs
@@ -132,7 +148,7 @@ ruby sdks/examples/orders.rb worker http://localhost:7700 "$PROJECT_ID"
 # then run java -cp "$JAVA_SDK_CLASSPATH" Orders worker URL PROJECT_ID.
 ```
 
-Each worker syncs definitions then handles one function at a time. Run more instances for concurrency. Start workers explicitly in application lifecycle code. The order example has an external-agent text review and a Yes/No human approval; `cancellation` waits until cancelled or its timer ends.
+Each worker syncs definitions then handles one function at a time. Run more instances for concurrency. Start workers explicitly in application lifecycle code. The order example branches after an external-agent text review and a Yes/No human approval; `cancellation` waits until cancelled or its timer ends.
 
 CLI commands also include `manifest`, `sync URL PROJECT_ID [--overwrite]`, `worker URL PROJECT_ID [--once]`, and local-only `invoke FUNCTION` (JSON stdin). `invoke-path URL PROJECT_ID PATH` accepts JSON input; `status URL PROJECT_ID` and `cancel URL PROJECT_ID` accept the returned reference on stdin.
 
@@ -144,7 +160,7 @@ The SDK uses outbound authenticated HTTP requests; it needs no inbound port. It 
 
 Workers heartbeat every two seconds, with a 45-second lease. Cancelled, expired or superseded leases cannot complete work. Identical completion acknowledgements are idempotent. Expired work is not automatically redelivered because a disconnected function may already have produced side effects. Explicit retries require idempotent application behavior. Transport failures stop the worker so its supervisor can restart it.
 
-The initial workflow model supports sequential jobs and human/agent actions with conditions. Python supports sync functions/coroutines, .NET sync methods/Tasks, Node promises, Ruby callables and Java values/CompletionStage results.
+Workflows support sequential or named conditional routes between jobs and human/agent actions. Python supports sync functions/coroutines, .NET sync methods/Tasks, Node promises, Ruby callables and Java values/CompletionStage results.
 
 ## Verification
 

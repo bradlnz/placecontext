@@ -16,5 +16,6 @@ public sealed record UpdateJobChainCommand(
     IReadOnlyList<ChainGate?>? StageGates = null,
     IReadOnlyList<ChainAction?>? StageActions = null,
     DateTimeOffset? ExpectedUpdatedAt = null,
-    IReadOnlyList<StepExecutionPolicy?>? StagePolicies = null)
+    IReadOnlyList<StepExecutionPolicy?>? StagePolicies = null,
+    IReadOnlyList<ChainStageRouting?>? StageRoutings = null)
     : ICommand<JobChainView>;

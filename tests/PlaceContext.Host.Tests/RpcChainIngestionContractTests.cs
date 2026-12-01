@@ -79,8 +79,9 @@ public sealed class RpcChainIngestionContractTests
         var program = Source("src/PlaceContext.Host/Program.cs");
 
         Assert.Contains("AgentAuthenticationDefaults.SchemeName", artifacts);
-        Assert.Contains("app.MapMcp(\"/mcp\")", program);
-        Assert.Contains("AuthenticationSchemes = AgentAuthenticationDefaults.SchemeName", program);
+        Assert.Contains("app.MapMcp(\"/mcp\").RequireAuthorization(new AuthorizationPolicyBuilder(AgentAuthenticationDefaults.SchemeName)", program);
+        Assert.Contains(".RequireAuthenticatedUser()", program);
+        Assert.Contains(".RequireAssertion(context => AgentAuthenticationDefaults.CanAccessMcp(context.User))", program);
         Assert.Contains("Permission.ArtifactsView", artifacts);
     }
 

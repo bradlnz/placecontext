@@ -216,7 +216,28 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
             ? chainRun.FinalOutput
             : command.InputPayload; // first/resumed stage input
         await SaveContextAsync(chainRun, payload, ct);
-        var flatIndex = chain.Stages.Take(startStageIndex).Sum(stage => stage.ExecutionCount);
+        var stageOffsets = new int[chain.Stages.Count + 1];
+        var stageKeys = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < chain.Stages.Count; index++)
+        {
+            stageOffsets[index + 1] = stageOffsets[index] + chain.Stages[index].ExecutionCount;
+            if (chain.Stages[index].Routing?.Key is { } key) stageKeys.Add(key, index);
+        }
+        var flatIndex = stageOffsets[startStageIndex];
+
+        int Advance(int currentStage, string? target)
+        {
+            if (target is null) return currentStage + 1;
+            var destination = target == ChainStageRouting.End ? chain.Stages.Count : stageKeys[target];
+            // Forward-only validated at definition load. Mark skipped history now, including when
+            // the chosen destination next suspends for input or the run is subsequently cancelled.
+            for (var index = stageOffsets[currentStage + 1]; index < stageOffsets[destination]; index++)
+            {
+                if (chainRun.Steps[index].Status == ChainStepStatus.Pending)
+                    chainRun.MarkStepFinished(index, null, ChainStepStatus.Skipped, _clock.UtcNow);
+            }
+            return destination;
+        }
 
         // A repeat continuation resumes at its own marker, then starts a fresh pass including gates.
         if (command.ResumeFromStageIndex is not null
@@ -229,10 +250,13 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
             status = ChainRunStatus.Succeeded;
         }
 
-        for (var stageIndex = startStageIndex; stageIndex < chain.Stages.Count; stageIndex++)
+        string? nextStep = null;
+        for (var stageIndex = startStageIndex; stageIndex < chain.Stages.Count; stageIndex = Advance(stageIndex, nextStep))
         {
             if (await IsCancelledAsync(chainRun.Id, ct)) { status = ChainRunStatus.Cancelled; break; }
             var stage = chain.Stages[stageIndex];
+            flatIndex = stageOffsets[stageIndex];
+            nextStep = stage.Routing?.NextStep;
 
             // ── Evaluate gate before the stage ────────────────────────────────────────────────
             // The continuation is scheduled only after this gate has already evaluated. Skipping
@@ -240,7 +264,7 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
             if (stage.Gate is { } gate
                 && !(command.ResumeFromStageIndex == stageIndex && stageIndex == startStageIndex))
             {
-                if (stage.Gate is ConditionGate && string.IsNullOrWhiteSpace(payload))
+                if (stage.Gate is ConditionGate && stage.Routing is null && string.IsNullOrWhiteSpace(payload))
                 {
                     payload = await ResolvePreviousRunPayloadAsync(chain.Id, command.ResumeFromStageIndex, ct);
                 }
@@ -270,6 +294,7 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
                 }
                 if (!gateResult.Proceed)
                 {
+                    nextStep = stage.Routing?.ElseStep;
                     if (stage.Gate is ConditionGate { ElseBranch: { Count: > 0 } elseBranch })
                     {
                         // Condition false: skip this stage and execute the branch stages in-place.
