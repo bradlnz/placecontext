@@ -1,0 +1,59 @@
+name: Stage npm and Maven SDK packages
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/sdk-node-java-stage.yml"
+      - "sdks/stage-registry.py"
+      - "sdks/node/**"
+      - "sdks/java/**"
+      - "sdks/examples/orders.mjs"
+      - "sdks/examples/java/**"
+  push:
+    tags: ["sdk-node-v*", "sdk-java-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    name: Verify and stage the ${{ matrix.sdk }} SDK
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(startsWith(github.ref, 'refs/tags/sdk-node-v') && '["node"]' || startsWith(github.ref, 'refs/tags/sdk-java-v') && '["java"]' || '["node","java"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.sdk == 'node'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: matrix.sdk == 'java'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build and verify the exact public-registry candidate
+        shell: bash
+        env:
+          SDK: ${{ matrix.sdk }}
+        run: |
+          set -euo pipefail
+          tag=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          python3 sdks/stage-registry.py "$SDK" "$RUNNER_TEMP/sdk-candidate" "$tag"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: placecontext-${{ matrix.sdk }}-${{ github.sha }}
+          path: ${{ runner.temp }}/sdk-candidate/
+          if-no-files-found: error
