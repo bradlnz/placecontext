@@ -10,7 +10,10 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/bradlnz/placecontext</RepositoryUrl>
     <PackageProjectUrl>https://github.com/bradlnz/placecontext</PackageProjectUrl>
-    <Description>Code-first jobs and workflows for PlaceContext</Description>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <Description>Define jobs and workflows in .NET and execute them with connected workers in PlaceContext.</Description>
+    <PackageTags>placecontext;workflow;automation;connected-worker</PackageTags>
+    <PackageReleaseNotes>Adds named next steps and conditional routing. Named workflows require a PlaceContext server that supports SDK manifest version 2; numbered workflows remain supported.</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup>
     <None Include="LICENSE" Pack="true" PackagePath="/" />

@@ -1,0 +1,30 @@
+name: Stage .NET SDK NuGet package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Pack and verify the SDK using a fresh NuGet consumer
+        run: python3 sdks/stage-nuget.py "$RUNNER_TEMP/nuget-candidate"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: placecontext-nuget-${{ github.sha }}
+          path: ${{ runner.temp }}/nuget-candidate/*
+          if-no-files-found: error
