@@ -61,6 +61,22 @@ Packages with named workflows send manifest version 2. Upgrade every PlaceContex
 
 `[HumanInTheLoop]`, `[AgentInTheLoop]` and `[AgentTask]` declare platform actions; their method bodies are not executed. Human and agent responses become context for later steps. Jobs without a workflow step remain independently callable. See the runnable [examples](examples).
 
+### Delay before a named step
+
+Attach a delay to the step that should start later, not to the step that dispatches it. The server persists the run's wake time and resumes the same run; the SDK worker does not sleep or hold a slot.
+
+| SDK | Delay example |
+| --- | --- |
+| .NET | `[Step("settle", DelaySeconds = 300, NextStep = "report")]` |
+| Python | `@app.step("settle", delay_seconds=300, next_step="report")` |
+| Node.js | Action options: `{ stepKey: 'settle', delaySeconds: 300, nextStep: 'report' }` |
+| Ruby | Action options: `step_key: 'settle', delay_seconds: 300, next_step: 'report'` |
+| Java | `@Step(key="settle", delaySeconds=300, nextStep="report")` |
+
+Use a positive whole number of seconds. A step cannot have both a delay and a `When` condition. Apply the condition to a preceding step and route to the delayed step only on the desired branch. A delay is **not** a job execution timeout or a deadline for an agent or a human to respond.
+
+Apps declaring a delay send manifest version 3 and require a compatible PlaceContext server. Apps without delays still send version 1 or 2.
+
 ## Packages
 
 [PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.

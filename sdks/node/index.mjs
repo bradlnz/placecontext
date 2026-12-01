@@ -65,9 +65,9 @@ export class App {
   cancel(run) { return this.#request('code/cancel', run); }
   getRun(run) { return this.#request('code/status', run); }
 
-  #place(key, { order, when, stepKey, nextStep, elseStep } = {}) {
+  #place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds } = {}) {
     if (stepKey === undefined && (nextStep !== undefined || elseStep !== undefined)) throw new Error("Routing requires stepKey");
-    if (order !== undefined || stepKey !== undefined) this.#placements.push({ key, order, when, stepKey, nextStep, elseStep });
+	if (order !== undefined || stepKey !== undefined || delaySeconds !== undefined) this.#placements.push({ key, order, when, stepKey, nextStep, elseStep, delaySeconds });
   }
 
   #register(key, step) {
@@ -78,26 +78,26 @@ export class App {
     return reference;
   }
 
-  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, order, when, stepKey, nextStep, elseStep } = {}) {
+  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, order, when, stepKey, nextStep, elseStep, delaySeconds } = {}) {
     const step = this.#register(key, { type: 'job', job: key });
-    this.#place(key, { order, when, stepKey, nextStep, elseStep });
+    this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds });
     this.#jobs.set(key, { fn, definition: { key, name, description, parameters, defaults } });
     return step;
   }
 
-  human(key, { instructions, responseField, responseType = 'text', order, when, stepKey, nextStep, elseStep }) {
-    this.#place(key, { order, when, stepKey, nextStep, elseStep });
+  human(key, { instructions, responseField, responseType = 'text', order, when, stepKey, nextStep, elseStep, delaySeconds }) {
+    this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds });
     return this.#register(key, { type: 'humanInput', instructions, responseField, responseType, agentProvider: 'external' });
   }
 
-  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, order, when, stepKey, nextStep, elseStep }) {
-    this.#place(key, { order, when, stepKey, nextStep, elseStep });
+  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, order, when, stepKey, nextStep, elseStep, delaySeconds }) {
+    this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds });
     return this.#register(key, { type: 'agentInput', instructions, responseField, agentProvider, connectionId, model, agentId });
   }
 
-  agentTask(key, { instructions, responseField, connectionId, model, agentId, order, when, stepKey, nextStep, elseStep }) {
+  agentTask(key, { instructions, responseField, connectionId, model, agentId, order, when, stepKey, nextStep, elseStep, delaySeconds }) {
     if (!connectionId || !model) throw new Error('Agent tasks require connectionId and model');
-    this.#place(key, { order, when, stepKey, nextStep, elseStep });
+    this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds });
     return this.#register(key, { type: 'agentTask', instructions, responseField, connectionId, model, agentId, agentProvider: 'automatic' });
   }
 
@@ -117,7 +117,13 @@ export class App {
 
   manifest() {
     if (this.#placements.some(p => !this.#workflows.has(p.workflow))) throw new Error('A step references an undeclared workflow');
-    return { version: this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1, package: this.package,
+	for (const { delaySeconds, stepKey, when } of this.#placements) {
+		if (delaySeconds !== undefined && (!Number.isInteger(delaySeconds) || delaySeconds < 1
+			|| delaySeconds > 2147483647 || stepKey === undefined || when != null))
+			throw new Error('A positive delaySeconds requires a named step without when');
+	}
+	const version = this.#placements.some(p => p.delaySeconds !== undefined) ? 3 : this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1;
+    return { version, package: this.package,
       jobs: [...this.#jobs.values()].map(({ definition }) => definition),
       workflows: [...this.#workflows.values()].map(w => {
         const placements = this.#placements.filter(p => p.workflow === w.key);
@@ -125,6 +131,7 @@ export class App {
           return { ...w, steps: namedWorkflowSteps(placements).map(p => ({
             ...this.#steps.get(p.key), key: p.stepKey, nextStep: p.nextStep ?? '$end', when: p.when,
             ...(p.when?.trim() ? { elseStep: p.elseStep ?? '$end' } : {}),
+			...(p.delaySeconds === undefined ? {} : { delaySeconds: p.delaySeconds }),
           })) };
         }
         placements.sort((a, b) => a.order - b.order);

@@ -246,6 +246,12 @@ public sealed class PlaceContextApp
             {
                 var definition = _steps[stepKey]!.DeepClone().AsObject();
                 definition["when"] = step.When;
+				if (step.DelaySeconds != 0)
+				{
+					if (step.DelaySeconds < 0 || step.Key is null || step.When is not null)
+						throw new ArgumentException("A positive DelaySeconds requires a named step without When.");
+					definition["delaySeconds"] = step.DelaySeconds;
+				}
                 if (step.Key is not null)
                 {
                     definition["key"] = step.Key;
@@ -260,7 +266,8 @@ public sealed class PlaceContextApp
             workflows.Add(new JsonObject { ["key"] = key, ["name"] = attribute.Name ?? key,
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
-        return new JsonObject { ["version"] = _placements.Any(p => p.Step.Key is not null) ? 2 : 1, ["package"] = package,
+		var version = _placements.Any(p => p.Step.DelaySeconds != 0) ? 3 : _placements.Any(p => p.Step.Key is not null) ? 2 : 1;
+        return new JsonObject { ["version"] = version, ["package"] = package,
             ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
     }
 

@@ -65,39 +65,39 @@ module PlaceContext
       step
     end
 
-    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, &block)
+    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, &block)
       callable ||= block
       raise ArgumentError, 'Job needs a callable' unless callable.respond_to?(:call)
       step = register(key, { type: 'job', job: key.to_s })
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
       @jobs[key.to_s] = [callable, { key: key.to_s, name: name, description: description, parameters: parameters,
         defaults: defaults }]
       step
     end
 
-    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
+    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
       register(key, { type: 'humanInput', instructions: instructions, responseField: response_field,
         responseType: response_type, agentProvider: 'external' })
     end
 
-    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
+    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
       register(key, { type: 'agentInput', instructions: instructions, responseField: response_field,
         agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step)
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
       register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
         agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil)
+    def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
       if step_key.nil? && (!next_step.nil? || !else_step.nil?)
         raise ArgumentError, 'Routing requires step_key'
       end
-      @placements << [key.to_s, nil, order, condition, step_key, next_step, else_step] unless order.nil? && step_key.nil?
+      @placements << [key.to_s, nil, order, condition, step_key, next_step, else_step, delay_seconds] unless order.nil? && step_key.nil? && delay_seconds.nil?
     end
 
     def named_workflow_steps(placements)
@@ -148,6 +148,12 @@ module PlaceContext
 
     def manifest
       raise ArgumentError, 'A step references an undeclared workflow' if @placements.any? { |p| !@workflows.key?(p[1]) }
+	  @placements.each do |_, _, _, condition, step_key, _, _, delay_seconds|
+		next if delay_seconds.nil?
+		unless delay_seconds.is_a?(Integer) && delay_seconds.between?(1, 2_147_483_647) && !step_key.nil? && condition.nil?
+		  raise ArgumentError, 'A positive delay_seconds requires a named step without when_condition'
+		end
+	  end
       workflows = @workflows.values.map do |w|
         placements = @placements.select { |p| p[1] == w[:key] }
         named = placements.any? { |p| !p[4].nil? }
@@ -160,16 +166,18 @@ module PlaceContext
           end
           ordered = placements.sort_by { |p| p[2] }
         end
-        w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step|
+        w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step, delay_seconds|
           definition = @steps.fetch(key).merge(when: condition)
           if named
             definition.merge!(key: step_key, nextStep: next_step || '$end')
             definition[:elseStep] = else_step || '$end' unless condition.to_s.strip.empty?
+			definition[:delaySeconds] = delay_seconds unless delay_seconds.nil?
           end
           definition
         end)
       end
-      { version: (@placements.any? { |p| !p[4].nil? } ? 2 : 1), package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
+	  version = @placements.any? { |p| !p[7].nil? } ? 3 : (@placements.any? { |p| !p[4].nil? } ? 2 : 1)
+      { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
     end
 
     def request(path, payload)

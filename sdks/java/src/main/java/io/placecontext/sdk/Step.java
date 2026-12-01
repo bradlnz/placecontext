@@ -10,4 +10,5 @@ public @interface Step {
     String nextStep() default "";
     String elseStep() default "";
     String when() default "";
+	int delaySeconds() default 0;
 }

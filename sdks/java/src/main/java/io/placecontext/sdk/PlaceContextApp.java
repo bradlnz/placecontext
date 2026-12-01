@@ -187,7 +187,9 @@ public final class PlaceContextApp {
     }
 
     public JsonObject manifest() throws ReflectiveOperationException {
-        JsonObject result = new JsonObject(); result.addProperty("version", placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1); result.addProperty("package", packageName);
+		int version = placements.stream().anyMatch(p -> p.step().delaySeconds() != 0) ? 3
+			: placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1;
+        JsonObject result = new JsonObject(); result.addProperty("version", version); result.addProperty("package", packageName);
         JsonArray jobDefinitions = new JsonArray(); jobs.values().forEach(job -> jobDefinitions.add(job.definition().deepCopy()));
         JsonArray workflowDefinitions = new JsonArray();
         if (placements.stream().anyMatch(p -> !workflows.containsKey(p.workflow())))
@@ -210,6 +212,11 @@ public final class PlaceContextApp {
                 JsonObject step = steps.get(placement.key()).deepCopy();
                 Step metadata = placement.step();
                 if (!metadata.when().isEmpty()) step.addProperty("when", metadata.when());
+				if (metadata.delaySeconds() != 0) {
+					if (metadata.delaySeconds() < 0 || metadata.key().isEmpty() || !metadata.when().isEmpty())
+						throw new IllegalArgumentException("A positive delaySeconds requires a named step without when");
+					step.addProperty("delaySeconds", metadata.delaySeconds());
+				}
                 if (!metadata.key().isEmpty()) {
                     step.addProperty("key", metadata.key());
                     step.addProperty("nextStep", metadata.nextStep().isEmpty() ? "$end" : metadata.nextStep());

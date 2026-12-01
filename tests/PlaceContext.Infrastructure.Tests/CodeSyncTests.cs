@@ -179,6 +179,20 @@ public sealed class CodeSyncTests
                     editor.HandleAsync(new UpdateJobChainCommand(graph.Id, graph.Name, null, graph.StepJobIds)));
                 Assert.Contains("Update it through SDK code sync", blocked.Message);
             }
+			var delayedSteps = routed.Workflows[0].Steps.ToArray();
+			delayedSteps[1] = delayedSteps[1] with { DelaySeconds = 300 };
+			var delayed = routed with { Version = 3, Workflows = [routed.Workflows[0] with { Steps = delayedSteps }] };
+			Assert.Equal("updated", (await Sync(delayed)).Items[1].Status);
+			Assert.All((await Sync(delayed)).Items, item => Assert.Equal("unchanged", item.Status));
+			await using (var reload = Db())
+			{
+				var graph = await new EfJobChainRepository(reload).GetByIdAsync(first.Items[1].Id);
+				Assert.NotNull(graph);
+				Assert.Equal(TimeSpan.FromMinutes(5), Assert.IsType<WaitGate>(graph.Stages[1].Gate).Duration);
+				Assert.Equal("complete", graph.Stages[1].Routing!.NextStep);
+				Assert.IsType<LoopChainAction>(graph.Stages[1].Action);
+			}
+
             // A later legacy sync may explicitly replace the graph, but ordinary UI edits cannot drop routes.
             Assert.Equal("updated", (await Sync(manifest)).Items[1].Status);
 
