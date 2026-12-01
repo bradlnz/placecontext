@@ -444,12 +444,12 @@ export function mountChat(viewId, receiver) {
     }
   };
   const observer = new MutationObserver((records) => {
-    // Monaco repaints while scrolling or selecting; only chat content should advance the thread.
+    // Editor repaints and tool disclosures must not scroll the user away from the result.
     if (
       following && !messages.closest?.('.dashboard-landing') &&
       records.some((record) => {
         const element = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-        return !element?.closest('.run-output');
+        return !element?.closest('.run-output, [data-run-output-disclosure]');
       })
     ) {
       messages.scrollTop = messages.scrollHeight;

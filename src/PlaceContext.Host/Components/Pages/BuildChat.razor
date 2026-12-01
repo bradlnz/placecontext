@@ -73,6 +73,8 @@
                 </div>
             }
             <div hidden="@Vm.ShowRunLogs" class="chat-messages" role="log" aria-label="Chat messages" aria-live="polite" aria-busy="@(Vm.Busy || Vm.Submitting ? "true" : "false")">
+                @if (!Vm.ShowRunLogs)
+                {
                 @if (!Vm.Loading && Vm.Conversation.Messages.Count == 0)
                 {
                     <div class="chat-welcome">
@@ -129,8 +131,10 @@
                         }
                     </div>
                 }
+                var messageIndex = 0;
                 @foreach (var message in Vm.Conversation.Messages.OfType<System.Text.Json.Nodes.JsonNode>())
                 {
+                    var messageKey = (Vm.Conversation.Id, messageIndex++);
                     var role = BuildChatViewModel.Role(message);
                     if (role == "tool")
                     {
@@ -142,11 +146,14 @@
                                 <button type="button" class="result-item" @onclick="() => Vm.OpenPreviewAsync(item)"><AppIcon Kind="@(item.Kind == "job" ? "code" : item.Kind == "artifact" ? "file" : "chain")" /><span>@item.Name<small>Open @(item.Kind == "workflow-run" ? "run" : item.Kind == "workflow" ? "workflow" : item.Kind == "artifact" ? "artifact" : "job")</small></span><AppIcon Kind="arrow-right" /></button>
                             }
                         </div>
-                        <details class="tool-result"><summary><AppIcon Kind="logs" /> Action result</summary><RunOutput Value="@(Vm.Presentation.Json(BuildChatViewModel.Text(message)))" Label="Action result JSON" /></details>
+                        <RunOutputDisclosure CssClass="tool-result" @key="messageKey">
+                            <Summary><AppIcon Kind="logs" /> Action result</Summary>
+                            <ChildContent><RunOutput Value="@(Vm.Presentation.Json(BuildChatViewModel.Text(message)))" Label="Action result JSON" /></ChildContent>
+                        </RunOutputDisclosure>
                     }
                     else
                     {
-                        <article class="chat-message @role">
+                        <article class="chat-message @role" @key="messageKey">
                             <div class="message-author"><span>@if (role == "user") { <AppIcon Kind="human" /> } else { <AssistantAvatar /> }</span><strong>@(role == "user" ? "You" : "Assistant")</strong></div>
                             @if (BuildChatViewModel.JsonReply(message) is { } json)
                             { <RunOutput Value="@json" Label="Assistant JSON response" /> }
@@ -170,7 +177,13 @@
                             @if (message["dashboard_action"]?.ToString() == "choose_workflow")
                             { <button type="button" class="dcbtn" disabled="@Vm.NavigationLocked" @onclick="Vm.StartWorkflowChatAsync">Choose a workflow</button> }
                             @foreach (var url in BuildChatViewModel.ImageUrls(message)) { <img class="message-image" src="@url" alt="Image attached to your message" /> }
-                            @foreach (var call in BuildChatViewModel.Calls(message)) { <details class="tool-call"><summary><AppIcon Kind="agent" /> @(call["function"]?["name"])</summary><RunOutput Value="@(Vm.Presentation.Json(call["function"]?["arguments"]?.ToString() ?? ""))" Label="Tool arguments JSON" /></details> }
+                            @foreach (var call in BuildChatViewModel.Calls(message))
+                            {
+                                <RunOutputDisclosure CssClass="tool-call">
+                                    <Summary><AppIcon Kind="agent" /> @(call["function"]?["name"])</Summary>
+                                    <ChildContent><RunOutput Value="@(Vm.Presentation.Json(call["function"]?["arguments"]?.ToString() ?? ""))" Label="Tool arguments JSON" /></ChildContent>
+                                </RunOutputDisclosure>
+                            }
                             @if (BuildChatViewModel.Text(message).Length > 0)
                             {
                                 <div class="message-actions" role="group" aria-label="@(role == "user" ? "Your message actions" : "Assistant message actions")">
@@ -202,6 +215,7 @@
                         <span>@(Vm.Submitting ? "Sending your message" : Vm.Conversation.Status == BuildRunStatus.Queued ? "Waiting for the assistant" : "Assistant is working")</span>
                         <span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
                     </div>
+                }
                 }
             </div>
             <div hidden="@Vm.ShowRunLogs" class="chat-bottom">
@@ -406,7 +420,7 @@
                 }
                 else
                 {
-                <div class="workspace-content">
+                <div class="workspace-content" @key="Vm.Conversation.Id">
                     @if (!Vm.Conversation.Messages.OfType<System.Text.Json.Nodes.JsonNode>().Any(message => BuildChatViewModel.Role(message) == "tool"))
                     {
                         <div class="workspace-empty">
@@ -425,7 +439,10 @@
                             @foreach (var item in Vm.ResultItems(message))
                                 { <button type="button" class="result-item" @onclick="() => Vm.OpenPreviewAsync(item)"><AppIcon Kind="@(item.Kind == "job" ? "code" : "chain")" /><span>@item.Name<small>Open @(item.Kind == "workflow-run" ? "run" : item.Kind == "workflow" ? "canvas" : "job")</small></span><AppIcon Kind="arrow-right" /></button> }
                             </div>
-                            <details class="tool-result"><summary><AppIcon Kind="logs" /> Action result</summary><RunOutput Value="@(Vm.Presentation.Json(BuildChatViewModel.Text(message)))" Label="Action result JSON" /></details>
+                            <RunOutputDisclosure CssClass="tool-result">
+                                <Summary><AppIcon Kind="logs" /> Action result</Summary>
+                                <ChildContent><RunOutput Value="@(Vm.Presentation.Json(BuildChatViewModel.Text(message)))" Label="Action result JSON" /></ChildContent>
+                            </RunOutputDisclosure>
                         }
                     }
                 </div>

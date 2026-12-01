@@ -61,6 +61,7 @@ public sealed partial class JobChainsViewModel
     }
     private CancellationTokenSource? _pollCts;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private Dictionary<Guid, string> _runRevisions = new();
 
     private static IReadOnlyList<(string Path, string Value)> FlattenContext(string? json)
     {
@@ -410,9 +411,9 @@ public sealed partial class JobChainsViewModel
         {
             await _svc.CancelChainRunAsync(chainRunId);
             Message = "Workflow run cancellation requested.";
-            if (OpenRun?.Id == chainRunId && OpenRun is { } run)
+            if (EditChainId is { } chainId)
             {
-                await RefreshRunsAsync(run.ChainId);
+                await RefreshRunsAsync(chainId);
             }
         }
         catch (Exception ex)
@@ -549,105 +550,142 @@ public sealed partial class JobChainsViewModel
         NotifyStateChanged();
     }
 
-    private async Task RefreshRunsAsync(Guid chainId, Guid? pendingChainRunId = null)
+    private async Task RefreshRunsAsync(Guid chainId, Guid? pendingChainRunId = null, CancellationToken ct = default)
     {
         var version = _pageVersion;
-        await _refreshLock.WaitAsync();
+        var changed = false;
+        bool Current() => !ct.IsCancellationRequested && version == _pageVersion && EditChainId == chainId;
+        await _refreshLock.WaitAsync(ct);
         try
         {
-            if (version != _pageVersion || EditChainId != chainId)
+            if (!Current())
             {
                 return;
             }
-            var runs = await _svc.ListChainRunsAsync(chainId);
-            if (version != _pageVersion || EditChainId != chainId)
+
+            var rows = await _svc.PollChainRunsAsync(chainId, _runRevisions, ct);
+            if (!Current())
             {
                 return;
             }
-            ChainRuns = runs;
+
+            var cached = ChainRuns?.ToDictionary(run => run.Id) ?? new();
+            var runs = new List<ChainRunView>(rows.Count);
+            var revisions = new Dictionary<Guid, string>(rows.Count);
+            foreach (var row in rows)
+            {
+                var run = row.Run ?? cached.GetValueOrDefault(row.Id);
+                if (run is null || run.ProjectId != ProjectId || run.ChainId != chainId)
+                {
+                    continue;
+                }
+                runs.Add(run);
+                if (row.Revision is { } revision)
+                {
+                    revisions[row.Id] = revision;
+                }
+            }
+            changed = ChainRuns is null || !ChainRuns.SequenceEqual(runs);
+            if (changed)
+            {
+                ChainRuns = runs;
+            }
+            _runRevisions = revisions;
+
+            var targetId = pendingChainRunId ?? PendingChainRunId;
+            if (targetId is { } pending)
+            {
+                var pendingRun = runs.FirstOrDefault(run => run.Id == pending);
+                if (pendingRun is not null)
+                {
+                    changed |= await UpdateOpenRunAsync(pendingRun);
+                    if (!Current())
+                    {
+                        return;
+                    }
+                    _pendingSubmissionId = null;
+                    FollowNewest = true;
+                    if (IsTerminal(pendingRun.Status))
+                    {
+                        PendingChainRunId = null;
+                        PendingChainId = null;
+                        changed = true;
+                    }
+                }
+                if (pendingRun is null && _pendingSubmissionId is { } receiptId && _submissions is not null)
+                {
+                    var receipt = await _submissions.GetAsync(receiptId, ct);
+                    if (!Current())
+                    {
+                        return;
+                    }
+                    if (receipt is null || receipt.Status is "Failed" or "Expired" or "Cancelled")
+                    {
+                        Message = receipt?.Error ?? "This queued workflow could not be started.";
+                        PendingChainRunId = null;
+                        PendingChainId = null;
+                        _pendingSubmissionId = null;
+                        changed = true;
+                    }
+                }
+            }
+            if (targetId is null && OpenRun is { } current && runs.FirstOrDefault(run => run.Id == current.Id) is { } latest)
+            {
+                changed |= await UpdateOpenRunAsync(latest);
+            }
+            if (!Current())
+            {
+                return;
+            }
+
+            // Check after updating the selected run so a replaced input request invalidates old confirmation.
             if (PendingHumanAnswer is not null && !HumanConfirmationCurrent)
             {
                 ClearHumanConfirmation();
+                changed = true;
             }
-            var targetId = pendingChainRunId ?? PendingChainRunId;
-            async Task SelectRunAsync()
+            if (PendingChainRunId is not null || OpenRun is { } open && !IsTerminal(open.Status))
             {
-                if (targetId is { } pending)
-                {
-                    async Task SelectPendingRunAsync()
-                    {
-                        if (ChainRuns.FirstOrDefault(r => r.Id == pending) is { } pendingRun)
-                        {
-                            OpenRun = pendingRun;
-                            _pendingSubmissionId = null;
-                            FollowNewest = true;
-                            await RefreshStepOutputAsync(pendingRun);
-                            NavigateToWorkflow(pendingRun.ChainId, pendingRun.Id, "runs");
-                            if (!IsTerminal(pendingRun.Status))
-                            {
-                                StartPolling(chainId);
-                            }
-                            if (IsTerminal(pendingRun.Status))
-                            {
-                                PendingChainRunId = null;
-                                PendingChainId = null;
-                            }
-                            return;
-                        }
-                        if (_pendingSubmissionId is { } receiptId && _submissions is not null)
-                        {
-                            var receipt = await _submissions.GetAsync(receiptId);
-                            if (receipt is null || receipt.Status is "Failed" or "Expired" or "Cancelled")
-                            {
-                                Message = receipt?.Error ?? "This queued workflow could not be started.";
-                                PendingChainRunId = null;
-                                PendingChainId = null;
-                                _pendingSubmissionId = null;
-                            }
-                        }
-                    }
-                    await SelectPendingRunAsync();                    // Keep polling until a queued run appears or the submission fails.
-                    if (PendingChainRunId is not null)
-                    {
-                        StartPolling(chainId);
-                    }
-                    return;
-                }
-                if (OpenRun is { } current)
-                {
-                    var updated = ChainRuns.FirstOrDefault(r => r.Id == current.Id);
-                    if (updated is not null)
-                    {
-                        OpenRun = updated;
-                        await RefreshStepOutputAsync(updated);
-                        if (!IsTerminal(updated.Status))
-                        {
-                            StartPolling(chainId);
-                        }
-                    }
-                }
+                StartPolling(chainId);
             }
-            await SelectRunAsync();
-            // If the pending run is terminal and no longer needed, clear it.
-            if (
-                PendingChainRunId is { } stillPending
-                && ChainRuns.FirstOrDefault(r => r.Id == stillPending) is { } sp
-                && IsTerminal(sp.Status)
-            )
+
+            async Task<bool> UpdateOpenRunAsync(ChainRunView latest)
             {
-                PendingChainRunId = null;
-                PendingChainId = null;
+                var previous = OpenRun;
+                var runChanged = !ReferenceEquals(previous, latest);
+                if (runChanged)
+                {
+                    OpenRun = latest;
+                }
+
+                // Job logs can change independently of the parent workflow while a job is running.
+                // Keep them live, but do not repeatedly reload terminal output during an idle poll.
+                var liveJob = StepRunDetail is { Status: "Queued" or "Running" };
+                var retry = StepOutputError is not null || SelectedStepRunId.HasValue && StepRunDetail is null;
+                if (runChanged || liveJob || retry)
+                {
+                    await RefreshStepOutputAsync(latest, ct);
+                }
+                if (Current() && targetId == latest.Id && previous?.Id != latest.Id)
+                {
+                    NavigateToWorkflow(latest.ChainId, latest.Id, "runs");
+                }
+                return runChanged || liveJob || retry;
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch { }
         finally
         {
             _refreshLock.Release();
         }
-        NotifyStateChanged();
+        if (changed && Current())
+        {
+            NotifyStateChanged();
+        }
     }
 
-    private async Task RefreshStepOutputAsync(ChainRunView run)
+    private async Task RefreshStepOutputAsync(ChainRunView run, CancellationToken ct = default)
     {
         var logSteps = ExecutionStep is null ? LogSteps : ExecutionLogSteps;
         var runId = SelectedStepRunId;
@@ -676,8 +714,8 @@ public sealed partial class JobChainsViewModel
 
         try
         {
-            var detail = await _svc.GetJobRunAsync(runId.Value);
-            if (SelectedStepRunId != runId || OpenRun?.Id != run.Id)
+            var detail = await _svc.GetJobRunAsync(runId.Value, ct);
+            if (ct.IsCancellationRequested || SelectedStepRunId != runId || OpenRun?.Id != run.Id)
             {
                 return;
             }
@@ -687,7 +725,7 @@ public sealed partial class JobChainsViewModel
         catch
         {
             // Keep the last good output visible through a transient refresh failure.
-            if (SelectedStepRunId == runId)
+            if (!ct.IsCancellationRequested && SelectedStepRunId == runId && OpenRun?.Id == run.Id)
             {
                 StepOutputError = "Log refresh failed. Showing the last available output; retrying while the run is active.";
             }
@@ -696,44 +734,40 @@ public sealed partial class JobChainsViewModel
 
     private void StartPolling(Guid chainId)
     {
-        if (_pollCts is not null)
+        if (Volatile.Read(ref _pollCts) is not null)
         {
             return;
         }
-        _pollCts = new CancellationTokenSource();
-        var ct = _pollCts.Token;
-        _ = Task.Run(
-            async () =>
+        var source = new CancellationTokenSource();
+        var ct = source.Token;
+        if (Interlocked.CompareExchange(ref _pollCts, source, null) is not null)
+        {
+            source.Dispose();
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
             {
                 while (!ct.IsCancellationRequested)
                 {
                     await Task.Delay(1000, ct).ConfigureAwait(false);
-                    if (ct.IsCancellationRequested)
+                    await RefreshRunsAsync(chainId, ct: ct);
+                    if (PendingChainRunId is null && (OpenRun is null || IsTerminal(OpenRun.Status)))
                     {
                         break;
                     }
-                    try
-                    {
-                        await RefreshRunsAsync(chainId);
-                        if (
-                            PendingChainRunId is null
-                            && OpenRun is { } open
-                            && IsTerminal(open.Status)
-                        )
-                        {
-                            break;
-                        }
-                    }
-                    catch { }
                 }
-                if (_pollCts is not null && _pollCts.Token == ct)
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            finally
+            {
+                if (ReferenceEquals(Interlocked.CompareExchange(ref _pollCts, null, source), source))
                 {
-                    _pollCts.Dispose();
-                    _pollCts = null;
+                    source.Dispose();
                 }
-            },
-            ct
-        );
+            }
+        });
     }
 
     private static bool IsTerminal(string status) =>
@@ -741,8 +775,8 @@ public sealed partial class JobChainsViewModel
 
     private void StopPolling()
     {
-        _pollCts?.Cancel();
-        _pollCts?.Dispose();
-        _pollCts = null;
+        var source = Interlocked.Exchange(ref _pollCts, null);
+        source?.Cancel();
+        source?.Dispose();
     }
 }

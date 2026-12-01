@@ -78,6 +78,34 @@ public sealed class WorkflowRouteTests
         Assert.Single(navigation.Visits);
     }
 
+    [Fact]
+    public async Task Runs_reuses_unchanged_snapshots_and_evicts_runs_outside_history()
+    {
+        var chain = Chain();
+        var run = Run(chain);
+        var store = new Dispatcher(chain, run);
+        var vm = new JobChainsViewModel(new PlaceContextService(store, null!, null!, null!),
+            null!, new Permissions(), new Navigation(Path(chain) + "/runs"));
+
+        await vm.LoadPageAsync(chain.ProjectId, chain.Id, view: "runs");
+        Assert.Same(run, Assert.Single(vm.ChainRuns!));
+        await vm.SwitchToRunsTabAsync();
+        Assert.Same(run, Assert.Single(vm.ChainRuns!));
+        Assert.Equal(1, store.DetailReads);
+
+        store.Run = run with { Status = "AwaitingInput" };
+        store.Revision = "2";
+        await vm.SwitchToRunsTabAsync();
+        Assert.Equal("AwaitingInput", Assert.Single(vm.ChainRuns!).Status);
+        Assert.Equal(1, vm.RunsAwaitingInput);
+        Assert.Equal(2, store.DetailReads);
+
+        store.Run = null;
+        await vm.SwitchToRunsTabAsync();
+        Assert.Empty(vm.ChainRuns!);
+        Assert.Equal(0, vm.RunsAwaitingInput);
+    }
+
     private static string Path(JobChainView chain) => $"/project/{chain.ProjectId}/workflows/{chain.Id}";
 
     [Fact]
@@ -153,13 +181,31 @@ public sealed class WorkflowRouteTests
 
     private sealed class Dispatcher(JobChainView chain, ChainRunView? run) : IDispatcher
     {
+        public ChainRunView? Run { get; set; } = run;
+        public string Revision { get; set; } = "1";
+        public int DetailReads { get; private set; }
+
+        private ChainRunPollView[] Poll(PollChainRunsQuery query)
+        {
+            if (Run is not { } snapshot)
+            {
+                return [];
+            }
+            if (query.KnownRevisions.TryGetValue(snapshot.Id, out var known) && known == Revision)
+            {
+                return [new(snapshot.Id, Revision, null)];
+            }
+            DetailReads++;
+            return [new(snapshot.Id, Revision, snapshot)];
+        }
+
         public Task<T> Send<T>(ICommand<T> command, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<T> Query<T>(IQuery<T> query, CancellationToken ct = default) => Task.FromResult((T)(query switch
         {
             ListJobChainsQuery => (object)new[] { chain },
             ListJobsQuery => Array.Empty<JobView>(),
-            ListChainRunsQuery => run is null ? Array.Empty<ChainRunView>() : new[] { run },
-            GetChainRunQuery => run!,
+            PollChainRunsQuery poll => Poll(poll),
+            GetChainRunQuery => Run!,
             _ => throw new NotSupportedException(query.GetType().Name)
         }));
     }
