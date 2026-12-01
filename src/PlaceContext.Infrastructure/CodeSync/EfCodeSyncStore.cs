@@ -10,9 +10,10 @@ using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
 using PlaceContext.Application.Jobs;
 using PlaceContext.Infrastructure.Persistence;
+using PlaceContext.Infrastructure.Build;
 
 namespace PlaceContext.Infrastructure.CodeSync;
-public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCommand, JobView> createJob, ICommandHandler<UpdateJobCommand, JobView> updateJob, ICommandHandler<CreateJobChainCommand, JobChainView> createWorkflow, ICommandHandler<UpdateJobChainCommand, JobChainView> updateWorkflow, IChainQueueService queues) : ICodeSyncStore
+public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCommand, JobView> createJob, ICommandHandler<UpdateJobCommand, JobView> updateJob, ICommandHandler<CreateJobChainCommand, JobChainView> createWorkflow, ICommandHandler<UpdateJobChainCommand, JobChainView> updateWorkflow, IChainQueueService queues, DbProjectAgentStore? agentStore = null) : ICodeSyncStore
 {
     private sealed record Entry(string Kind, string Key, Guid Id, string DesiredHash, string AppliedHash);
     public async Task EnsureProjectAccessAsync(Guid projectId, CancellationToken ct)
@@ -86,6 +87,10 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                 }
             }
 
+			var agentIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
+			var definitions = manifest.Agents ?? [];
+			foreach (var agent in definitions)
+				agentIds.Add(agent.Key, entries.SingleOrDefault(e => e.Kind == "agent" && e.Key == agent.Key)?.Id ?? Guid.NewGuid());
             var result = new List<CodeSyncItem>();
             var jobIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
             foreach (var job in manifest.Jobs)
@@ -112,9 +117,12 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
 			var workflowIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
             foreach (var workflow in manifest.Workflows)
             {
-                var stages = workflow.Steps.Select(step => CodeManifestMapping.ToStage(step, jobIds)).ToArray();
+                var stages = workflow.Steps.Select(step => CodeManifestMapping.ToStage(step, jobIds, agentIds)).ToArray();
                 var prior = entries.SingleOrDefault(entry => entry.Kind == "workflow" && entry.Key == workflow.Key);
-                var desired = Fingerprint(new { Definition = workflow, Jobs = stages.Select(stage => stage.JobIds).ToArray() });
+                var stageJobIds = stages.Select(stage => stage.JobIds).ToArray();
+				var desired = workflow.Steps.Any(step => step.AgentKey is not null)
+					? Fingerprint(new { Definition = workflow, Jobs = stageJobIds, Agents = stages.Select(stage => (stage.Action as PlaceContext.Domain.ValueObjects.LoopChainAction)?.AgentId).ToArray() })
+					: Fingerprint(new { Definition = workflow, Jobs = stageJobIds });
                 var exists = prior is not null && workflows.ContainsKey(prior.Id);
                 var unchanged = exists && prior!.DesiredHash == desired && prior.AppliedHash == Fingerprint(workflows[prior.Id]);
                 var id = prior?.Id ?? Guid.Empty;
@@ -137,10 +145,12 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                 result.Add(new("workflow", workflow.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
             }
 
-			if (manifest.Queues is { Count: > 0 } definitions)
+			if (manifest.Queues is { Count: > 0 } queueDefinitions)
 			{
-				await ReconcileQueuesAsync(projectId, definitions, workflowIds, entries, result, ct);
+				await ReconcileQueuesAsync(projectId, queueDefinitions, workflowIds, entries, result, ct);
 			}
+			if (definitions.Count > 0)
+				await ReconcileAgentsAsync(projectId, definitions, agentIds, workflowIds, entries, result, overwrite, ct);
 
             if (package is null)
             {
@@ -204,6 +214,41 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
 			entries.Add(new("queue", definition.Key, saved.Id, desired, Fingerprint(saved)));
 			result.Add(new("queue", definition.Key, saved.Id, current is null ? "created" : "updated"));
 		}
+	}
+
+	private async Task ReconcileAgentsAsync(Guid projectId, IReadOnlyList<CodeAgentDefinition> definitions,
+		IReadOnlyDictionary<string, Guid> agentIds, IReadOnlyDictionary<string, Guid> workflowIds,
+		List<Entry> entries, List<CodeSyncItem> result, bool overwrite, CancellationToken ct)
+	{
+		var store = agentStore ?? throw new InvalidOperationException("Project agent sync is not configured.");
+		var (row, catalog) = await store.LoadForCodeSyncAsync(db, projectId, ct);
+		var changed = false;
+		foreach (var definition in definitions)
+		{
+			var id = agentIds[definition.Key];
+			var prior = entries.SingleOrDefault(entry => entry.Kind == "agent" && entry.Key == definition.Key);
+			var index = catalog.Agents.FindIndex(profile => profile.Id == id);
+			var current = index < 0 ? null : catalog.Agents[index];
+			var existingHash = current is null ? null : Fingerprint(current);
+			if (prior is not null && (current is null || existingHash != prior.AppliedHash) && !overwrite)
+				throw new CodeSyncConflictException($"Agent '{definition.Key}' was edited or deleted outside code sync. Review the change and sync with overwrite=true to replace it.");
+			var profile = definition.ToProfile(id, definition.ParentKey is { } parent ? agentIds[parent] : null,
+				(definition.WorkflowKeys ?? []).Select(key => workflowIds[key]));
+			var hash = Fingerprint(profile);
+			if (prior is not null && existingHash == hash && prior.DesiredHash == hash && prior.AppliedHash == hash)
+			{
+				result.Add(new("agent", definition.Key, id, "unchanged"));
+				continue;
+			}
+			if (index < 0) catalog.Agents.Add(profile);
+			else catalog.Agents[index] = profile;
+			entries.RemoveAll(entry => entry.Kind == "agent" && entry.Key == definition.Key);
+			entries.Add(new("agent", definition.Key, id, hash, hash));
+			result.Add(new("agent", definition.Key, id, index < 0 ? "created" : "updated"));
+			changed = true;
+		}
+		if (changed)
+			await store.SaveForCodeSyncAsync(db, row, catalog, ct);
 	}
 
     private static string Fingerprint(object value)

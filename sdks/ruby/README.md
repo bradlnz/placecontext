@@ -39,7 +39,7 @@ app.queue('feasibility-intake', workflow: 'feasibility', name: 'Feasibility inta
 	max_attempts: 1, retry_delay_seconds: 3, delivery_delay_seconds: 0)
 ```
 
-These definitions require a server with manifest version 5 support and a
+These definitions require a server with manifest version 5 or higher support and a
 credential permitted to manage workflow queues. Sync returns the queue ID for
 the stable code key. Intake is disabled by default; set `enabled: true` in
 code once the workflow and producer configuration are ready. Definition sync

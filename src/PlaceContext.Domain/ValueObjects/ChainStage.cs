@@ -50,6 +50,8 @@ public sealed class ChainStage
             throw new ArgumentException("Named routing is supported only for top-level stages.");
 		if (action is LoopChainAction { ResponseTimeoutSeconds: not null } && string.IsNullOrWhiteSpace(routing?.Key))
 			throw new ArgumentException("A response timeout requires a named step.");
+		if (action is LoopChainAction { Mcp: not null } && string.IsNullOrWhiteSpace(routing?.Key))
+			throw new ArgumentException("MCP restrictions require a named step.");
         Gate = gate;
         Action = action;
         ExecutionPolicy = executionPolicy;

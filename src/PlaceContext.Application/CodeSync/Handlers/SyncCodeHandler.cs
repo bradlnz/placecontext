@@ -22,6 +22,9 @@ public sealed class SyncCodeHandler(ICodeSyncStore store, IPermissionService per
             }
         }
 
+		if (command.Manifest.Agents is { Count: > 0 } && !await permissions.HasAsync(Permission.ProjectsManage, ct))
+			throw new UnauthorizedAccessException($"Missing permission '{Permission.ProjectsManage}'.");
+
         CodeManifestMapping.Validate(command.Manifest);
         return await store.ApplyAsync(command.ProjectId, command.Manifest, command.Overwrite, ct);
     }

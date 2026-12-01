@@ -7,13 +7,17 @@ using PlaceContext.Domain.ValueObjects;
 namespace PlaceContext.Application.CodeSync;
 public static class CodeManifestMapping
 {
+	private const int McpManifestVersion = 6;
     public static void Validate(CodeManifest manifest)
     {
-		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion))
+		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion && manifest.Version != McpManifestVersion
+			&& manifest.Version != CodeAgentDefinition.ManifestVersion))
         {
 			throw new ArgumentException("An unsupported code manifest version was supplied.");
         }
 
+		if (manifest.Version == McpManifestVersion && !(manifest.Workflows?.Any(workflow => workflow?.Steps?.Any(step => step?.Mcp is not null) == true) ?? false))
+			throw new ArgumentException("Version 6 requires a step MCP restriction.");
         ValidateKey(manifest.Package);
         if (manifest.Jobs is null || manifest.Workflows is null || manifest.Jobs.Count > 200 || manifest.Workflows.Count > 100)
         {
@@ -41,6 +45,7 @@ public static class CodeManifestMapping
             }
         }
 
+		var agents = ValidateAgents(manifest);
         var workflows = new HashSet<string>(StringComparer.Ordinal);
         var ids = keys.ToDictionary(key => key, _ => Guid.NewGuid(), StringComparer.Ordinal);
         foreach (var workflow in manifest.Workflows)
@@ -62,7 +67,15 @@ public static class CodeManifestMapping
 			if (manifest.Version < 3 && workflow.Steps.Any(step => step?.DelaySeconds is not null))
 				throw new ArgumentException("Step delays require a version 3 code manifest.");
 
-            var stages = workflow.Steps.Select(step => ToStage(step, ids)).ToArray();
+			if (manifest.Version < McpManifestVersion && workflow.Steps.Any(step => step?.Mcp is not null))
+				throw new ArgumentException("Step MCP restrictions require manifest version 6 or later.");
+			foreach (var step in workflow.Steps)
+			{
+				if (step is { AgentKey: { } agency, Mcp: { } binding }
+					&& manifest.Agents?.FirstOrDefault(agent => agent.Key == agency)?.McpConnectionIds?.Contains(binding.ConnectionId) != true)
+					throw new ArgumentException("The MCP connection must be assigned to the code-defined agent selected by this step.");
+			}
+            var stages = workflow.Steps.Select(step => ToStage(step, ids, agents)).ToArray();
             if (!stages.Any(stage => stage.Routing is not null))
                 continue;
             if (manifest.Version == 1)
@@ -83,7 +96,7 @@ public static class CodeManifestMapping
 			return;
 		}
 
-		if (manifest.Version != CodeQueueDefinition.ManifestVersion || queues.Count > 100)
+		if (manifest.Version < CodeQueueDefinition.ManifestVersion || queues.Count > 100)
 		{
 			throw new ArgumentException("Queue definitions require manifest version 5 and support up to 100 queues.");
 		}
@@ -111,6 +124,38 @@ public static class CodeManifestMapping
 			}
 		}
     }
+
+	private static IReadOnlyDictionary<string, Guid> ValidateAgents(CodeManifest manifest)
+	{
+		var definitions = manifest.Agents ?? [];
+		if ((definitions.Count > 0) != (manifest.Version == CodeAgentDefinition.ManifestVersion) || definitions.Count > 32)
+			throw new ArgumentException("Agent declarations require manifest version 7 and support up to 32 agents.");
+		var workflowKeys = manifest.Workflows.Where(workflow => workflow is not null).Select(workflow => workflow.Key).ToHashSet(StringComparer.Ordinal);
+		var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
+		foreach (var agent in definitions)
+		{
+			if (agent is null) throw new ArgumentException("Agent definitions cannot be null.");
+			ValidateKey(agent.Key);
+			if (!ids.TryAdd(agent.Key, Guid.NewGuid()))
+				throw new ArgumentException($"Duplicate agent key '{agent.Key}'.");
+			if (agent.ModelConnectionId == Guid.Empty || (agent.ModelConnectionId is null && agent.Model is not null)
+				|| (agent.ModelConnectionId is not null && string.IsNullOrWhiteSpace(agent.Model)))
+				throw new ArgumentException("Specify both an existing model connection and model, or neither.");
+			var links = agent.WorkflowKeys ?? [];
+			if (links.Any(key => !workflowKeys.Contains(key)) || links.Distinct(StringComparer.Ordinal).Count() != links.Count
+				|| (links.Count > 0 && agent.WorkflowAccess == "none"))
+				throw new ArgumentException("Assign unique workflows declared in the same package with explicit workflow access.");
+		}
+		var catalog = new PlaceContext.Application.Build.ProjectAgentCatalog
+		{
+			Agents = definitions.Select(agent => agent.ToProfile(ids[agent.Key],
+				agent.ParentKey is null ? null : ids.TryGetValue(agent.ParentKey, out var parent) ? parent
+				: throw new ArgumentException($"Unknown parent agent key '{agent.ParentKey}'."),
+				(agent.WorkflowKeys ?? []).Select(_ => Guid.NewGuid()))).ToList()
+		};
+		catalog.Validate();
+		return ids;
+	}
 
     private static void ValidateReachability(IReadOnlyList<ChainStage> stages)
     {
@@ -144,7 +189,7 @@ public static class CodeManifestMapping
     }
 
     public static JobRequest ToJobRequest(CodeManifest manifest, CodeJobDefinition job) => new(Name: job.Name, Description: job.Description, MapImage: null, MapRuntimeId: null, MapSource: null, MapEntrypoint: null, MapFiles: null, InputPayloads: [job.Defaults.GetRawText()], MapEnv: new Dictionary<string, string>(), SdkPackage: manifest.Package, SdkFunction: job.Key, ReduceImage: null, ReduceRuntimeId: null, ReduceSource: null, ReduceEntrypoint: null, ReduceFiles: null, ReduceEnv: null, RetryCount: job.RetryCount, RetryDelaySeconds: job.RetryDelaySeconds, Parameters: job.Parameters.Select(parameter => new JobParameterRequest(parameter.Name, parameter.Label, parameter.Required, parameter.Type, parameter.Options)).ToArray());
-    public static ChainStage ToStage(CodeWorkflowStep step, IReadOnlyDictionary<string, Guid> jobs)
+    public static ChainStage ToStage(CodeWorkflowStep step, IReadOnlyDictionary<string, Guid> jobs, IReadOnlyDictionary<string, Guid>? agents = null)
     {
         if (step is null)
         {
@@ -169,6 +214,16 @@ public static class CodeManifestMapping
 			&& (string.IsNullOrWhiteSpace(step.Key)
 				|| !(step.Type == LoopChainAction.HumanType || (step.Type == LoopChainAction.AgentType && step.AgentProvider == LoopChainAction.ExternalAgent))))
 			throw new ArgumentException("A response timeout requires a named human or external agent step.");
+		if (step.Mcp is not null && (step.Type != LoopChainAction.TaskType || routing is null))
+			throw new ArgumentException("Step MCP restrictions require a named agent task.");
+		var agentId = step.AgentId;
+		if (step.AgentKey is { } key)
+		{
+			if (agentId is not null || step.Type is not (LoopChainAction.TaskType or LoopChainAction.AgentType)
+				|| step.AgentProvider != LoopChainAction.AutomaticAgent || agents?.TryGetValue(key, out var declaredId) != true)
+				throw new ArgumentException("AgentKey requires an automatic agent step, a code-defined agent in the same package, and no AgentId.");
+			agentId = declaredId;
+		}
         if (step.Type == "job")
         {
             if (step.Job is null || !jobs.TryGetValue(step.Job, out var id))
@@ -184,6 +239,6 @@ public static class CodeManifestMapping
             throw new ArgumentException($"Unknown SDK step type '{step.Type}'.");
         }
 
-        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, step.AgentId, step.ResponseTimeoutSeconds, step.OnTimeoutStep), routing: routing);
+        return new ChainStage([], gate, action: new LoopChainAction(step.Type, step.Instructions!, step.ResponseField!, step.ResponseType, step.Type == LoopChainAction.HumanType ? LoopChainAction.ExternalAgent : step.AgentProvider, step.ConnectionId, step.Model, agentId, step.ResponseTimeoutSeconds, step.OnTimeoutStep, mcp: step.Mcp), routing: routing);
     }
 }

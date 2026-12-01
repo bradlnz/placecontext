@@ -56,8 +56,21 @@ module PlaceContext
       @package = package
       @config = config
       @placements = []
-      @jobs, @workflows, @steps = {}, {}, {}
+      @jobs, @workflows, @steps, @agents = {}, {}, {}, {}
     end
+
+		# A project profile declaration; distinct from agent(), which declares a workflow step.
+		def agent_profile(key, name: key.to_s, instructions: '', parent: nil, children: [],
+			model_connection_id: nil, model: nil, workflow_access: 'none', table_access: 'none',
+			source_access: 'none', artifact_access: 'none', workflow_keys: [], mcp_connection_ids: [], source_capabilities: [])
+			key = key.to_s
+			raise ArgumentError, "Duplicate agent profile: #{key}" if @agents.key?(key)
+			@agents[key] = [{ key: key, name: name, instructions: instructions, modelConnectionId: model_connection_id,
+				model: model, workflowAccess: workflow_access, tableAccess: table_access, sourceAccess: source_access,
+				artifactAccess: artifact_access, workflowKeys: workflow_keys.map(&:to_s),
+				mcpConnectionIds: mcp_connection_ids.dup, sourceCapabilities: source_capabilities.dup },
+				parent&.to_s, children.map(&:to_s)]
+		end
 
     def register(key, step)
       key = key.to_s
@@ -82,16 +95,35 @@ module PlaceContext
         responseType: response_type, agentProvider: 'external' })
     end
 
-    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
+    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil, agent_key: nil)
       place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
-      register(key, { type: 'agentInput', instructions: instructions, responseField: response_field,
-        agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
+      definition = { type: 'agentInput', instructions: instructions, responseField: response_field,
+        agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id }
+		definition[:agentKey] = agent_key.to_s unless agent_key.nil?
+      register(key, definition)
     end
 
-    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
-      register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
-        agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil, mcp: nil, agent_key: nil)
+		definition = { type: 'agentTask', instructions: instructions, responseField: response_field,
+			agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id }
+		unless mcp.nil?
+			unless step_key && (agent_key || (agent_id.is_a?(String) && !agent_id.empty?))
+				raise ArgumentError, 'MCP restrictions require a named agent task with a configured agent'
+			end
+			mcp_id = mcp[:connection_id] if mcp.is_a?(Hash)
+			tools = mcp[:tools] if mcp.is_a?(Hash)
+			unless mcp.is_a?(Hash) && mcp.size == 2 &&
+				mcp_id.is_a?(String) && mcp_id.match?(/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i) &&
+				mcp_id != '00000000-0000-0000-0000-000000000000' &&
+				tools.is_a?(Array) && tools.size.between?(1, 32) && tools.uniq.size == tools.size &&
+				tools.all? { |tool| tool.is_a?(String) && tool.match?(/\A[A-Za-z0-9_.-]{1,200}\z/) }
+				raise ArgumentError, 'Provide a configured MCP connection ID and 1–32 distinct literal tool names'
+			end
+			definition[:mcp] = { connectionId: mcp_id.dup.freeze, tools: tools.map { |tool| tool.dup.freeze }.freeze }.freeze
+		end
+		place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
+		definition[:agentKey] = agent_key.to_s unless agent_key.nil?
+		register(key, definition)
     end
 
     def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
@@ -169,6 +201,9 @@ module PlaceContext
         end
         w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step|
           definition = @steps.fetch(key).merge(when: condition)
+			if definition.key?(:agentKey) && (!@agents.key?(definition[:agentKey]) || definition[:agentId] || definition[:agentProvider] != 'automatic')
+				raise ArgumentError, 'agent_key requires an automatic step, an agent profile defined in this package and no agent_id'
+			end
 		  unless response_timeout_seconds.nil? && on_timeout_step.nil?
 			  type = definition[:type]
 			  accepts_responses = type == 'humanInput' || (type == 'agentInput' && definition[:agentProvider] == 'external')
@@ -187,17 +222,22 @@ module PlaceContext
           definition
         end)
       end
-	  version = 1
-	  version = 2 if @placements.any? { |p| !p[4].nil? }
-	  version = 3 if @placements.any? { |p| !p[7].nil? }
-	  version = 4 if @placements.any? { |p| !p[8].nil? }
+			version = 1
+			version = 2 if @placements.any? { |p| !p[4].nil? }
+			version = 3 if @placements.any? { |p| !p[7].nil? }
+			version = 4 if @placements.any? { |p| !p[8].nil? }
+			queues = @queues&.values
+			version = 5 if queues && !queues.empty?
+			version = 6 if workflows.any? { |workflow| workflow[:steps].any? { |step| step[:mcp] } }
+			version = 7 unless @agents.empty?
 			result = { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
-			return result if @queues.nil? || @queues.empty?
+			result[:agents] = agent_manifest unless @agents.empty?
+			return result if queues.nil? || queues.empty?
 
-			unless @queues.values.all? { |queue| @workflows.key?(queue.fetch(:workflow)) }
+			unless queues.all? { |queue| @workflows.key?(queue.fetch(:workflow)) }
 				raise ArgumentError, 'Each queue must target a workflow declared in this manifest'
 			end
-			result.merge(version: 5, queues: @queues.values)
+			result.merge(queues: queues)
     end
 
 		def queue(key, workflow:, name: key.to_s, enabled: false, message_ttl_seconds: 86_400,
@@ -212,6 +252,28 @@ module PlaceContext
 			@queues[key] = { key: key, workflow: workflow.to_s, name: name, enabled: enabled,
 				messageTtlSeconds: message_ttl_seconds, receiptRetentionDays: receipt_retention_days,
 				maxAttempts: max_attempts, retryDelaySeconds: retry_delay_seconds, deliveryDelaySeconds: delivery_delay_seconds }
+		end
+
+		private def agent_manifest
+			parents = {}
+			link = ->(child, parent) do
+				raise ArgumentError, 'Agent relationships must reference profiles declared in this package' unless @agents.key?(child) && @agents.key?(parent)
+				raise ArgumentError, "Conflicting parents for '#{child}'" if parents[child] && parents[child] != parent
+				parents[child] = parent
+			end
+			@agents.each do |key, (_, parent, children)|
+				link.call(key, parent) if parent
+				children.each { |child| link.call(child, key) }
+			end
+			parents.each_key do |key|
+				visited = { key => true }
+				while (parent = parents[key])
+					raise ArgumentError, 'Agent parent relationships cannot contain cycles' if visited[parent]
+					visited[parent] = true
+					key = parent
+				end
+			end
+			@agents.map { |key, (agent, _, _)| agent.merge(parentKey: parents[key]) }
 		end
 
     def request(path, payload)

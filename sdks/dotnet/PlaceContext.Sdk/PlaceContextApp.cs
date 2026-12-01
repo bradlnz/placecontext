@@ -48,12 +48,22 @@ public sealed class PlaceContextApp
 
     private readonly Dictionary<string, (MethodInfo Method, object? Target, JsonObject Definition)> _jobs = [];
     private readonly Dictionary<string, WorkflowAttribute> _workflows = [];
+	private readonly Dictionary<string, (AgentAttribute Agent, string? Parent, string[] Children)> _agents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject?> _steps = [];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public PlaceContextApp Register<T>(T? target = default)
     {
-        var workflow = typeof(T).GetCustomAttribute<WorkflowAttribute>();
+		var type = typeof(T);
+		var profile = type.GetCustomAttribute<AgentAttribute>();
+		var parent = type.GetCustomAttribute<ParentAgentAttribute>();
+		var children = type.GetCustomAttributes<ChildAgentAttribute>().Select(child => child.Key).ToArray();
+		if (profile is not null)
+			_agents.Add(profile.Key, (profile, parent?.Key, children));
+		else if (parent is not null || children.Length != 0)
+			throw new ArgumentException("[ParentAgent] and [ChildAgent] require an [Agent] class.");
+
+        var workflow = type.GetCustomAttribute<WorkflowAttribute>();
         if (workflow is not null)
         {
             _steps.Add(workflow.Key, null);
@@ -115,11 +125,13 @@ public sealed class PlaceContextApp
                     _steps.Add(agent.Key, new JsonObject { ["type"] = "agentInput", ["instructions"] = agent.Instructions,
                         ["responseField"] = agent.ResponseField, ["agentProvider"] = agent.Provider, ["connectionId"] = agent.ConnectionId,
                         ["model"] = agent.Model, ["agentId"] = agent.AgentId });
+					if (agent.AgentKey is not null) _steps[agent.Key]!["agentKey"] = agent.AgentKey;
                     break;
                 case AgentTaskAttribute task:
                     _steps.Add(task.Key, new JsonObject { ["type"] = "agentTask", ["instructions"] = task.Instructions,
                         ["responseField"] = task.ResponseField, ["agentProvider"] = "automatic", ["connectionId"] = task.ConnectionId,
                         ["model"] = task.Model, ["agentId"] = task.AgentId });
+					if (task.AgentKey is not null) _steps[task.Key]!["agentKey"] = task.AgentKey;
                     break;
             }
         }
@@ -246,6 +258,9 @@ public sealed class PlaceContextApp
             {
                 var definition = _steps[stepKey]!.DeepClone().AsObject();
                 definition["when"] = step.When;
+				if (definition["agentKey"] is { } agentKey && (!_agents.ContainsKey(agentKey.GetValue<string>())
+					|| definition["agentId"] is not null || definition["agentProvider"]?.GetValue<string>() != "automatic"))
+					throw new ArgumentException("AgentKey requires an automatic agent step and a profile declared in the same SDK package. Do not also set AgentId.");
 				if (step.DelaySeconds != 0)
 				{
 					if (step.DelaySeconds < 0 || step.Key is null || step.When is not null)
@@ -275,12 +290,52 @@ public sealed class PlaceContextApp
             workflows.Add(new JsonObject { ["key"] = key, ["name"] = attribute.Name ?? key,
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
-		var version = _placements.Any(p => p.Step.ResponseTimeoutSeconds != 0) ? 4
+		var version = _agents.Count > 0 ? 7
+			: _placements.Any(p => p.Step.ResponseTimeoutSeconds != 0) ? 4
 			: _placements.Any(p => p.Step.DelaySeconds != 0) ? 3
 			: _placements.Any(p => p.Step.Key is not null) ? 2 : 1;
-        return new JsonObject { ["version"] = version, ["package"] = package,
+        var manifest = new JsonObject { ["version"] = version, ["package"] = package,
             ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
+		if (_agents.Count != 0) manifest["agents"] = AgentManifest();
+		return manifest;
     }
+
+	private JsonArray AgentManifest()
+	{
+		var parents = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var (key, (_, parent, children)) in _agents)
+		{
+			if (parent is not null) Link(key, parent);
+			foreach (var child in children) Link(child, key);
+		}
+		foreach (var key in parents.Keys)
+		{
+			var visited = new HashSet<string>(StringComparer.Ordinal) { key };
+			for (var current = key; parents.TryGetValue(current, out var parent); current = parent)
+			{
+				if (!visited.Add(parent))
+					throw new ArgumentException("Agent parent relationships cannot contain cycles.");
+			}
+		}
+		return new JsonArray(_agents.Select(pair =>
+		{
+			var (key, (agent, _, _)) = pair;
+			return JsonSerializer.SerializeToNode(new
+			{
+				key, name = agent.Name ?? key, agent.Instructions, parentKey = parents.GetValueOrDefault(key),
+				agent.ModelConnectionId, agent.Model, agent.WorkflowAccess, agent.TableAccess, agent.SourceAccess,
+				agent.ArtifactAccess, agent.WorkflowKeys, agent.McpConnectionIds, agent.SourceCapabilities
+			}, Json);
+		}).ToArray());
+
+		void Link(string child, string parent)
+		{
+			if (!_agents.ContainsKey(child) || !_agents.ContainsKey(parent))
+				throw new ArgumentException("Agent relationships must reference profiles declared in this SDK package.");
+			if (!parents.TryAdd(child, parent) && parents[child] != parent)
+				throw new ArgumentException($"Agent '{child}' has conflicting parents.");
+		}
+	}
 
     public async Task<JsonNode> SyncAsync(string url, Guid projectId, string apiKey, bool overwrite = false, CancellationToken ct = default)
     {
