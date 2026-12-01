@@ -5,9 +5,8 @@
 <h1 align="center">PlaceContext</h1>
 
 <p align="center">
-  <strong>Critical work. Connected by context.</strong><br>
-  Open-source data, stateless functions and agentic workflows.<br>
-  .NET 10 · Blazor · PostgreSQL · Kubernetes · S3-compatible storage
+  <strong>Open-source data and agentic workflow platform.</strong><br>
+  Run code, agents and human approvals on infrastructure you control.
 </p>
 
 <p align="center">
@@ -15,37 +14,18 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-404040?style=flat-square"></a>
 </p>
 
-Run workflows with agents in the loop. Bring together your data, tools and code, and turn each run into
-useful results, reports and files.
+[Get started](#get-started) · [SDKs](#connect-your-application-with-an-sdk) ·
+[Workflow execution](#workflow-execution) · [Documentation](#documentation) ·
+[Website](https://placecontext.io)
 
-Use your own infrastructure, models and tools. Follow each run from its incoming request to its
-recorded output, with logs, retries and approval decisions available for inspection.
+## What PlaceContext does
 
-[Website](https://placecontext.io) · [Get started](#get-started) ·
-[Workflow execution](#workflow-execution) · [SDKs](#connect-your-application-with-an-sdk) ·
-[Architecture](#architecture) · [Documentation](#documentation)
-
-## From input to useful output
-
-```mermaid
-flowchart LR
-    A[Website input or API] --> B[Queue]
-    B --> D[Workflow]
-    C[Schedule] --> D
-    D --> E[Project data]
-    D --> F[Reports and artifacts]
-```
-
-| Capability | What you can do |
-| --- | --- |
-| **Built-in data platform** | Connect sources, clean and map output into project tables, query with SQL and build charts. |
-| **Stateless functions** | Run focused code and container jobs with explicit inputs, isolated execution and recorded outputs. |
-| **Connected SDK workers** | Run your application's functions where they already live and coordinate them with agents and approvals. |
-| **Agents and decisions** | Give agents focused responsibilities, inspect evidence with Determine gates, and pause for human input. |
-| **Composable workflows** | Combine sequential stages, parallel branches and reusable sub-workflows in the canvas or YAML markup. |
-| **Inputs and scheduling** | Accept website submissions through your backend, queue work and schedule recurring runs. |
-| **Data and artifacts** | Retain structured results and generated files; preview, download and share artifacts. |
-| **Observability** | Follow workflow and job history, inspect logs and traces, and see failures and retries. |
+- **Make data usable.** Connect sources, query project tables with SQL, and keep the data and
+  files each run produces.
+- **Run code where it belongs.** Schedule isolated container jobs, or connect an SDK worker to
+  execute functions inside your existing application.
+- **Put decisions in the workflow.** Give agents focused tasks, branch on results, and pause
+  for human approval. Inspect the evidence, logs and outputs for each run.
 
 ## Get started
 
@@ -152,22 +132,11 @@ The project vault value takes precedence over server configuration. Configure th
 and token limits for your account as described in the [platform reference](docs/platform-reference.md#decisions-and-human-approval).
 Jev-dependent steps require this key; ordinary conditions and human input steps do not.
 
-## Inside the platform
+## Example: Handle a website enquiry
 
-![Earlier Website Enquiry canvas with validation, triage, AI review, conditional actions and parallel handoffs](docs/images/enquiry-workflow.png)
-
-**Website input → queue → validate → triage → routing review → Determine → assign → verify → parallel handoffs → output.**
-
-The Website Enquiry example routes a question to the right person. Stateless code validates the
-input. The Triage and Routing Review sub-workflows query team data and independently assess the
-recommendation. Determine evaluates the evidence; ordinary conditions check the recorded results
-before browser assignment. The workflow queries and verifies the saved assignment, then runs matching
-Handoff and Follow-up sub-workflows in parallel and joins their results.
-
-The screenshot shows the local platform with fictional Northstar enquiry data, captured on
-16 November 2026, with the earlier gate labels. The current interface calls the decision gate
-**Determine**. The definition has changed since the recorded successful run on 15 November; that
-earlier run does not validate later edits.
+Validate the submission, check project data, and let a routing agent recommend the right team.
+Use a **Determine** gate to assess the evidence before assigning the enquiry. Verify the saved
+assignment, then hand off and schedule follow-up work. Each step leaves a record you can inspect.
 
 [Workflow reference](src/PlaceContext.Host/Wiki/jobs-and-artifacts.md#workflows)
 
