@@ -39,6 +39,10 @@ into a project table you can query with SQL.
 [Install the .NET SDK and see a code snippet](#net-sdk-030) ·
 [View the full order example](sdks/examples/dotnet/Orders.cs)
 
+**To reproduce the demo:** [run PlaceContext from the current source checkout](#clone-and-run-from-source),
+then [start the .NET SDK worker](sdks/README.md#run-examples). The packaged v0.1.23 server
+predates SDK workflow sync and cannot run this example.
+
 ## Get started
 
 Choose the packaged installation for local evaluation, or clone the repository for development.
@@ -54,8 +58,9 @@ curl -fsSL https://get.placecontext.io/install.sh | bash
 The installer verifies a release bundle and runs PlaceContext in a local k3d/Kubernetes cluster
 inside Docker. It supports Linux and macOS; Docker access is required, and provisioning Docker
 on Linux may require passwordless `sudo`. This is a single-host evaluation installation.
-Object storage is optional and must be configured separately. The installer also adds the
-[PlaceContext CLI](cli/README.md); pass `--cli-only` to install it without provisioning a cluster.
+Object storage is optional and must be configured separately. The packaged v0.1.23 installer does
+not include the Go CLI or support `--cli-only`. For the source version, see the
+[PlaceContext CLI guide](cli/README.md).
 
 ### Clone and run from source
 
