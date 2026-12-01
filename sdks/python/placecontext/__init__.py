@@ -1,11 +1,14 @@
 """Declare workflows, sync definitions, and execute functions in your application."""
 import asyncio
 import contextlib
+from collections.abc import Mapping
 from dataclasses import dataclass
+from ipaddress import ip_address
 from urllib.error import HTTPError
 import inspect
 import re
 import json
+import math
 import os
 import sys
 import threading
@@ -49,6 +52,80 @@ class CancellationToken:
     def wait(self, seconds):
         self._event.wait(seconds)
         self.raise_if_cancelled()
+
+
+class SdkInvocationContext:
+    """Read server-approved saved queries while a connected job is active."""
+
+    def __init__(self, _query, _cancellation):
+        self._query = _query
+        self._cancellation = _cancellation
+        self._finished = threading.Event()
+
+    def _ensure_active(self, cancellation):
+        if self._finished.is_set():
+            raise RuntimeError("The SDK invocation is no longer active")
+        self._cancellation.raise_if_cancelled()
+        if cancellation is not None:
+            cancellation.raise_if_cancelled()
+
+    def query_data(self, name, parameters=None, *, cancellation=None):
+        """Return columns, nullable text rows and truncation for an approved saved query."""
+        self._ensure_active(cancellation)
+        if not isinstance(name, str) or not name.strip() or len(name) > 200:
+            raise ValueError("A saved query name of at most 200 characters is required")
+        if parameters is not None:
+            if not isinstance(parameters, Mapping):
+                raise ValueError("Saved query parameters must be a mapping")
+            parameters = dict(parameters)
+            if (len(parameters) > 32 or any(
+                    not isinstance(key, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", key)
+                    or not self._is_scalar(value) for key, value in parameters.items()
+                    ) or len({key.lower() for key in parameters}) != len(parameters)):
+                raise ValueError("Supply at most 32 uniquely named scalar saved query parameters")
+        self._ensure_active(cancellation)
+        try:
+            return self._query(name, parameters)
+        finally:
+            self._ensure_active(cancellation)
+
+    @staticmethod
+    def _is_scalar(value):
+        if isinstance(value, str):
+            return len(value) <= 4096
+        if isinstance(value, float):
+            return math.isfinite(value)
+        return value is None or isinstance(value, (bool, int))
+
+    def _complete(self):
+        self._finished.set()
+
+
+def _require_query_https(endpoint):
+    parsed = urlparse(endpoint)
+    if parsed.scheme == "https" or parsed.hostname == "localhost":
+        return
+    try:
+        if ip_address(parsed.hostname).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise RuntimeError("SDK data queries require HTTPS outside local loopback")
+
+
+def _query_result(reply):
+    if isinstance(reply, dict):
+        columns = reply.get("columns")
+        rows = reply.get("rows")
+        truncated = reply.get("truncated")
+        if (isinstance(columns, list) and all(isinstance(column, str) for column in columns)
+                and isinstance(rows, list) and all(
+                    isinstance(row, list) and len(row) == len(columns)
+                    and all(cell is None or isinstance(cell, str) for cell in row)
+                    for row in rows)
+                and isinstance(truncated, bool)):
+            return dict(columns=columns, rows=rows, truncated=truncated)
+    raise RuntimeError("Invalid SDK data query result")
 
 
 def _named_workflow_steps(placements):
@@ -163,7 +240,7 @@ class App:
             for p in inspect.signature(fn).parameters.values():
                 if p.kind not in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY):
                     raise ValueError("Jobs require named parameters; variadic and positional-only arguments are unsupported")
-                if hints.get(p.name) is CancellationToken:
+                if hints.get(p.name) in (CancellationToken, SdkInvocationContext):
                     continue
                 kind = {str: "text", int: "integer", float: "number", bool: "checkbox"}.get(hints.get(p.name), "json")
                 parameters.append(dict(name=p.name, type=kind, required=p.default is p.empty))
@@ -298,17 +375,35 @@ class App:
         return self._request(f"code/sync?overwrite={str(overwrite is True).lower()}", self.manifest())
 
     @staticmethod
-    def _post(url, project_id, api_key, path, payload):
+    def _post(url, project_id, api_key, path, payload, *, timeout=60):
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.query or parsed.fragment:
             raise ValueError("Provide an HTTP(S) server URL without credentials, query, or fragment")
         endpoint = f"{url.rstrip('/')}/api/v1/projects/{UUID(str(project_id))}/{path}"
         request = urllib.request.Request(endpoint, json.dumps(payload, allow_nan=False).encode(),
             {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}, method="POST")
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=60) as response:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
             return json.load(response)
 
+    def _invocation_context(self, url, project_id, api_key, lease, cancellation):
+        def query_data(name, parameters):
+            _require_query_https(url)
+            try:
+                reply = self._post(url, project_id, api_key, "sdk/data/query",
+                    dict(lease, queryName=name, parameters=parameters), timeout=15)
+            except HTTPError as error:
+                error.close()
+                raise RuntimeError("The saved query was unavailable for this SDK invocation") from None
+            except (OSError, ValueError):
+                raise RuntimeError("The saved query was unavailable for this SDK invocation") from None
+            return _query_result(reply)
+
+        return SdkInvocationContext(query_data, cancellation)
+
     async def invoke(self, key, payload, cancellation=None):
+        return await self._invoke(key, payload, cancellation, None)
+
+    async def _invoke(self, key, payload, cancellation, context):
         if not isinstance(payload, dict):
             raise ValueError("Job input must be a JSON object")
         fn, definition = self._jobs[key]
@@ -316,8 +411,14 @@ class App:
         arguments = {p["name"]: values[p["name"]] for p in definition["parameters"] if p["name"] in values}
         token = cancellation or CancellationToken()
         for name, hint in typing.get_type_hints(fn).items():
-            if name != "return" and hint is CancellationToken:
+            if name == "return":
+                continue
+            if hint is CancellationToken:
                 arguments[name] = token
+            if hint is SdkInvocationContext:
+                if context is None:
+                    raise RuntimeError("SDK data queries are only available in a connected invocation")
+                arguments[name] = context
         token.raise_if_cancelled()
         inspect.signature(fn).bind(**arguments)
         with contextlib.redirect_stdout(sys.stderr):
@@ -366,6 +467,9 @@ class App:
             heartbeat_errors = []
             cancellation = CancellationToken()
             running = []
+
+            context = self._invocation_context(url, project_id, api_key, lease, cancellation)
+
             def heartbeat():
                 try:
                     while not stop.wait(2):
@@ -385,12 +489,13 @@ class App:
             try:
                 async def execute():
                     running.append((asyncio.get_running_loop(), asyncio.current_task()))
-                    return await self.invoke(work["function"], work["input"], cancellation)
+                    return await self._invoke(work["function"], work["input"], cancellation, context)
                 completed["output"] = asyncio.run(execute())
                 json.dumps(completed, allow_nan=False)
             except (Exception, asyncio.CancelledError) as error:
                 completed = dict(lease, error=str(error)[:4000])
             finally:
+                context._complete()
                 stop.set()
                 thread.join()
             if heartbeat_errors:

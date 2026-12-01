@@ -314,6 +314,146 @@ async fn handler_failure_is_completed_as_error() {
 	server.await.unwrap();
 }
 
+#[tokio::test]
+async fn connected_job_reads_a_saved_query_using_the_claimed_lease() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("orders").unwrap();
+	let mut job = Job::new("prepare");
+	job.defaults.insert("active".into(), json!(true));
+	app.register_job_with_context(job, |input, data| {
+		Box::pin(async move {
+			let parameters = json!({
+				"quantity": input["quantity"],
+				"active": input["active"],
+				"address": "Example",
+				"optional": null,
+			});
+			let result = data
+				.query_data("site-address", parameters.as_object())
+				.await
+				.map_err(|error| error.to_string())?;
+			Ok(json!(result))
+		})
+	})
+	.unwrap();
+
+	assert_eq!(app.manifest().unwrap()["version"], 1);
+	assert_eq!(app.manifest().unwrap()["jobs"][0]["parameters"], json!([]));
+	assert_eq!(
+		app.invoke("prepare", json!({})).await.unwrap_err(),
+		"This job requires a connected SDK invocation"
+	);
+
+	let fixture = tokio::spawn(async move {
+		assert_eq!(
+			respond(&server, "sdk/claim", 200, claim()).await,
+			json!({"package": "orders"})
+		);
+		let result =
+			json!({"columns": ["site", "zone"], "rows": [["Example", null]], "truncated": true});
+		assert_eq!(
+			respond(&server, "sdk/data/query", 200, result.clone()).await,
+			json!({
+				"id": ID, "lease": LEASE, "queryName": "site-address",
+				"parameters": {"quantity": 2, "active": true, "address": "Example", "optional": null},
+			})
+		);
+		assert_eq!(
+			respond(&server, "sdk/complete", 200, json!({})).await,
+			json!({"id": ID, "lease": LEASE, "output": result})
+		);
+	});
+	assert_eq!(
+		client.work_once(&app).await.unwrap(),
+		WorkOutcome::Completed
+	);
+	fixture.await.unwrap();
+}
+
+#[tokio::test]
+async fn query_failure_does_not_expose_the_response_body() {
+	for (status, expected) in [
+		(403, "PlaceContext returned HTTP 403 Forbidden"),
+		(
+			200,
+			"The saved query was unavailable for this SDK invocation",
+		),
+	] {
+		let (server, client) = fixture().await;
+		let mut app = App::new("orders").unwrap();
+		app.register_job_with_context(Job::new("prepare"), |_, data| {
+			Box::pin(async move {
+				data.query_data("site-address", None)
+					.await
+					.map_err(|error| error.to_string())?;
+				Ok(json!(null))
+			})
+		})
+		.unwrap();
+		let fixture = tokio::spawn(async move {
+			respond(&server, "sdk/claim", 200, claim()).await;
+			assert_eq!(
+				respond(
+					&server,
+					"sdk/data/query",
+					status,
+					json!({"columns": "private-fixture"})
+				)
+				.await,
+				json!({"id": ID, "lease": LEASE, "queryName": "site-address", "parameters": null})
+			);
+			assert_eq!(
+				respond(&server, "sdk/complete", 200, json!({})).await,
+				json!({"id": ID, "lease": LEASE, "error": expected})
+			);
+		});
+		assert_eq!(client.work_once(&app).await.unwrap(), WorkOutcome::Failed);
+		fixture.await.unwrap();
+	}
+}
+
+#[tokio::test]
+async fn lost_lease_cancels_pending_data_read_without_completing() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("orders").unwrap();
+	app.register_job_with_context(Job::new("prepare"), |_, data| {
+		Box::pin(async move {
+			data.query_data("site-address", None)
+				.await
+				.map_err(|error| error.to_string())?;
+			Ok(json!(null))
+		})
+	})
+	.unwrap();
+	let fixture = tokio::spawn(async move {
+		respond(&server, "sdk/claim", 200, claim()).await;
+		let (mut query, body) = accept_request(&server, "sdk/data/query").await;
+		assert_eq!(body["lease"], LEASE);
+		assert_eq!(
+			respond(&server, "sdk/heartbeat", 409, json!({})).await,
+			json!({"id": ID, "lease": LEASE})
+		);
+		let mut byte = [0];
+		assert_eq!(
+			tokio::time::timeout(Duration::from_secs(2), query.read(&mut byte))
+				.await
+				.unwrap()
+				.unwrap(),
+			0
+		);
+		assert!(
+			tokio::time::timeout(Duration::from_millis(400), server.accept())
+				.await
+				.is_err()
+		);
+	});
+	assert_eq!(
+		client.work_once(&app).await.unwrap(),
+		WorkOutcome::LeaseLost
+	);
+	fixture.await.unwrap();
+}
+
 async fn fixture() -> (TcpListener, Client) {
 	let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	let endpoint = format!("http://{}/tenant/", server.local_addr().unwrap());
@@ -328,6 +468,17 @@ fn claim() -> Value {
 }
 
 async fn respond(server: &TcpListener, path: &str, status: u16, body: Value) -> Value {
+	let (mut connection, payload) = accept_request(server, path).await;
+	let body = body.to_string();
+	let response = format!(
+		"HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+		body.len()
+	);
+	connection.write_all(response.as_bytes()).await.unwrap();
+	payload
+}
+
+async fn accept_request(server: &TcpListener, path: &str) -> (TcpStream, Value) {
 	let (mut connection, _) = tokio::time::timeout(Duration::from_secs(5), server.accept())
 		.await
 		.unwrap()
@@ -342,13 +493,7 @@ async fn respond(server: &TcpListener, path: &str, status: u16, body: Value) -> 
 			.lines()
 			.any(|header| header == "authorization: bearer mock-worker-key")
 	);
-	let body = body.to_string();
-	let response = format!(
-		"HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-		body.len()
-	);
-	connection.write_all(response.as_bytes()).await.unwrap();
-	payload
+	(connection, payload)
 }
 
 async fn read_request(connection: &mut TcpStream) -> (String, Value) {

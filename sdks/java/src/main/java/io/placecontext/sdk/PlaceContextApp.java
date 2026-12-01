@@ -23,17 +23,12 @@ public final class PlaceContextApp {
     private final Map<String, Function> workflows = new LinkedHashMap<>();
     private final Map<String, JsonObject> steps = new LinkedHashMap<>();
 	private final AgentProfiles agents = new AgentProfiles();
-    private String url;
-    private UUID projectId;
-    private String apiKey;
+	private volatile Config config;
 
     public PlaceContextApp(String packageName) { this.packageName = Objects.requireNonNull(packageName); }
 
     public PlaceContextApp connect(String url, UUID projectId, String apiKey) {
-        new Config(url, projectId, apiKey);
-        this.url = url.replaceAll("/+$", "");
-        this.projectId = Objects.requireNonNull(projectId);
-        this.apiKey = Objects.requireNonNull(apiKey);
+		config = new Config(url.replaceAll("/+$", ""), projectId, apiKey);
         return this;
     }
 
@@ -83,7 +78,7 @@ public final class PlaceContextApp {
                 JsonArray parameters = new JsonArray();
                 JsonObject defaults = new JsonObject();
                 for (Parameter parameter : method.getParameters()) {
-                    if (parameter.getType() == CancellationToken.class) continue;
+                    if (parameter.getType() == CancellationToken.class || parameter.getType() == SdkInvocationContext.class) continue;
                     Input input = parameter.getAnnotation(Input.class);
                     String name = parameterName(parameter);
                     JsonObject field = new JsonObject();
@@ -247,12 +242,21 @@ public final class PlaceContextApp {
     }
 
     public Object invoke(String key, JsonObject input, CancellationToken cancellation) throws Exception {
+		return invoke(key, input, cancellation, null);
+	}
+
+	private Object invoke(String key, JsonObject input, CancellationToken cancellation, SdkInvocationContext context) throws Exception {
         Function function = jobs.get(key);
         if (function == null) throw new IllegalArgumentException("Unknown job: " + key);
         Object[] arguments = new Object[function.method().getParameterCount()];
         int index = 0;
         for (Parameter parameter : function.method().getParameters()) {
             if (parameter.getType() == CancellationToken.class) { arguments[index++] = cancellation; continue; }
+			if (parameter.getType() == SdkInvocationContext.class) {
+				if (context == null) throw new IllegalStateException("SDK invocation context is only available in a connected worker");
+				arguments[index++] = context;
+				continue;
+			}
             String name = parameterName(parameter);
             JsonElement value = input.has(name) ? input.get(name) : function.definition().getAsJsonObject("defaults").get(name);
             Input metadata = parameter.getAnnotation(Input.class);
@@ -272,15 +276,44 @@ public final class PlaceContextApp {
 
     public JsonObject sync(boolean overwrite) throws Exception { return post("code/sync?overwrite=" + overwrite, manifest()); }
 
-    private JsonObject post(String path, JsonObject payload) throws IOException, InterruptedException {
-        if (url == null) throw new IllegalStateException("Call connect before contacting PlaceContext");
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url + "/api/v1/projects/" + projectId + "/" + path))
-            .timeout(Duration.ofSeconds(60)).header("Authorization", "Bearer " + apiKey).header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(payload))).build();
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() < 200 || response.statusCode() >= 300) throw new RequestException(response.statusCode(), response.body());
-        return JsonParser.parseString(response.body()).getAsJsonObject();
-    }
+	private Config connectedConfig() {
+		var active = config;
+		if (active == null) throw new IllegalStateException("Call connect before contacting PlaceContext");
+		return active;
+	}
+
+	private HttpRequest request(Config active, String path, JsonObject payload, Duration timeout) {
+		return HttpRequest.newBuilder(URI.create(active.endpoint() + "/api/v1/projects/" + active.projectId() + "/" + path))
+			.timeout(timeout).header("Authorization", "Bearer " + active.apiKey()).header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofString(gson.toJson(payload))).build();
+	}
+
+	private JsonObject post(String path, JsonObject payload) throws IOException, InterruptedException {
+		return post(connectedConfig(), path, payload);
+	}
+
+	private JsonObject post(Config active, String path, JsonObject payload) throws IOException, InterruptedException {
+		var response = http.send(request(active, path, payload, Duration.ofSeconds(60)), HttpResponse.BodyHandlers.ofString());
+		if (response.statusCode() < 200 || response.statusCode() >= 300) throw new RequestException(response.statusCode(), response.body());
+		return JsonParser.parseString(response.body()).getAsJsonObject();
+	}
+
+	private CompletableFuture<SdkDataQueryResult> queryData(Config active, JsonObject lease, String name, JsonObject parameters) {
+		var endpoint = URI.create(active.endpoint());
+		var host = endpoint.getHost().toLowerCase(Locale.ROOT);
+		if (!endpoint.getScheme().equals("https") && !host.equals("localhost") && !host.matches("127(?:\\.[0-9]{1,3}){3}")
+			&& !host.equals("[::1]") && !host.equals("[0:0:0:0:0:0:0:1]"))
+			throw new IllegalStateException("SDK data queries require HTTPS outside local loopback");
+		var payload = lease.deepCopy();
+		payload.addProperty("queryName", name);
+		payload.add("parameters", parameters);
+		return http.sendAsync(request(active, "sdk/data/query", payload, Duration.ofSeconds(15)), HttpResponse.BodyHandlers.ofString())
+			.thenApply(response -> {
+				if (response.statusCode() < 200 || response.statusCode() >= 300)
+					throw new CompletionException(new SdkDataQueryException(response.statusCode()));
+				return Objects.requireNonNull(gson.fromJson(response.body(), SdkDataQueryResult.class));
+			});
+	}
 
     private static final class RequestException extends IOException {
         final int status;
@@ -288,35 +321,40 @@ public final class PlaceContextApp {
     }
 
     public void serve(boolean once) throws Exception {
-        sync(false);
+		var active = connectedConfig();
+		post(active, "code/sync?overwrite=false", manifest());
         System.err.println("SDK '" + packageName + "' connected. Functions execute in this process.");
         while (!Thread.currentThread().isInterrupted()) {
             JsonObject claim = new JsonObject(); claim.addProperty("package", packageName);
-            JsonElement received = post("sdk/claim", claim).get("work");
+            JsonElement received = post(active, "sdk/claim", claim).get("work");
             if (received == null || received.isJsonNull()) { Thread.sleep(1000); continue; }
             JsonObject work = received.getAsJsonObject();
             JsonObject lease = new JsonObject(); lease.add("id", work.get("id")); lease.add("lease", work.get("lease"));
             CancellationToken token = new CancellationToken();
+			var context = new SdkInvocationContext((name, parameters) -> queryData(active, lease, name, parameters), token);
             Thread invocationThread = Thread.currentThread();
             AtomicReference<Exception> heartbeatError = new AtomicReference<>();
             Object heartbeatLock = new Object();
             boolean[] stopped = {false};
             ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
             heartbeat.scheduleWithFixedDelay(() -> {
-                try { post("sdk/heartbeat", lease); }
+                try { post(active, "sdk/heartbeat", lease); }
                 catch (Exception error) {
                     synchronized (heartbeatLock) {
-                        if (!stopped[0]) { heartbeatError.set(error); token.cancel(); invocationThread.interrupt(); }
+                        if (!stopped[0]) {
+							heartbeatError.set(error); token.cancel(); context.complete(); invocationThread.interrupt();
+						}
                     }
                 }
             }, 2, 2, TimeUnit.SECONDS);
             JsonObject completed = lease.deepCopy();
             try {
-                completed.add("output", gson.toJsonTree(invoke(work.get("function").getAsString(), work.getAsJsonObject("input"), token)));
+                completed.add("output", gson.toJsonTree(invoke(work.get("function").getAsString(), work.getAsJsonObject("input"), token, context)));
             } catch (Exception error) {
                 String message = error.toString(); completed.addProperty("error", message.substring(0, Math.min(message.length(), 4000)));
             } finally {
                 synchronized (heartbeatLock) { stopped[0] = true; }
+				context.complete();
                 heartbeat.shutdownNow();
             }
             if (token.isCancellationRequested()) {
@@ -325,7 +363,7 @@ public final class PlaceContextApp {
                 if (!(error instanceof RequestException request && request.status == 409)) throw error;
                 System.err.println("SDK invocation cancelled: " + work.get("id"));
             } else {
-                try { post("sdk/complete", completed); }
+                try { post(active, "sdk/complete", completed); }
                 catch (RequestException error) { if (error.status != 409) throw error; }
                 System.err.println("SDK completed " + work.get("function") + " (" + work.get("id") + ").");
             }

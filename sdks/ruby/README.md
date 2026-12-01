@@ -66,3 +66,26 @@ app.agent_profile('reviewer', name: 'Feasibility reviewer')
 app.agent_profile('worker', name: 'Feasibility worker', parent: 'reviewer')
 app.sync
 ```
+
+## Read project data from a connected job
+
+A Ruby job can declare the reserved `invocation_context:` keyword to call a
+saved query approved for its package and function. Do not include it in the
+job's input parameters or defaults.
+
+```ruby
+require 'placecontext'
+
+app = PlaceContext::App.new('feasibility')
+app.job('prepare', parameters: [{ name: 'address', type: 'string' }]) do |address:, invocation_context:|
+	invocation_context.query_data('site-address', address: address)
+end
+app.run
+```
+
+The result has `columns`, `rows` and `truncated` string keys. The worker uses
+the active invocation lease and the run initiator's project permissions.
+Local `invoke` cannot supply a context, and a worker's management key does not
+authorize reads on its own. Use HTTPS outside loopback. Set up the saved query
+and grant on a compatible PlaceContext server; see the
+[project data guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md).

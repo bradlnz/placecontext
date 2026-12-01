@@ -27,3 +27,31 @@ public class ReviewApp {
 ```
 
 Use `manifest` to inspect the definitions, or `sync` to register them with the platform. Declare the same relationship from the child with `@ParentAgent("reviewer")` if you prefer. To allow workflows declared in this package, set `workflowAccess = "run"` and list their keys in `workflowKeys`. Relationships do not grant or inherit access.
+
+## Read project data from a connected job
+
+Add an `SdkInvocationContext` parameter to an annotated job to read a named,
+server-approved query. The context is injected by the connected worker, is not
+a workflow input, and expires when that invocation ends. It does not accept raw
+SQL or allow the job to select another project or connection.
+
+```java
+import io.placecontext.sdk.*;
+import java.io.IOException;
+import java.util.Map;
+
+public class FeasibilityJobs {
+	@Job("prepare")
+	public static SdkDataQueryResult prepare(String address, SdkInvocationContext data)
+		throws IOException, InterruptedException {
+		return data.queryData("site-address", Map.of("address", address));
+	}
+}
+```
+
+Compile with `-parameters` (or annotate the input with `@Input(name = "address")`).
+Register `FeasibilityJobs.class` in your app. See the
+[saved-query setup guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md)
+for operator approval and required permissions. Start the workflow as an entitled
+project member, not with the worker's key. Reads require HTTPS outside local
+loopback and a server that supports this endpoint.
