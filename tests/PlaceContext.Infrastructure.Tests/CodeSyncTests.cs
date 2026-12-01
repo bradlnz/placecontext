@@ -6,6 +6,7 @@ using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
 using PlaceContext.Application.Workload;
+using PlaceContext.Domain.ValueObjects;
 using PlaceContext.Infrastructure.CodeSync;
 using PlaceContext.Infrastructure.Persistence;
 using PlaceContext.Infrastructure.Security;
@@ -136,6 +137,51 @@ public sealed class CodeSyncTests
             }
 
             await Assert.ThrowsAsync<CodeSyncConflictException>(() => Sync(changed));
+
+            var routed = manifest with
+            {
+                Version = 2,
+                Workflows = [manifest.Workflows[0] with
+                {
+                    Steps =
+                    [
+                        new("job", Job: "prepare", Key: "prepare", NextStep: "approval"),
+                        new("humanInput", Instructions: "Approve?", ResponseField: "approved", ResponseType: "yesNo", Key: "approval", NextStep: "complete"),
+                        new("job", Job: "prepare", When: "eq:approved:true", Key: "complete", NextStep: "$end", ElseStep: "skip"),
+                        new("job", Job: "prepare", Key: "skip")
+                    ]
+                }]
+            };
+            var routedSync = await Sync(routed, overwrite: true);
+            Assert.Equal(first.Items[1].Id, routedSync.Items[1].Id);
+            Assert.All((await Sync(routed)).Items, item => Assert.Equal("unchanged", item.Status));
+            await using (var reload = Db())
+            {
+                var graph = await new EfJobChainRepository(reload).GetByIdAsync(first.Items[1].Id);
+                Assert.NotNull(graph);
+                Assert.Equal(new ChainStageRouting("prepare", "approval", null), graph.Stages[0].Routing);
+                Assert.Equal(new ChainStageRouting("complete", "$end", "skip"), graph.Stages[2].Routing);
+                Assert.Equal("eq:approved:true", Assert.IsType<ConditionGate>(graph.Stages[2].Gate).Expression);
+                var row = await reload.JobChains.SingleAsync(item => item.Id == graph.Id);
+                using var stages = JsonDocument.Parse(row.StagesJson);
+                Assert.All(stages.RootElement.EnumerateArray(), persisted =>
+                {
+                    // The legacy reader only checks top-level jobs/action and rejects a stage with neither.
+                    Assert.False(persisted.TryGetProperty("jobs", out _));
+                    Assert.False(persisted.TryGetProperty("action", out _));
+                    Assert.Equal(2, persisted.GetProperty("routingVersion").GetInt32());
+                    Assert.True(persisted.GetProperty("namedSdkStage").TryGetProperty("jobs", out _));
+                });
+                Assert.Throws<ArgumentException>(() => new ChainStage([]));
+
+                var editor = new UpdateJobChainHandler(new EfJobChainRepository(reload), new EfJobRepository(reload, encryption), reload, clock);
+                var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    editor.HandleAsync(new UpdateJobChainCommand(graph.Id, graph.Name, null, graph.StepJobIds)));
+                Assert.Contains("Update it through SDK code sync", blocked.Message);
+            }
+            // A later legacy sync may explicitly replace the graph, but ordinary UI edits cannot drop routes.
+            Assert.Equal("updated", (await Sync(manifest)).Items[1].Status);
+
             var invocationRequest = new WorkloadRunRequest(null, "{\"customer\":\"Ada\"}", new Dictionary<string, string> { ["SECRET"] = "must-not-be-dispatched" }, [], Guid.NewGuid().ToString(), null, null, null, ProjectId: project, SdkPackage: "test", SdkFunction: "prepare");
             Guid invocationId;
             await using (var enqueue = Db())

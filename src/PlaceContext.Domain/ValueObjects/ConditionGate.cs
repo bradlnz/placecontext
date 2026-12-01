@@ -37,6 +37,39 @@ public sealed record ConditionGate(string Expression, IReadOnlyList<ChainStage>?
     ///   - <c>lte:field.path:number</c> — less than or equal
     ///   - <c>true</c> / <c>false</c> — literal
     /// </summary>
+    /// <summary>Validates a named route predicate without needing a sample payload.</summary>
+    public static bool IsValidRoutingExpression(string expression) => IsValidRoutingExpression(expression, 0);
+
+    private static bool IsValidRoutingExpression(string expression, int depth)
+    {
+        if (depth > 8 || string.IsNullOrWhiteSpace(expression)) return false;
+        var trimmed = expression.Trim();
+        if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("false", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (trimmed.StartsWith("all:", StringComparison.Ordinal) || trimmed.StartsWith("any:", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var group = JsonDocument.Parse(trimmed[4..]);
+                return group.RootElement.ValueKind == JsonValueKind.Array && group.RootElement.GetArrayLength() is >= 1 and <= 32
+                    && group.RootElement.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String
+                        && IsValidRoutingExpression(item.GetString()!, depth + 1));
+            }
+            catch (JsonException) { return false; }
+        }
+        var colon = trimmed.IndexOf(':');
+        if (colon < 0) return false;
+        var operand = trimmed[(colon + 1)..].Trim();
+        return trimmed[..colon].Trim().ToLowerInvariant() switch
+        {
+            "exists" or "notexists" or "empty" or "notempty" => operand.Length > 0,
+            "eq" or "neq" or "contains" or "starts" or "ends" or "in" => TrySplitOperand(operand, out _, out _),
+            "gt" or "gte" or "lt" or "lte" => TrySplitOperand(operand, out _, out var bound)
+                && double.TryParse(bound, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number),
+            _ => false,
+        };
+    }
+
     internal static bool EvaluateExpression(string expression, string? payload) => EvaluateExpression(expression, payload, 0);
 
     private static bool EvaluateExpression(string expression, string? payload, int depth)

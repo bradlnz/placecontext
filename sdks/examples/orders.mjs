@@ -5,13 +5,17 @@ export const app = new App('orders-node');
 class Orders {
   static prepare = app.job('prepare', async ({ customer, quantity }) => ({ customer, quantity }), {
     parameters: [{ name: 'customer', type: 'text', required: false }, { name: 'quantity', type: 'integer', required: false }],
-    defaults: { customer: 'Ada', quantity: 2 }, order: 1,
+    defaults: { customer: 'Ada', quantity: 2 }, stepKey: 'prepare', nextStep: 'review',
   });
-  static review = app.agent('review', { instructions: 'Review this order and explain any concerns.', responseField: 'review', agentProvider: 'external', order: 2 });
-  static approval = app.human('approval', { instructions: 'Approve this order?', responseField: 'approved', responseType: 'yesNo', order: 3 });
+  static review = app.agent('review', { instructions: 'Review this order and explain any concerns.', responseField: 'review', agentProvider: 'external', stepKey: 'review', nextStep: 'approval' });
+  static approval = app.human('approval', { instructions: 'Approve this order?', responseField: 'approved', responseType: 'yesNo', stepKey: 'approval', nextStep: 'complete' });
   static complete = app.job('complete', async ({ customer, approved }) => ({ customer, approved, status: 'complete' }), {
     parameters: [{ name: 'customer', type: 'text', required: false }, { name: 'approved', type: 'checkbox', required: false }],
-    defaults: { customer: 'Ada', approved: false }, order: 4, when: 'eq:approved:true',
+    defaults: { customer: 'Ada', approved: false }, stepKey: 'complete', when: 'eq:approved:true', nextStep: '$end', elseStep: 'decline',
+  });
+  static decline = app.job('decline', async ({ customer }) => ({ customer, approved: false, status: 'declined' }), {
+    parameters: [{ name: 'customer', type: 'text', required: false }],
+    defaults: { customer: 'Ada' }, stepKey: 'decline', nextStep: '$end',
   });
 }
 app.workflow('order', Orders, { name: 'SDK order approval (Node)' });

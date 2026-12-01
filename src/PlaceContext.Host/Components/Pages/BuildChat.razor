@@ -420,7 +420,7 @@
                 }
                 else
                 {
-                <div class="workspace-content">
+                <div class="workspace-content" @key="Vm.Conversation.Id">
                     @if (!Vm.Conversation.Messages.OfType<System.Text.Json.Nodes.JsonNode>().Any(message => BuildChatViewModel.Role(message) == "tool"))
                     {
                         <div class="workspace-empty">

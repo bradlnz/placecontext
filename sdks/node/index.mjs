@@ -2,6 +2,37 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { format } from 'node:util';
 
+function namedWorkflowSteps(placements) {
+  const byKey = new Map();
+  for (const p of placements) {
+    if (p.order !== undefined || typeof p.stepKey !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,119}$/.test(p.stepKey) || byKey.has(p.stepKey))
+      throw new Error('Named workflows require every step to have a unique key and no numeric order');
+    if (p.elseStep !== undefined && !p.when?.trim()) throw new Error('elseStep requires when');
+    byKey.set(p.stepKey, p);
+  }
+  const incoming = new Map([...byKey.keys()].map(key => [key, 0]));
+  const successors = p => new Set([p.nextStep, p.elseStep].filter(key => key !== undefined && key !== '$end'));
+  for (const p of placements) {
+    for (const target of successors(p)) {
+      if (!byKey.has(target)) throw new Error(`Unknown next step: ${target}`);
+      incoming.set(target, incoming.get(target) + 1);
+    }
+  }
+  const ready = [...incoming].filter(([, count]) => count === 0).map(([key]) => key);
+  if (ready.length !== 1) throw new Error('Named workflows require one starting step');
+  const ordered = [];
+  while (ready.length) {
+    const p = byKey.get(ready.sort().shift());
+    ordered.push(p);
+    for (const target of successors(p)) {
+      incoming.set(target, incoming.get(target) - 1);
+      if (!incoming.get(target)) ready.push(target);
+    }
+  }
+  if (ordered.length !== placements.length) throw new Error('Named workflows cannot contain cycles');
+  return ordered;
+}
+
 export class App {
   #jobs = new Map();
   #workflows = new Map();
@@ -34,8 +65,9 @@ export class App {
   cancel(run) { return this.#request('code/cancel', run); }
   getRun(run) { return this.#request('code/status', run); }
 
-  #place(key, { order, when } = {}) {
-    if (order !== undefined) this.#placements.push({ key, order, when });
+  #place(key, { order, when, stepKey, nextStep, elseStep } = {}) {
+    if (stepKey === undefined && (nextStep !== undefined || elseStep !== undefined)) throw new Error("Routing requires stepKey");
+    if (order !== undefined || stepKey !== undefined) this.#placements.push({ key, order, when, stepKey, nextStep, elseStep });
   }
 
   #register(key, step) {
@@ -46,26 +78,26 @@ export class App {
     return reference;
   }
 
-  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, order, when } = {}) {
+  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, order, when, stepKey, nextStep, elseStep } = {}) {
     const step = this.#register(key, { type: 'job', job: key });
-    this.#place(key, { order, when });
+    this.#place(key, { order, when, stepKey, nextStep, elseStep });
     this.#jobs.set(key, { fn, definition: { key, name, description, parameters, defaults } });
     return step;
   }
 
-  human(key, { instructions, responseField, responseType = 'text', order, when }) {
-    this.#place(key, { order, when });
+  human(key, { instructions, responseField, responseType = 'text', order, when, stepKey, nextStep, elseStep }) {
+    this.#place(key, { order, when, stepKey, nextStep, elseStep });
     return this.#register(key, { type: 'humanInput', instructions, responseField, responseType, agentProvider: 'external' });
   }
 
-  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, order, when }) {
-    this.#place(key, { order, when });
+  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, order, when, stepKey, nextStep, elseStep }) {
+    this.#place(key, { order, when, stepKey, nextStep, elseStep });
     return this.#register(key, { type: 'agentInput', instructions, responseField, agentProvider, connectionId, model, agentId });
   }
 
-  agentTask(key, { instructions, responseField, connectionId, model, agentId, order, when }) {
+  agentTask(key, { instructions, responseField, connectionId, model, agentId, order, when, stepKey, nextStep, elseStep }) {
     if (!connectionId || !model) throw new Error('Agent tasks require connectionId and model');
-    this.#place(key, { order, when });
+    this.#place(key, { order, when, stepKey, nextStep, elseStep });
     return this.#register(key, { type: 'agentTask', instructions, responseField, connectionId, model, agentId, agentProvider: 'automatic' });
   }
 
@@ -85,10 +117,17 @@ export class App {
 
   manifest() {
     if (this.#placements.some(p => !this.#workflows.has(p.workflow))) throw new Error('A step references an undeclared workflow');
-    return { version: 1, package: this.package,
+    return { version: this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1, package: this.package,
       jobs: [...this.#jobs.values()].map(({ definition }) => definition),
       workflows: [...this.#workflows.values()].map(w => {
-        const placements = this.#placements.filter(p => p.workflow === w.key).sort((a, b) => a.order - b.order);
+        const placements = this.#placements.filter(p => p.workflow === w.key);
+        if (placements.some(p => p.stepKey !== undefined)) {
+          return { ...w, steps: namedWorkflowSteps(placements).map(p => ({
+            ...this.#steps.get(p.key), key: p.stepKey, nextStep: p.nextStep ?? '$end', when: p.when,
+            ...(p.when?.trim() ? { elseStep: p.elseStep ?? '$end' } : {}),
+          })) };
+        }
+        placements.sort((a, b) => a.order - b.order);
         if (!placements.length || placements.some(p => !Number.isInteger(p.order) || p.order < 1)
           || new Set(placements.map(p => p.order)).size !== placements.length) throw new Error(`Workflow '${w.key}' requires steps with unique positive orders`);
         return { ...w, steps: placements.map(p => ({ ...this.#steps.get(p.key), when: p.when })) };

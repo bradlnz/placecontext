@@ -151,5 +151,5 @@ public sealed class ExportManifestHandler : IQueryHandler<ExportManifestQuery, B
                     Body: sms.Body),
                 _ => null,
             },
-            (stage.ElseBranch ?? (stage.Gate as ConditionGate)?.ElseBranch)?.Select(ToStageManifest).ToList(), stage.ExecutionPolicy);
+            (stage.ElseBranch ?? (stage.Gate as ConditionGate)?.ElseBranch)?.Select(ToStageManifest).ToList(), stage.ExecutionPolicy, stage.Routing);
 }

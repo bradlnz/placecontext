@@ -4,6 +4,7 @@ import contextlib
 from dataclasses import dataclass
 from urllib.error import HTTPError
 import inspect
+import re
 import json
 import os
 import sys
@@ -48,6 +49,42 @@ class CancellationToken:
     def wait(self, seconds):
         self._event.wait(seconds)
         self.raise_if_cancelled()
+
+
+def _named_workflow_steps(placements):
+    by_key = {}
+    for placement in placements:
+        _, key, condition, _, else_step, _ = placement
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}", key) or key in by_key:
+            raise ValueError("Named workflows require every step to have a unique key and no numeric order")
+        if else_step is not None and not (condition or "").strip():
+            raise ValueError("else_step requires when")
+        by_key[key] = placement
+    incoming = dict.fromkeys(by_key, 0)
+
+    def successors(placement):
+        return {target for target in placement[3:5] if target is not None and target != "$end"}
+
+    for placement in placements:
+        for target in successors(placement):
+            if target not in by_key:
+                raise ValueError(f"Unknown next step: {target}")
+            incoming[target] += 1
+    ready = [key for key, count in incoming.items() if count == 0]
+    if len(ready) != 1:
+        raise ValueError("Named workflows require one starting step")
+    ordered = []
+    while ready:
+        ready.sort(reverse=True)
+        placement = by_key[ready.pop()]
+        ordered.append(placement)
+        for target in successors(placement):
+            incoming[target] -= 1
+            if incoming[target] == 0:
+                ready.append(target)
+    if len(ordered) != len(placements):
+        raise ValueError("Named workflows cannot contain cycles")
+    return ordered
 
 
 class App:
@@ -116,29 +153,41 @@ class App:
             return cls
         return decorate
 
-    def step(self, order, *, when=None):
+    def step(self, order, *, when=None, next_step=None, else_step=None):
         def decorate(fn):
-            fn.__placecontext_order__ = (order, when)
+            if not isinstance(order, str) and (next_step is not None or else_step is not None):
+                raise ValueError("Routing requires a named step")
+            fn.__placecontext_order__ = (order, when, next_step, else_step)
             return fn
         return decorate
 
     def manifest(self):
-        if any(workflow not in self._workflows for workflow, _, _, _ in self._placements):
+        if any(p[0] not in self._workflows for p in self._placements):
             raise ValueError("A step references an undeclared workflow")
         workflows = []
         for key, (_, name, description) in self._workflows.items():
-            steps = sorted((p for p in self._placements if p[0] == key), key=lambda p: p[1])
-            orders = [p[1] for p in steps]
-            if not steps or any(type(order) is not int or order < 1 for order in orders) or len(set(orders)) != len(orders):
-                raise ValueError(f"Workflow '{key}' requires steps with unique positive orders")
+            steps = [p for p in self._placements if p[0] == key]
+            named = any(isinstance(p[1], str) for p in steps)
+            if named:
+                steps = _named_workflow_steps(steps)
+            else:
+                orders = [p[1] for p in steps]
+                if not steps or any(type(order) is not int or order < 1 for order in orders) or len(set(orders)) != len(orders):
+                    raise ValueError(f"Workflow '{key}' requires steps with unique positive orders")
+                steps.sort(key=lambda p: p[1])
             definitions = []
-            for _, _, condition, fn in steps:
+            for _, step_key, condition, next_step, else_step, fn in steps:
                 value = getattr(fn, "__placecontext_step__", None)
                 if not isinstance(value, dict):
                     raise ValueError("Steps require a job, human or agent declaration")
-                definitions.append(dict(value, when=condition))
+                definition = dict(value, when=condition)
+                if named:
+                    definition.update(key=step_key, nextStep="$end" if next_step is None else next_step)
+                    if (condition or "").strip():
+                        definition["elseStep"] = "$end" if else_step is None else else_step
+                definitions.append(definition)
             workflows.append(dict(key=key, name=name, description=description, steps=definitions))
-        return dict(version=1, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
+        return dict(version=2 if any(isinstance(p[1], str) for p in self._placements) else 1, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
 
     def _request(self, path, payload):
         if self.config is None:
