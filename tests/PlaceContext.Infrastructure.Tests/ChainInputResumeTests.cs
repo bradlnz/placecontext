@@ -261,6 +261,9 @@ public sealed class ChainInputResumeTests
 			var expiryClaim = (Task)claim.Invoke(worker, [CancellationToken.None])!;
 			Assert.False(await SubmitTimed(elapsed));
 			await expiryClaim;
+			// A concurrent reply may hold the row lock while it rejects the expired input.
+			// SKIP LOCKED intentionally leaves that row for the next continuation poll.
+			await (Task)claim.Invoke(worker, [CancellationToken.None])!;
 			await using (var check = new AppDbContext(options, tenant))
 			{
 				var repository = new EfChainRunRepository(check, encryptor);
