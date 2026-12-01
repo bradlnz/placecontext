@@ -114,7 +114,9 @@ REPORT_LOOKUP = app.agent_task('report_lookup',
 
 ## Declare project agents as code
 
-.NET `[Agent]` and Ruby `agent_profile` declare shared project agents. Keep stable keys even when changing display names. Use `[ParentAgent]` or repeatable `[ChildAgent]` to describe the same relationship from either side. A relationship controls the existing approval hierarchy; it does not inherit model settings, tool access, or data permissions.
+Declare shared project agents with stable keys, even when display names change. A parent or child declaration describes the same relationship from either side. The relationship controls the approval hierarchy; it does not inherit model settings, tool access, or data permissions.
+
+The public .NET and Ruby packages support agent definitions starting at version 0.3.0. Python, Node.js, Java and Rust examples describe the current source tree; check the package's published version before using them.
 
 ```csharp
 [Agent("reviewer", Name = "Feasibility reviewer", Instructions = "Review report findings")]
@@ -138,7 +140,21 @@ app.agent_profile('worker', name: 'Feasibility worker', parent: 'reviewer')
 app.sync
 ```
 
-Configure the SDK endpoint, project ID and API key before syncing. The key needs project management in addition to the usual code-sync permissions. Use `AgentKey = "worker"` (.NET) or `agent_key: 'worker'` (Ruby) on an automatic agent step to select a profile in the same package instead of an existing `AgentId`. Continue to supply the step's usual model fallback. Agents without any declared capabilities start with no workflow, table, source, artifact, or MCP access. Use explicit grants and same-package workflow keys, and reference model and MCP connection IDs already configured in the project or workspace. Do not put credentials in attributes.
+| SDK | Declare profiles and relationships | Select a profile on an automatic step |
+| --- | --- | --- |
+| [.NET](dotnet/PlaceContext.Sdk/README.md) | `[Agent]`, `[ParentAgent]`, `[ChildAgent]` | `AgentKey = "worker"` |
+| [Ruby](ruby/README.md) | `app.agent_profile("reviewer", children: ["worker"])` | `agent_key: "worker"` |
+| [Python](python/README.md) | `app.agent_profile("reviewer", children=("worker",))` | `agent_key="worker"` |
+| [Node.js](node/README.md) | `app.agentProfile("reviewer", { children: ["worker"] })` | `agentKey: "worker"` |
+| [Java](java/README.md) | `@Agent`, `@ParentAgent`, `@ChildAgent` | `agentKey = "worker"` |
+| [Rust](rust/README.md) | `app.register_agent_profile(profile)` | `Step::agent_profile(..., "worker")` |
+
+Configure the SDK endpoint, project ID and API key before syncing. The key needs project management
+in addition to the usual code-sync permissions. A stable profile key selects an agent in the same
+package instead of an existing agent ID. The step still needs a configured model or the usual
+fallback. Agents start with no workflow, table, source, artifact, or MCP access. Use explicit
+grants, same-package workflow keys, and existing model and MCP connections. Keep credentials
+out of definitions.
 
 Agent manifests use version 7. Unknown or conflicting parent relationships and cycles are rejected. An existing agent with the same display name is not adopted. Omitting a profile does not delete it. If a code-owned profile has been changed or deleted outside code sync, a normal sync reports a conflict; use the SDK's explicit overwrite option only after reviewing the difference.
 
@@ -146,9 +162,10 @@ The .NET SDK can read [approved named queries in the current project](../docs/sd
 
 ## Packages
 
-Install [PlaceContext.Sdk 0.2.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0) or
-[placecontext 0.2.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.2.0).
-The other SDKs remain buildable and installable locally.
+Install [PlaceContext.Sdk 0.3.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.3.0),
+[placecontext 0.3.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.3.0), or
+[placecontext-sdk 0.1.0 from crates.io](https://crates.io/crates/placecontext-sdk/0.1.0).
+The remaining SDKs can be built and installed locally.
 Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASING.md), [Python / PyPI](python/RELEASING.md) and [Ruby / RubyGems](ruby/RELEASING.md). SDK release tags are separate from server release tags.
 
 | Runtime | Package manager / package | Configuration |
@@ -158,6 +175,7 @@ Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASIN
 | Node 20.3+ | npm/pnpm/yarn: `@placecontext/sdk` | `new App('orders', { endpoint, projectId, apiKey })` |
 | Ruby 3.1+ | RubyGems/Bundler: `placecontext` | `App.new('orders', config: Config.new(endpoint:, project_id:, api_key:))` |
 | Java 17+ | Maven/Gradle: `io.placecontext:placecontext-sdk` | `new PlaceContextApp("orders", new Config(endpoint, projectId, apiKey))` |
+| Rust (tested with 1.100.1) | Cargo: `placecontext-sdk` | `Client::new(endpoint, project_id, api_key)` |
 
 Java uses Gson for JSON; the other packages use runtime libraries. Java input defaults use `@Input(defaultJson="2")`; compile your application with `-parameters` or set `@Input(name="quantity")`. Python, .NET and Java infer common input types. Node and Ruby declare `parameters` and `defaults` explicitly. Defaults prefill the admin UI; required inputs must come from the caller, user or preceding steps. Cancellation parameters are excluded from input fields.
 
@@ -172,7 +190,7 @@ Artifacts and SHA-256 checksums appear under `sdks/dist`. The script never publi
 
 ```sh
 # .NET: install the published package from NuGet.org
-dotnet add package PlaceContext.Sdk --version 0.2.0 --source https://api.nuget.org/v3/index.json
+dotnet add package PlaceContext.Sdk --version 0.3.0 --source https://api.nuget.org/v3/index.json
 ```
 
 ```sh

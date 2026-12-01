@@ -11,4 +11,6 @@ public @interface AgentTask {
     String connectionId();
     String model();
     String agentId() default "";
+	/** References an agent declared in this SDK package, instead of an agent ID. */
+	String agentKey() default "";
 }

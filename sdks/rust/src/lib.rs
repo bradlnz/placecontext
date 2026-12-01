@@ -3,9 +3,11 @@
 
 use std::{collections::BTreeMap, future::Future, pin::Pin};
 
+mod agent;
 mod manifest;
 mod worker;
 
+pub use agent::{AgentProfile, ReadAccess, SourceAccess, SourceCapability, WorkflowAccess};
 pub use manifest::{AgentProvider, END, InputType, Job, Parameter, ResponseType, Step, Workflow};
 pub use worker::{Client, WorkOutcome};
 
@@ -30,6 +32,7 @@ pub struct App {
 	package: String,
 	jobs: BTreeMap<String, (Job, Handler)>,
 	workflows: BTreeMap<String, Workflow>,
+	agents: BTreeMap<String, AgentProfile>,
 }
 
 impl App {
@@ -40,6 +43,7 @@ impl App {
 			package,
 			jobs: BTreeMap::new(),
 			workflows: BTreeMap::new(),
+			agents: BTreeMap::new(),
 		})
 	}
 
@@ -74,8 +78,29 @@ impl App {
 		Ok(())
 	}
 
+	/// Register a project agent. Parent, child and workflow keys can be registered in any order.
+	pub fn register_agent_profile(&mut self, profile: AgentProfile) -> Result<()> {
+		profile.validate()?;
+		if self.agents.len() >= agent::MAX_AGENTS || self.agents.contains_key(&profile.key) {
+			return Err(Error::Invalid(format!(
+				"Too many agents or duplicate agent '{}'",
+				profile.key
+			)));
+		}
+		self.agents.insert(profile.key.clone(), profile);
+		Ok(())
+	}
+
 	pub fn manifest(&self) -> Result<serde_json::Value> {
-		let version = if self.workflows.values().any(Workflow::has_delay) {
+		let agents = agent::definitions(&self.agents, |key| self.workflows.contains_key(key))?;
+		for key in self.workflows.values().flat_map(Workflow::agent_keys) {
+			if !self.agents.contains_key(key) {
+				return Err(Error::Invalid(format!("Unknown agent profile '{key}'")));
+			}
+		}
+		let version = if !agents.is_empty() {
+			agent::MANIFEST_VERSION
+		} else if self.workflows.values().any(Workflow::has_delay) {
 			3
 		} else if self.workflows.is_empty() {
 			1
@@ -87,6 +112,7 @@ impl App {
 			package: &self.package,
 			jobs: self.jobs.values().map(|(job, _)| job).collect(),
 			workflows: self.workflows.values().collect(),
+			agents,
 		})?)
 	}
 

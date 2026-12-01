@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::{Error, Result};
+use crate::{Error, Result, agent::AgentDefinition};
 
 pub const END: &str = "$end";
 
@@ -109,6 +109,8 @@ enum Action {
 		instructions: String,
 		response_field: String,
 		agent_provider: AgentProvider,
+		#[serde(skip_serializing_if = "Option::is_none")]
+		agent_key: Option<String>,
 	},
 }
 
@@ -172,6 +174,25 @@ impl Step {
 				instructions: instructions.into(),
 				response_field: response_field.into(),
 				agent_provider: provider,
+				agent_key: None,
+			},
+		)
+	}
+
+	/// Use an automatic agent profile declared in this package for an agent review.
+	pub fn agent_profile(
+		key: impl Into<String>,
+		instructions: impl Into<String>,
+		response_field: impl Into<String>,
+		agent_key: impl Into<String>,
+	) -> Self {
+		Self::new(
+			key,
+			Action::AgentInput {
+				instructions: instructions.into(),
+				response_field: response_field.into(),
+				agent_provider: AgentProvider::Automatic,
+				agent_key: Some(agent_key.into()),
 			},
 		)
 	}
@@ -218,6 +239,13 @@ impl Workflow {
 
 	pub(crate) fn has_delay(&self) -> bool {
 		self.steps.iter().any(|step| step.delay_seconds.is_some())
+	}
+
+	pub(crate) fn agent_keys(&self) -> impl Iterator<Item = &str> {
+		self.steps.iter().filter_map(|step| match &step.action {
+			Action::AgentInput { agent_key, .. } => agent_key.as_deref(),
+			_ => None,
+		})
 	}
 
 	pub(crate) fn validate(&self, known_job: impl Fn(&str) -> bool) -> Result<()> {
@@ -301,4 +329,6 @@ pub(crate) struct Manifest<'a> {
 	pub package: &'a str,
 	pub jobs: Vec<&'a Job>,
 	pub workflows: Vec<&'a Workflow>,
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	pub agents: Vec<AgentDefinition<'a>>,
 }
