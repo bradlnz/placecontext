@@ -1,0 +1,179 @@
+name: Release Python SDK to PyPI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/sdk-pypi-publish.yml"
+      - "sdks/python/**"
+      - "sdks/examples/orders.py"
+  push:
+    tags: ["sdk-python-v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish publicly to PyPI (requires a release tag and approval)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and smoke-test the Python distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate the package name, version and release ref
+        id: version
+        shell: bash
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          version=$(python - <<'PY'
+          import re
+          import tomllib
+          from pathlib import Path
+
+          project = tomllib.loads(Path("sdks/python/pyproject.toml").read_text())["project"]
+          if project["name"] != "placecontext" or not re.fullmatch(
+              r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", project["version"]
+          ):
+              raise SystemExit("Expected placecontext with a stable MAJOR.MINOR.PATCH version")
+          print(project["version"])
+          PY
+          )
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "sdk-python-v$version" ]]; then
+              echo "::error::Release tag must be sdk-python-v$version (from pyproject.toml)."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+              echo "::error::SDK release tags must reference a commit already merged into main."
+              exit 1
+            fi
+          elif [[ "$PUBLISH_REQUESTED" == true ]]; then
+            echo "::error::Dispatch this workflow against the exact release tag to request publishing."
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          enable-cache: false
+
+      - name: Build, check and install the exact artifacts
+        shell: bash
+        env:
+          SDK_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/pypi-candidate"
+          scratch="$RUNNER_TEMP/pypi-smoke"
+          uv build --project sdks/python --out-dir "$output"
+
+          wheel="placecontext-${SDK_VERSION}-py3-none-any.whl"
+          sdist="placecontext-${SDK_VERSION}.tar.gz"
+          uv tool run --from twine==6.2.0 twine check --strict "$output/$wheel" "$output/$sdist"
+          cp sdks/examples/orders.py "$RUNNER_TEMP/orders.py"
+          uv venv "$scratch"
+          uv pip install --python "$scratch/bin/python" --no-deps "$output/$wheel"
+          "$scratch/bin/python" -I - "$SDK_VERSION" "$RUNNER_TEMP/orders.py" <<'PY'
+          import asyncio
+          import importlib.metadata
+          import runpy
+          from pathlib import Path
+          import sys
+
+          import placecontext
+
+          assert Path(placecontext.__file__).resolve().is_relative_to(Path(sys.prefix))
+          assert importlib.metadata.version("placecontext") == sys.argv[1]
+          app = runpy.run_path(sys.argv[2])["app"]
+          manifest = app.manifest()
+          assert manifest["package"] == "orders-python"
+          assert manifest["version"] == 2
+          order = next(flow for flow in manifest["workflows"] if flow["key"] == "order")
+          complete = next(step for step in order["steps"] if step["key"] == "complete")
+          assert complete["nextStep"] == "$end" and complete["elseStep"] == "decline"
+          result = asyncio.run(app.invoke("prepare", {"customer": "Ada", "quantity": 2}))
+          assert result == {"customer": "Ada", "quantity": 2}
+          PY
+
+          cd "$output"
+          sha256sum "$wheel" "$sdist" > SHA256SUMS
+
+      - name: Archive verified Python distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: placecontext-pypi-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pypi-candidate/*.whl
+            ${{ runner.temp }}/pypi-candidate/*.tar.gz
+            ${{ runner.temp }}/pypi-candidate/SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    name: Publish the verified distributions with PyPI Trusted Publishing
+    if: github.repository == 'bradlnz/placecontext' && github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'sdk-python-v') && inputs.publish
+    needs: verify
+    environment:
+      name: pypi-release
+      url: https://pypi.org/project/placecontext/
+    permissions:
+      id-token: write
+    concurrency:
+      group: publish-placecontext-pypi
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SDK_VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Require explicit environment opt-in
+        shell: bash
+        env:
+          PYPI_PUBLISH_ENABLED: ${{ vars.PYPI_PUBLISH_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [[ "$PYPI_PUBLISH_ENABLED" != true ]]; then
+            echo "::error::The protected pypi-release environment must be configured and explicitly enabled."
+            exit 1
+          fi
+          [[ "$SDK_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_REF_NAME" == "sdk-python-v$SDK_VERSION" ]]
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: placecontext-pypi-${{ github.sha }}
+          path: pypi-candidate
+
+      - name: Verify checksums and select only the two distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel="placecontext-${SDK_VERSION}-py3-none-any.whl"
+          sdist="placecontext-${SDK_VERSION}.tar.gz"
+          cd pypi-candidate
+          diff <(printf '%s\n' "$wheel" "$sdist") <(awk '{print $2}' SHA256SUMS)
+          sha256sum --strict --check SHA256SUMS
+          mkdir ../dist
+          mv -- "$wheel" "$sdist" ../dist/
+
+      - name: Publish to PyPI (no API token)
+        uses: pypa/gh-action-pypi-publish@aef6c9b6e301dc803e1bc9133e9ce67ae9b0906b # v1.14.3
+        with:
+          packages-dir: dist/
