@@ -89,3 +89,23 @@ Local `invoke` cannot supply a context, and a worker's management key does not
 authorize reads on its own. Use HTTPS outside loopback. Set up the saved query
 and grant on a compatible PlaceContext server; see the
 [project data guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md).
+
+## Read the whole function input
+
+Declare `function_input:` to receive a `PlaceContext::FunctionInput` in either
+a connected worker or local `invoke`. You do not need to list the object's
+fields as job parameters.
+
+```ruby
+app.job('prepare', defaults: { region: 'AU' }) do |function_input:|
+	input = function_input.data
+	{ region: input['region'], site: input['site'] }
+end
+```
+
+Supplied fields replace top-level defaults, even when the supplied value is
+`nil`. Fields absent from the declared schema remain visible in `data`, and
+each read returns a detached JSON object. A JSON field called
+`function_input` is ordinary data, not the injected object. Existing jobs
+that explicitly declare `function_input` as a named input continue receiving
+that named value instead.

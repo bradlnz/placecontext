@@ -2,6 +2,25 @@
 
 Declare workflows on classes and actions on their methods. The SDK pushes definitions, input fields, defaults and execution results to your PlaceContext instance. Your application runs the functions; PlaceContext coordinates jobs, workflows and human/agent responses.
 
+## Pass data from earlier workflow steps
+
+A job can read the complete effective input without declaring a separate form field for each
+value. The object includes the starting payload and earlier merged workflow outputs, not a
+separate history of each step. Declared defaults fill absent top-level fields; incoming values,
+including explicit null, take precedence. Named parameters keep their existing validation.
+
+| SDK | Read the whole input |
+| --- | --- |
+| [.NET](dotnet/PlaceContext.Sdk/README.md#use-the-whole-workflow-input) | `IFunctionInput input`; use `input.Data` or `input.Read<YourDto>()` |
+| [Java](java/README.md) | `FunctionInput input`; use `input.data()` |
+| [Python](python/README.md) | Annotate an argument with `FunctionInput`; use `input.data` |
+| [Ruby](ruby/README.md) | Request `function_input:`; use `function_input.data` |
+| [Node.js](node/README.md#use-the-whole-workflow-input) | The job's first argument is the full object |
+| [Rust](rust/README.md#use-the-whole-workflow-input) | The job's first argument is a `serde_json::Value` |
+
+These SDK bindings work for local and connected invocations. They do not grant database
+access, add manifest fields or change the worker protocol.
+
 ## Configuration and class attributes
 
 Every connection requires an explicit **endpoint**, **project ID** and **API key**. There is no default instance. Offline manifest generation and local function invocation do not need a connection.

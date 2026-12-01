@@ -4,6 +4,29 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
 
+## Read the complete job input
+
+Add a `FunctionInput` parameter alongside any named parameters. It works in
+local invocations and connected workers without adding a workflow input.
+`data()` returns an independent JSON copy of the defaults with incoming
+top-level values overlaid. Explicit JSON nulls override defaults too.
+
+```java
+import com.google.gson.JsonObject;
+import io.placecontext.sdk.*;
+
+public class OrderJobs {
+	@Job("inspect")
+	public static JsonObject inspect(@Input(name = "status", defaultJson = "\"pending\"") String status,
+		FunctionInput input) {
+		return input.data();
+	}
+}
+```
+
+Register `OrderJobs.class` in your app. Ordinary named parameters still bind
+as before. Use `SdkInvocationContext` separately for connected saved queries.
+
 ## Define agents in code
 
 Register annotated profile classes to emit SDK manifest v7 with a compatible PlaceContext server. A profile is separate from an agent step. Add `agentKey = "reviewer"` to an automatic `@AgentInTheLoop` or `@AgentTask` to refer to it in a workflow.

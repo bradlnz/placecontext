@@ -46,7 +46,9 @@ def stage_node(output, consumer, version):
 	(consumer / "orders.mjs").write_text(example.replace("'../node/index.mjs'", "'@placecontext/sdk'"))
 	shutil.copyfile(ROOT / "node/test/agent-profiles.test.mjs", consumer / "agent-profiles.test.mjs")
 	shutil.copyfile(ROOT / "node/test/tenant-data.test.mjs", consumer / "tenant-data.test.mjs")
-	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", cwd=consumer)
+	function_input = (ROOT / "node/test/function-input.test.mjs").read_text()
+	(consumer / "function-input.test.mjs").write_text(function_input.replace("'../index.mjs'", "'@placecontext/sdk'"))
+	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", "function-input.test.mjs", cwd=consumer)
 	run("node", "--input-type=module", "-e", """
 import assert from 'node:assert/strict';
 import { app } from './orders.mjs';

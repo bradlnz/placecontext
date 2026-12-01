@@ -64,6 +64,18 @@ compatible server before syncing. A delay can't share a step with a condition
 and does not keep a worker busy. To use Jev for an agent review, select
 `AgentProvider::Jev` in `Step::agent` and configure Jev on the server.
 
+### Use the whole workflow input
+
+A job's first argument is the complete effective `serde_json::Value`. Read fields from
+earlier workflow steps without declaring each one as a parameter, or use `serde_json::from_value`
+for a typed DTO. Supplied top-level fields, including null, override named defaults.
+
+```rust
+app.register_job(Job::new("complete"), |input| async move {
+	Ok(serde_json::json!({ "customer": input["customer"], "approved": input["approved"] }))
+})?;
+```
+
 ### Define agents in code
 
 Agent profiles are available in the current source, not in the published 0.1.0

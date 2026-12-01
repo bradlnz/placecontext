@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from ipaddress import ip_address
 from urllib.error import HTTPError
@@ -52,6 +53,18 @@ class CancellationToken:
     def wait(self, seconds):
         self._event.wait(seconds)
         self.raise_if_cancelled()
+
+
+class FunctionInput:
+    """The effective JSON object supplied to a job, including undeclared fields."""
+
+    def __init__(self, data):
+        self.__data = deepcopy(data)
+
+    @property
+    def data(self):
+        """Return a defensive copy of the invocation's effective input."""
+        return deepcopy(self.__data)
 
 
 class SdkInvocationContext:
@@ -240,7 +253,7 @@ class App:
             for p in inspect.signature(fn).parameters.values():
                 if p.kind not in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY):
                     raise ValueError("Jobs require named parameters; variadic and positional-only arguments are unsupported")
-                if hints.get(p.name) in (CancellationToken, SdkInvocationContext):
+                if hints.get(p.name) in (CancellationToken, FunctionInput, SdkInvocationContext):
                     continue
                 kind = {str: "text", int: "integer", float: "number", bool: "checkbox"}.get(hints.get(p.name), "json")
                 parameters.append(dict(name=p.name, type=kind, required=p.default is p.empty))
@@ -415,7 +428,9 @@ class App:
                 continue
             if hint is CancellationToken:
                 arguments[name] = token
-            if hint is SdkInvocationContext:
+            elif hint is FunctionInput:
+                arguments[name] = FunctionInput(values)
+            elif hint is SdkInvocationContext:
                 if context is None:
                     raise RuntimeError("SDK data queries are only available in a connected invocation")
                 arguments[name] = context

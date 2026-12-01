@@ -4,6 +4,18 @@ Declare jobs and human/agent workflow steps in your code. Configure your PlaceCo
 
 See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
 
+## Use the whole workflow input
+
+A job receives the entire effective JSON object as its first argument. It contains the
+workflow's starting values and earlier merged output, including fields you did not declare.
+Supplied top-level fields, including null, override named defaults.
+
+```js
+app.job('complete', input => ({ customer: input.customer, approved: input.approved }));
+```
+
+The optional second argument provides capabilities such as cancellation and saved queries.
+
 ## Define project agents
 
 Use `agentProfile` to declare project agents and their approval hierarchy. In

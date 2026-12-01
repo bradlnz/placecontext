@@ -78,12 +78,14 @@ public final class PlaceContextApp {
                 JsonArray parameters = new JsonArray();
                 JsonObject defaults = new JsonObject();
                 for (Parameter parameter : method.getParameters()) {
-                    if (parameter.getType() == CancellationToken.class || parameter.getType() == SdkInvocationContext.class) continue;
+					Class<?> parameterType = parameter.getType();
+					if (parameterType == CancellationToken.class || parameterType == SdkInvocationContext.class
+						|| parameterType == FunctionInput.class) continue;
                     Input input = parameter.getAnnotation(Input.class);
                     String name = parameterName(parameter);
                     JsonObject field = new JsonObject();
                     field.addProperty("name", name);
-                    field.addProperty("type", input != null && !input.type().isEmpty() ? input.type() : inputType(parameter.getType()));
+                    field.addProperty("type", input != null && !input.type().isEmpty() ? input.type() : inputType(parameterType));
                     boolean hasDefault = input != null && !input.defaultJson().isEmpty();
                     field.addProperty("required", !hasDefault && (input == null || input.required()));
                     if (input != null && !input.label().isEmpty()) field.addProperty("label", input.label());
@@ -249,6 +251,8 @@ public final class PlaceContextApp {
         Function function = jobs.get(key);
         if (function == null) throw new IllegalArgumentException("Unknown job: " + key);
         Object[] arguments = new Object[function.method().getParameterCount()];
+		JsonObject defaults = function.definition().getAsJsonObject("defaults");
+		FunctionInput functionInput = null;
         int index = 0;
         for (Parameter parameter : function.method().getParameters()) {
             if (parameter.getType() == CancellationToken.class) { arguments[index++] = cancellation; continue; }
@@ -257,8 +261,13 @@ public final class PlaceContextApp {
 				arguments[index++] = context;
 				continue;
 			}
+			if (parameter.getType() == FunctionInput.class) {
+				if (functionInput == null) functionInput = new FunctionInputSnapshot(defaults, input);
+				arguments[index++] = functionInput;
+				continue;
+			}
             String name = parameterName(parameter);
-            JsonElement value = input.has(name) ? input.get(name) : function.definition().getAsJsonObject("defaults").get(name);
+            JsonElement value = input.has(name) ? input.get(name) : defaults.get(name);
             Input metadata = parameter.getAnnotation(Input.class);
             if (value == null && (metadata == null || metadata.required() || parameter.getType().isPrimitive()))
                 throw new IllegalArgumentException("Missing input: " + name);

@@ -573,3 +573,21 @@ async fn redirects_are_not_followed() {
 			.is_err()
 	);
 }
+
+#[tokio::test]
+async fn a_job_receives_all_preceding_workflow_data() {
+	let mut app = App::new("function-input").unwrap();
+	let mut job = Job::new("complete");
+	job.defaults.insert("currency".into(), json!("AUD"));
+	job.defaults.insert("note".into(), json!("default"));
+	app.register_job(job, |input| async move { Ok(input) })
+		.unwrap();
+	let payload = json!({"customer":{"id":17},"quantity":4,"note":null,"input":"literal"});
+	assert_eq!(
+		app.invoke("complete", payload).await.unwrap(),
+		json!({"currency":"AUD","customer":{"id":17},"quantity":4,"note":null,"input":"literal"})
+	);
+	app.register_job(Job::new("snapshot"), |input| async move { Ok(input) })
+		.unwrap();
+	assert_eq!(app.invoke("snapshot", json!({})).await.unwrap(), json!({}));
+}

@@ -102,7 +102,7 @@ public sealed class PlaceContextApp
                     var defaults = new JsonObject();
                     foreach (var p in method.GetParameters())
                     {
-                        if (p.ParameterType == typeof(CancellationToken) || p.ParameterType == typeof(SdkInvocationContext)) { continue; }
+                        if (p.ParameterType == typeof(CancellationToken) || p.ParameterType == typeof(SdkInvocationContext) || IsFunctionInput(p.ParameterType)) { continue; }
                         if (p.ParameterType.IsByRef || p.GetCustomAttribute<ParamArrayAttribute>() is not null)
                         {
                             throw new ArgumentException("Jobs require named value parameters.");
@@ -364,6 +364,9 @@ public sealed class PlaceContextApp
         return JsonNode.Parse(body)!;
     }
 
+	private static bool IsFunctionInput(Type type)
+		=> type == typeof(IFunctionInput) || type == typeof(FunctionInput);
+
     public Task<object?> InvokeAsync(string key, JsonElement payload, CancellationToken ct = default)
 		=> InvokeCoreAsync(key, payload, null, ct);
 
@@ -373,10 +376,13 @@ public sealed class PlaceContextApp
         {
             throw new ArgumentException("Job input must be a JSON object.");
         }
-        var (method, target, _) = _jobs[key];
+        var (method, target, definition) = _jobs[key];
+		FunctionInput? functionInput = null;
 		object? Bind(ParameterInfo parameter)
 		{
 			if (parameter.ParameterType == typeof(CancellationToken)) return ct;
+			if (IsFunctionInput(parameter.ParameterType))
+				return functionInput ??= FunctionInput.From(payload, definition["defaults"]!.AsObject());
 			if (parameter.ParameterType == typeof(SdkInvocationContext))
 			{
 				return context ?? throw new InvalidOperationException("SDK invocation context is only available in a connected worker.");
