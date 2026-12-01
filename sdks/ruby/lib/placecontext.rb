@@ -1,3 +1,4 @@
+require 'ipaddr'
 require 'json'
 require 'net/http'
 require 'uri'
@@ -51,6 +52,64 @@ module PlaceContext
     end
   end
 
+	class DataQueryError < StandardError
+		attr_reader :status
+
+		def initialize(status = nil)
+			@status = status
+			super('The saved query was unavailable for this SDK invocation')
+		end
+	end
+
+	class InvocationContext
+		def initialize(cancellation, &query)
+			@cancellation, @query = cancellation, query
+			@mutex, @active = Mutex.new, true
+		end
+
+		# Read a server-approved saved query from this active job's project.
+		def query_data(name, parameters = nil)
+			raise ArgumentError, 'Provide a saved query name' unless name.is_a?(String) && !name.strip.empty?
+			if !parameters.nil? && (!parameters.is_a?(Hash) || parameters.any? { |key, value|
+				(!key.is_a?(String) && !key.is_a?(Symbol)) || !scalar?(value)
+			})
+				raise ArgumentError, 'Saved query parameters must be an object of scalar values'
+			end
+			check_active!
+			request = Thread.new do
+				Thread.current.report_on_exception = false
+				check_active!
+				@query.call(name, parameters)
+			end
+			begin
+				until request.join(0.05)
+					check_active!
+				end
+				check_active!
+				request.value
+			ensure
+				request.kill.join if request.alive?
+			end
+		end
+
+		# Internal lifecycle hook; ending the handler invalidates retained contexts.
+		def complete
+			@mutex.synchronize { @active = false }
+		end
+
+		private
+
+		def check_active!
+			raise 'The SDK invocation is no longer active' unless @mutex.synchronize { @active }
+			@cancellation.check!
+		end
+
+		def scalar?(value)
+			value.nil? || value.equal?(true) || value.equal?(false) || value.is_a?(String) ||
+				value.is_a?(Integer) || (value.is_a?(Float) && value.finite?)
+		end
+	end
+
   class App
     def initialize(package, config: nil)
       @package = package
@@ -82,6 +141,10 @@ module PlaceContext
     def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil, &block)
       callable ||= block
       raise ArgumentError, 'Job needs a callable' unless callable.respond_to?(:call)
+      if parameters.any? { |parameter| parameter.fetch(:name).to_s == 'invocation_context' } ||
+          defaults.keys.any? { |name| name.to_s == 'invocation_context' }
+        raise ArgumentError, 'invocation_context is reserved for the active worker'
+      end
       step = register(key, { type: 'job', job: key.to_s })
       place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
       @jobs[key.to_s] = [callable, { key: key.to_s, name: name, description: description, parameters: parameters,
@@ -298,7 +361,7 @@ module PlaceContext
       request("code/sync?overwrite=#{overwrite == true}", manifest)
     end
 
-    def post(url, project_id, api_key, path, payload)
+    def post(url, project_id, api_key, path, payload, include_body: true, read_timeout: 60, proxy: :ENV)
       base = URI(url)
       unless %w[http https].include?(base.scheme) && base.host && !base.userinfo && !base.query && !base.fragment
         raise ArgumentError, 'Provide an HTTP(S) server URL without credentials, query, or fragment'
@@ -309,12 +372,16 @@ module PlaceContext
       uri = URI("#{url.sub(%r{/$}, '')}/api/v1/projects/#{project_id}/#{path}")
       request = Net::HTTP::Post.new(uri, { 'Authorization' => "Bearer #{api_key}", 'Content-Type' => 'application/json' })
       request.body = JSON.generate(payload)
-      response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: 10, read_timeout: 60) { |http| http.request(request) }
-      raise RequestError.new(response) unless response.is_a?(Net::HTTPSuccess)
+      response = Net::HTTP.start(uri.hostname, uri.port, proxy, use_ssl: uri.scheme == 'https', open_timeout: 10, read_timeout: read_timeout) { |http| http.request(request) }
+      raise RequestError.new(response, include_body: include_body) unless response.is_a?(Net::HTTPSuccess)
       JSON.parse(response.body)
     end
 
     def invoke(key, payload, cancellation: CancellationToken.new)
+      invoke_handler(key, payload, cancellation, nil)
+    end
+
+    private def invoke_handler(key, payload, cancellation, context)
       raise ArgumentError, 'Job input must be a JSON object' unless payload.is_a?(Hash)
       callable, definition = @jobs.fetch(key.to_s)
       values = definition[:defaults].transform_keys(&:to_s).merge(payload.transform_keys(&:to_s))
@@ -324,6 +391,10 @@ module PlaceContext
         args[name.to_sym] = values[name] if values.key?(name)
       end
       arguments[:cancellation] = cancellation if callable.parameters.any? { |kind, name| [:key, :keyreq].include?(kind) && name == :cancellation }
+      if callable.parameters.any? { |kind, name| [:key, :keyreq].include?(kind) && name == :invocation_context }
+        raise 'SDK data queries require an active worker invocation' unless context
+        arguments[:invocation_context] = context
+      end
       cancellation.check!
       previous = $stdout
       begin
@@ -368,6 +439,32 @@ module PlaceContext
       raise ArgumentError, 'Usage: manifest | sync URL PROJECT_ID [--overwrite] | worker URL PROJECT_ID [--once] | invoke FUNCTION'
     end
 
+	private def query_data_for_lease(url, project_id, api_key, lease, name, parameters)
+		origin = URI(url)
+		host = origin.hostname
+		loopback = host.casecmp?('localhost') || begin
+			IPAddr.new(host).loopback?
+		rescue IPAddr::InvalidAddressError
+			false
+		end
+		raise ArgumentError, 'SDK data queries require HTTPS outside local loopback' unless origin.scheme == 'https' || loopback
+		response = post(url, project_id, api_key, 'sdk/data/query',
+			lease.merge(queryName: name, parameters: parameters), include_body: false, read_timeout: 12, proxy: nil)
+		raise 'Invalid SDK data query result' unless response.is_a?(Hash)
+		columns, rows, truncated = response.values_at('columns', 'rows', 'truncated')
+		unless columns.is_a?(Array) && columns.all?(String) && rows.is_a?(Array) &&
+				rows.all? { |row| row.is_a?(Array) && row.length == columns.length &&
+					row.all? { |cell| cell.nil? || cell.is_a?(String) } } &&
+				[true, false].include?(truncated)
+			raise 'Invalid SDK data query result'
+		end
+		{ 'columns' => columns, 'rows' => rows, 'truncated' => truncated }
+	rescue RequestError => error
+		raise DataQueryError.new(error.status), cause: nil
+	rescue JSON::ParserError, IOError, SystemCallError, SocketError, Timeout::Error, Net::ProtocolError, OpenSSL::SSL::SSLError
+		raise DataQueryError.new, cause: nil
+	end
+
     def serve(url = nil, project_id = nil, api_key = nil, once: false)
       sync(url, project_id, api_key)
       url, project_id, api_key = @config.endpoint, @config.project_id, @config.api_key
@@ -380,6 +477,9 @@ module PlaceContext
         end
         lease = { id: work.fetch('id'), lease: work.fetch('lease') }
         cancellation = CancellationToken.new
+        context = InvocationContext.new(cancellation) do |name, parameters|
+          query_data_for_lease(url, project_id, api_key, lease, name, parameters)
+        end
         heartbeat_error = nil
         stopped = false
         mutex = Mutex.new
@@ -396,11 +496,12 @@ module PlaceContext
           end
         end
         begin
-          completed = lease.merge(output: invoke(work.fetch('function'), work.fetch('input'), cancellation: cancellation))
+          completed = lease.merge(output: invoke_handler(work.fetch('function'), work.fetch('input'), cancellation, context))
           JSON.generate(completed)
         rescue StandardError => error
           completed = lease.merge(error: error.message[0, 4000])
         ensure
+          context.complete
           mutex.synchronize { stopped = true; wake.signal }
           heartbeat.join
         end

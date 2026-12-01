@@ -58,6 +58,7 @@ jobs:
             fi
             ruby sdks/ruby/stage-gem.rb "$output"
           fi
+          ruby -I sdks/ruby/lib sdks/ruby/test/invocation_context_test.rb
 
       - name: Keep the verified tag artifact
         if: github.ref_type == 'tag'

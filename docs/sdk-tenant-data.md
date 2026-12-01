@@ -1,7 +1,6 @@
-# Read project data from a connected .NET job
+# Read project data from a connected SDK job
 
-A connected .NET job can read a named, approved query through
-`SdkInvocationContext`. The server runs it against the job's own managed
+A connected SDK job can read a named, approved query through its invocation context. The server runs it against the job's own managed
 project database. The function cannot supply SQL, choose a project or
 connection, or retrieve a database password. This is read-only; external
 databases, platform tables, and writes are not supported.
@@ -59,10 +58,23 @@ public static Task<SdkDataQueryResult> Prepare(
         new Dictionary<string, object?> { ["address"] = address }, cancellationToken);
 ```
 
+| SDK | Job callback API and example |
+| --- | --- |
+| [.NET](../sdks/dotnet/PlaceContext.Sdk/README.md) | Inject `SdkInvocationContext` and call `QueryDataAsync`. |
+| [Ruby](../sdks/ruby/README.md) | Accept the `invocation_context:` keyword and call `query_data`. |
+| [Python](../sdks/python/README.md) | Annotate a parameter with `SdkInvocationContext` and call `query_data`. |
+| [Node.js / TypeScript](../sdks/node/README.md) | Use `queryData` from the callback context. |
+| [Java](../sdks/java/README.md) | Inject `SdkInvocationContext` and call `queryData`. |
+| [Rust](../sdks/rust/README.md) | Register a contextual job and call `query_data`. |
+
+The context is provided only to connected workers and is valid only during that
+function invocation. It is not a workflow input and isn't available for offline
+invocation.
+
 The handler uses the active invocation lease and requires the original,
 authenticated project member to have both `jobs.run` and `data.read`. It
 checks current membership and permissions on each query, including before
-returning a result. Plain management-key invocations, system/anonymous
+returning a result. Plain management-key invocations, system or anonymous
 initiators, and jobs without a recorded owner are not granted data access.
 Launch the workflow as an entitled user rather than with the worker's key.
 The worker keeps its existing management transport credential private to the
@@ -76,5 +88,5 @@ to 10 seconds, 500 rows, 128 columns, and 262,144 text characters. The worker
 requires HTTPS for reads outside loopback.
 
 Upgrade the server (including the database migration) before deploying the
-updated .NET SDK worker. Earlier servers and existing invocations do not
+updated SDK worker. Earlier servers and existing invocations do not
 provide this capability.

@@ -7,12 +7,19 @@ mod manifest;
 mod worker;
 
 pub use manifest::{AgentProvider, END, InputType, Job, Parameter, ResponseType, Step, Workflow};
-pub use worker::{Client, WorkOutcome};
+pub use worker::{Client, SdkDataQueryResult, SdkInvocationContext, WorkOutcome};
 
 pub type Result<T> = std::result::Result<T, Error>;
 pub type JobResult = std::result::Result<serde_json::Value, String>;
-type Handler =
-	Box<dyn Fn(serde_json::Value) -> Pin<Box<dyn Future<Output = JobResult> + Send>> + Send + Sync>;
+type JobFuture<'a> = Pin<Box<dyn Future<Output = JobResult> + Send + 'a>>;
+type LocalHandler = dyn Fn(serde_json::Value) -> JobFuture<'static> + Send + Sync;
+type ConnectedHandler =
+	dyn for<'a> Fn(serde_json::Value, SdkInvocationContext<'a>) -> JobFuture<'a> + Send + Sync;
+
+enum Handler {
+	Local(Box<LocalHandler>),
+	Connected(Box<ConnectedHandler>),
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -48,6 +55,24 @@ impl App {
 		F: Fn(serde_json::Value) -> Fut + Send + Sync + 'static,
 		Fut: Future<Output = JobResult> + Send + 'static,
 	{
+		self.add_job(
+			job,
+			Handler::Local(Box::new(move |input| Box::pin(handler(input)))),
+		)
+	}
+
+	/// Register a job that requires an active worker invocation (local invocation is unavailable).
+	pub fn register_job_with_context<F>(&mut self, job: Job, handler: F) -> Result<()>
+	where
+		F: for<'a> Fn(serde_json::Value, SdkInvocationContext<'a>) -> JobFuture<'a>
+			+ Send
+			+ Sync
+			+ 'static,
+	{
+		self.add_job(job, Handler::Connected(Box::new(handler)))
+	}
+
+	fn add_job(&mut self, job: Job, handler: Handler) -> Result<()> {
 		job.validate()?;
 		if self.jobs.len() >= 200 || self.jobs.contains_key(&job.key) {
 			return Err(Error::Invalid(format!(
@@ -55,10 +80,7 @@ impl App {
 				job.key
 			)));
 		}
-		self.jobs.insert(
-			job.key.clone(),
-			(job, Box::new(move |input| Box::pin(handler(input)))),
-		);
+		self.jobs.insert(job.key.clone(), (job, handler));
 		Ok(())
 	}
 
@@ -92,6 +114,15 @@ impl App {
 
 	/// Invoke locally using the same defaults as a connected invocation.
 	pub async fn invoke(&self, key: &str, input: serde_json::Value) -> JobResult {
+		self.invoke_with_context(key, input, None).await
+	}
+
+	async fn invoke_with_context(
+		&self,
+		key: &str,
+		input: serde_json::Value,
+		context: Option<SdkInvocationContext<'_>>,
+	) -> JobResult {
 		let input = input.as_object().ok_or("Job input must be a JSON object")?;
 		let (job, handler) = self
 			.jobs
@@ -104,6 +135,13 @@ impl App {
 				return Err(format!("Missing required input '{}'", parameter.name));
 			}
 		}
-		handler(serde_json::Value::Object(merged)).await
+		let input = serde_json::Value::Object(merged);
+		match (handler, context) {
+			(Handler::Local(handler), _) => handler(input).await,
+			(Handler::Connected(handler), Some(context)) => handler(input, context).await,
+			(Handler::Connected(_), None) => {
+				Err("This job requires a connected SDK invocation".into())
+			}
+		}
 	}
 }

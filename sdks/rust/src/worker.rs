@@ -5,7 +5,7 @@ use std::{
 
 use reqwest::{StatusCode, Url, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::{App, Error, Result};
@@ -46,6 +46,77 @@ struct Invocation {
 struct Lease {
 	id: Uuid,
 	lease: Uuid,
+}
+
+/// Data returned by an approved, read-only project query.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SdkDataQueryResult {
+	pub columns: Vec<String>,
+	pub rows: Vec<Vec<Option<String>>>,
+	pub truncated: bool,
+}
+
+/// Read capability borrowed by a handler for the duration of one connected invocation.
+pub struct SdkInvocationContext<'invocation> {
+	client: &'invocation Client,
+	lease: &'invocation Lease,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedQueryRequest<'a> {
+	#[serde(flatten)]
+	lease: &'a Lease,
+	query_name: &'a str,
+	parameters: Option<&'a Map<String, Value>>,
+}
+
+impl SdkInvocationContext<'_> {
+	/// Read a server-approved saved query in this invocation's project.
+	/// The client never accepts SQL, database credentials, or a project override.
+	pub async fn query_data(
+		&self,
+		name: &str,
+		parameters: Option<&Map<String, Value>>,
+	) -> Result<SdkDataQueryResult> {
+		if name.trim().is_empty() || name.encode_utf16().count() > 200 {
+			return Err(Error::Invalid(
+				"A saved query name of up to 200 characters is required".into(),
+			));
+		}
+		if self.lease.id.is_nil() || self.lease.lease.is_nil() {
+			return Err(Error::Invalid(
+				"This query requires an active SDK invocation".into(),
+			));
+		}
+		if parameters.is_some_and(|values| {
+			values.len() > 32
+				|| values
+					.values()
+					.any(|value| value.is_array() || value.is_object())
+		}) {
+			return Err(Error::Invalid(
+				"Use at most 32 scalar saved query parameters".into(),
+			));
+		}
+		self.client
+			.post(
+				"sdk/data/query",
+				&SavedQueryRequest {
+					lease: self.lease,
+					query_name: name,
+					parameters,
+				},
+			)
+			.await
+			.map_err(|error| match error {
+				Error::Http(_) => error,
+				_ => {
+					Error::Invalid("The saved query was unavailable for this SDK invocation".into())
+				}
+			})
+	}
 }
 
 impl Client {
@@ -154,12 +225,17 @@ impl Client {
 			return Ok(WorkOutcome::Idle);
 		};
 		let lease = work.lease;
+		let context = SdkInvocationContext {
+			client: self,
+			lease: &lease,
+		};
 		let result = tokio::select! {
-			result = app.invoke(&work.function, work.input) => result,
+			biased;
 			result = self.heartbeat(&lease) => return match result {
 				Err(Error::Http(StatusCode::CONFLICT)) => Ok(WorkOutcome::LeaseLost),
 				failure => failure,
 			},
+			result = app.invoke_with_context(&work.function, work.input, Some(context)) => result,
 		};
 		let (completion, outcome) = match result {
 			Ok(output) => (

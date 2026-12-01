@@ -44,6 +44,8 @@ def stage_node(output, consumer, version):
 		"--no-package-lock", str(tarball), cwd=consumer)
 	example = (ROOT / "examples/orders.mjs").read_text()
 	(consumer / "orders.mjs").write_text(example.replace("'../node/index.mjs'", "'@placecontext/sdk'"))
+	shutil.copyfile(ROOT / "node/test/tenant-data.test.mjs", consumer / "tenant-data.test.mjs")
+	run("node", "--test", "tenant-data.test.mjs", cwd=consumer)
 	run("node", "--input-type=module", "-e", """
 import assert from 'node:assert/strict';
 import { app } from './orders.mjs';
@@ -84,6 +86,13 @@ def stage_java(output, consumer, version):
 	workflow = next(flow for flow in manifest["workflows"] if flow["key"] == "order")
 	complete = next(step for step in workflow["steps"] if step["key"] == "complete")
 	assert (complete["nextStep"], complete["elseStep"]) == ("$end", "decline")
+	cancellation = next(flow for flow in manifest["workflows"] if flow["key"] == "cancellation")
+	assert [(step["key"], step["nextStep"]) for step in cancellation["steps"]] == [("wait", "$end")]
+	shutil.copyfile(source / "src/test/java/io/placecontext/sdk/SdkDataContract.java",
+		consumer / "SdkDataContract.java")
+	run("javac", "--release", "17", "-parameters", "-classpath", classpath,
+		"-d", ".", "SdkDataContract.java", cwd=consumer)
+	run("java", "-classpath", f".:{classpath}", "io.placecontext.sdk.SdkDataContract", cwd=consumer)
 
 
 def main(sdk, destination, release_tag=""):

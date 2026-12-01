@@ -55,6 +55,8 @@ The workflow class sets the invocation key (`workflows/order`). Each named step 
 | Ruby | Action options: `step_key: 'complete', when_condition: 'eq:approved:true', next_step: '$end', else_step: 'decline'` |
 | Java | `@Step(key="complete", when="eq:approved:true", nextStep="$end", elseStep="decline")` |
 
+For new Java workflows use `@Step(key = "prepare", nextStep = "review")`. Numeric `@Step(1)` is a legacy order, not the next-step target.
+
 Targets are case-sensitive step keys in the same workflow, not job keys or UI labels. Use `$end` to finish. A named step without a next target ends on success; a skipped named step without an else target also ends. The graph must have one entry, inferred from incoming routes, and no cycles. Declaration or reflection order does not control named execution. A workflow uses either named steps or numbered steps; both styles can coexist in one app. Numbered steps still run in ascending order and preserve existing conditional-skip behavior.
 
 Packages with named workflows send manifest version 2. Upgrade every PlaceContext API instance and workflow executor before syncing them. Older servers reject version 2, and older executors cannot load saved named steps. Before rolling back to an older server, drain active runs and remove the named workflow definitions or explicitly sync verified version 1 replacements. Apps with only numbered workflows continue to send version 1.
@@ -142,7 +144,7 @@ Configure the SDK endpoint, project ID and API key before syncing. The key needs
 
 Agent manifests use version 7. Unknown or conflicting parent relationships and cycles are rejected. An existing agent with the same display name is not adopted. Omitting a profile does not delete it. If a code-owned profile has been changed or deleted outside code sync, a normal sync reports a conflict; use the SDK's explicit overwrite option only after reviewing the difference.
 
-The .NET SDK can read [approved named queries in the current project](../docs/sdk-tenant-data.md) from an active job.
+Connected jobs can read [approved named queries in the current project](../docs/sdk-tenant-data.md) from their invocation context. The published .NET SDK supports this starting at 0.3.0; for the other SDKs, check the package version before using the examples from the source tree.
 
 ## Packages
 

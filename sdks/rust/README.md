@@ -72,5 +72,37 @@ reporting success. Previously completed side effects are not rolled back.
 Make external writes idempotent. Network errors are returned to the caller;
 run the worker under your application's normal supervision strategy.
 
+### Read approved project data from a connected job
+
+Available in the current source, not the published 0.1.0 crate. Requires a
+compatible server and a saved-query grant for this package and function.
+Follow the [server setup guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md)
+to approve the saved query revision. Run the job as an entitled project
+member, not with the worker's management key.
+
+```rust
+use placecontext_sdk::{App, Job, Parameter, InputType};
+use serde_json::json;
+
+let mut app = App::new("feasibility")?;
+let mut prepare = Job::new("prepare");
+prepare.parameters.push(Parameter::new("address", InputType::Text, true));
+app.register_job_with_context(prepare, |input, data| {
+	Box::pin(async move {
+		let parameters = json!({ "address": input["address"] });
+		let result = data.query_data("site-address", parameters.as_object()).await
+			.map_err(|error| error.to_string())?;
+		Ok(json!(result))
+	})
+})?;
+# Ok::<(), placecontext_sdk::Error>(())
+```
+
+The context is available only for a live claimed invocation and is not a
+workflow input. It uses the worker's project and lease, accepts only a saved
+query name and scalar parameters, and returns nullable text cells. The
+server checks permissions and executes read-only SQL; the SDK never accepts
+SQL, a project override, or database credentials.
+
 This initial API does not declare queues, expose a job timeout, configure
 model connection IDs directly, or implement the deployment CLI.

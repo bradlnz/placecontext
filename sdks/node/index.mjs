@@ -33,6 +33,34 @@ function namedWorkflowSteps(placements) {
   return ordered;
 }
 
+const queryUnavailable = 'The saved query was unavailable for this SDK invocation.';
+const invalidQueryParameters = 'Supply at most 32 uniquely named scalar SQL parameters.';
+
+const localContext = Object.freeze({
+	async queryData() {
+		throw new Error('SDK data queries require an active connected worker invocation.');
+	},
+});
+
+function queryParameters(parameters) {
+	if (parameters == null) return null;
+	if (typeof parameters !== 'object' ||
+		![null, Object.prototype].includes(Object.getPrototypeOf(parameters)))
+		throw new TypeError(invalidQueryParameters);
+	const entries = Object.entries(parameters);
+	const names = new Set();
+	for (const [key, value] of entries) {
+		const canonical = key.toLowerCase();
+		const scalar = value === null || typeof value === 'boolean' || Number.isFinite(value)
+			|| (typeof value === 'string' && value.length <= 4096);
+		if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(key) || names.has(canonical) || !scalar)
+			throw new TypeError(invalidQueryParameters);
+		names.add(canonical);
+	}
+	if (names.size > 32) throw new TypeError(invalidQueryParameters);
+	return Object.fromEntries(entries);
+}
+
 export class App {
   #jobs = new Map();
   #workflows = new Map();
@@ -155,21 +183,55 @@ export class App {
     return this.#request(`code/sync?overwrite=${overwrite === true}`, this.manifest());
   }
 
-  async #post(url, projectId, apiKey, path, payload) {
+  async #post(url, projectId, apiKey, path, payload, { signal, redactError = false } = {}) {
     const base = new URL(url);
     if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
       throw new Error('Provide an HTTP(S) server URL without credentials, query, or fragment');
     }
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid project ID');
+	const timeout = AbortSignal.timeout(60000);
     const response = await fetch(`${url.replace(/\/$/, '')}/api/v1/projects/${projectId}/${path}`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
+      method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
-    if (!response.ok) throw Object.assign(new Error(`PlaceContext request failed (${response.status}): ${await response.text()}`), { status: response.status });
+	if (!response.ok) {
+		const status = response.status;
+		if (redactError) {
+			void response.body?.cancel().catch(() => {});
+			throw Object.assign(new Error(queryUnavailable), { status });
+		}
+		throw Object.assign(new Error(`PlaceContext request failed (${status}): ${await response.text()}`), { status });
+	}
     return response.json();
   }
 
-  async invoke(key, payload, context = {}) {
+	async #queryData(url, projectId, apiKey, lease, name, parameters, signal) {
+		const origin = new URL(url);
+		if (origin.protocol !== 'https:' && origin.hostname !== 'localhost'
+			&& origin.hostname !== '[::1]' && !/^127(?:\.\d{1,3}){3}$/.test(origin.hostname))
+			throw new Error('SDK data queries require HTTPS outside local loopback.');
+		if (typeof name !== 'string' || !name.trim() || name.length > 200)
+			throw new TypeError('Provide a saved query name of up to 200 characters.');
+		signal.throwIfAborted();
+		const payload = { ...lease, queryName: name, parameters: queryParameters(parameters) };
+		try {
+			const result = await this.#post(url, projectId, apiKey, 'sdk/data/query', payload, { signal, redactError: true });
+			signal.throwIfAborted();
+			const { columns, rows, truncated } = result;
+			if (!Array.isArray(columns) || columns.some(column => typeof column !== 'string')
+				|| !Array.isArray(rows) || rows.some(row => !Array.isArray(row) || row.length !== columns.length
+					|| row.some(cell => cell !== null && typeof cell !== 'string')) || typeof truncated !== 'boolean')
+				throw new Error('Invalid SDK data query response.');
+			return { columns, rows, truncated };
+		} catch (error) {
+			signal.throwIfAborted();
+			const failure = new Error(queryUnavailable);
+			if (Number.isInteger(error?.status)) failure.status = error.status;
+			throw failure;
+		}
+	}
+
+  async invoke(key, payload, context = localContext) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Job input must be a JSON object');
     const job = this.#jobs.get(key);
     if (!job) throw new Error(`Unknown job: ${key}`);
@@ -231,6 +293,12 @@ export class App {
       const lease = { id: work.id, lease: work.lease };
       const cancellation = new AbortController();
       const jobSignal = signal ? AbortSignal.any([signal, cancellation.signal]) : cancellation.signal;
+		const context = Object.freeze({
+			signal: jobSignal,
+			queryData: (name, parameters, { signal: querySignal } = {}) =>
+				this.#queryData(url, projectId, apiKey, lease, name, parameters,
+					querySignal ? AbortSignal.any([jobSignal, querySignal]) : jobSignal),
+		});
       let heartbeatError;
       let beating = false;
       let pending;
@@ -238,16 +306,17 @@ export class App {
         if (beating) return;
         beating = true;
         pending = this.#post(url, projectId, apiKey, 'sdk/heartbeat', lease)
-          .catch(error => { heartbeatError = error; cancellation.abort(error); }).finally(() => { beating = false; });
+          .catch(error => { heartbeatError = error; cancellation.abort(new DOMException('The SDK invocation could not retain its lease.', 'AbortError')); }).finally(() => { beating = false; });
       }, 2000);
       let completed;
       try {
-        const output = await this.invoke(work.function, work.input, { signal: jobSignal });
+        const output = await this.invoke(work.function, work.input, context);
         if (JSON.stringify(output) === undefined) throw new Error('Jobs must return a JSON value');
         completed = { ...lease, output };
       } catch (error) {
-        completed = { ...lease, error: String(error.message || error).slice(0, 4000) };
+        completed = { ...lease, error: String(error?.message ?? error).slice(0, 4000) };
       } finally {
+		cancellation.abort(new DOMException('The SDK invocation is no longer active.', 'AbortError'));
         clearInterval(timer);
         await pending;
       }
