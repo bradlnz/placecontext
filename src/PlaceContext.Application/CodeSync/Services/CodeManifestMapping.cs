@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PlaceContext.Application.Dtos;
+using PlaceContext.Application.Jobs;
 using PlaceContext.Domain.ValueObjects;
 
 namespace PlaceContext.Application.CodeSync;
@@ -8,9 +9,9 @@ public static class CodeManifestMapping
 {
     public static void Validate(CodeManifest manifest)
     {
-        if (manifest is null || manifest.Version is not (1 or 2 or 3 or 4))
+		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion))
         {
-            throw new ArgumentException("A version 1, 2, 3, or 4 code manifest is required.");
+			throw new ArgumentException("An unsupported code manifest version was supplied.");
         }
 
         ValidateKey(manifest.Package);
@@ -71,6 +72,44 @@ public static class CodeManifestMapping
             ChainStageRouting.Validate(stages);
             ValidateReachability(stages);
         }
+
+		ValidateQueues(manifest, workflows);
+	}
+
+	private static void ValidateQueues(CodeManifest manifest, IReadOnlySet<string> workflows)
+	{
+		if (manifest.Queues is not { Count: > 0 } queues)
+		{
+			return;
+		}
+
+		if (manifest.Version != CodeQueueDefinition.ManifestVersion || queues.Count > 100)
+		{
+			throw new ArgumentException("Queue definitions require manifest version 5 and support up to 100 queues.");
+		}
+
+		var keys = new HashSet<string>(StringComparer.Ordinal);
+		var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var queue in queues)
+		{
+			if (queue is null)
+			{
+				throw new ArgumentException("Queue definitions cannot be null.");
+			}
+
+			ValidateKey(queue.Key);
+			if (!workflows.Contains(queue.Workflow) || !keys.Add(queue.Key))
+			{
+				throw new ArgumentException("Queue keys must be unique and each queue must target a workflow declared in the same manifest.");
+			}
+
+			var name = ChainQueueDefinition.ValidateSettings(queue.Name, queue.MessageTtlSeconds, queue.ReceiptRetentionDays,
+				queue.MaxAttempts, queue.RetryDelaySeconds, queue.DeliveryDelaySeconds);
+			if (!names.Add(name))
+			{
+				throw new ArgumentException("Queue names must be unique within the manifest.");
+			}
+		}
     }
 
     private static void ValidateReachability(IReadOnlyList<ChainStage> stages)

@@ -18,7 +18,7 @@ def verify_consumer(gem_file, spec, work)
 		loaded = Gem.loaded_specs.fetch('placecontext')
 		expected = File.realpath(File.join(loaded.full_gem_path, 'lib', 'placecontext.rb'))
 		unless File.realpath(loaded.full_gem_path).start_with?(File.realpath(ENV.fetch('GEM_HOME')) + File::SEPARATOR) &&
-			$LOADED_FEATURES.include?(expected)
+			$LOADED_FEATURES.include?(expected) && defined?(PlaceContext::QueueClient)
 			abort 'Expected the SDK library restored from the candidate gem'
 		end
 	CODE
@@ -65,7 +65,7 @@ Dir.mktmpdir('placecontext-rubygems-') do |work|
 	system('gem', 'build', 'placecontext.gemspec', '--output', gem_file, chdir: __dir__, exception: true)
 	package = Gem::Package.new(gem_file)
 	unless package.spec.full_name == spec.full_name && package.spec.license == 'MIT' &&
-		package.contents.sort == %w[LICENSE README.md lib/placecontext.rb]
+		package.contents.sort == %w[LICENSE README.md lib/placecontext.rb lib/placecontext/queue_client.rb]
 		abort 'Unexpected candidate gem metadata or files'
 	end
 	verify_consumer(gem_file, spec, work)

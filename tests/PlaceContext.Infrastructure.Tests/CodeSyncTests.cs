@@ -2,6 +2,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using PlaceContext.Application.Tenancy;
+using PlaceContext.Infrastructure.Scheduling;
 using PlaceContext.Application.CodeSync;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
@@ -41,7 +43,12 @@ public sealed class CodeSyncTests
         {
             var jobs = new EfJobRepository(db, encryption);
             var chains = new EfJobChainRepository(db);
-            return new(db, new CreateJobHandler(jobs, db, clock), new UpdateJobHandler(jobs, db, clock), new CreateJobChainHandler(chains, jobs, db, clock), new UpdateJobChainHandler(chains, jobs, db, clock));
+			var ownership = new FakeCurrentTenant(tenant);
+			var permissions = new AgentTestPermissions();
+			var submissions = new DbJobChainSubmissionQueue(db, ownership, new CurrentUser(), encryption, permissions);
+			var queues = new DbChainQueueService(db, ownership, permissions, submissions, encryption);
+			return new(db, new CreateJobHandler(jobs, db, clock), new UpdateJobHandler(jobs, db, clock),
+				new CreateJobChainHandler(chains, jobs, db, clock), new UpdateJobChainHandler(chains, jobs, db, clock), queues);
         }
 
         async Task<CodeSyncResult> Sync(CodeManifest manifest, bool overwrite = false)

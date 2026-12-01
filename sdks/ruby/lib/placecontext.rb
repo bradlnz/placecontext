@@ -18,9 +18,10 @@ module PlaceContext
 
   class RequestError < StandardError
     attr_reader :status
-    def initialize(response)
+    def initialize(response, include_body: true)
       @status = response.code.to_i
-      super("PlaceContext request failed (#{response.code}): #{response.body}")
+      message = "PlaceContext request failed (#{response.code})"
+      super(include_body ? "#{message}: #{response.body}" : message)
     end
   end
 
@@ -190,8 +191,28 @@ module PlaceContext
 	  version = 2 if @placements.any? { |p| !p[4].nil? }
 	  version = 3 if @placements.any? { |p| !p[7].nil? }
 	  version = 4 if @placements.any? { |p| !p[8].nil? }
-      { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
+			result = { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
+			return result if @queues.nil? || @queues.empty?
+
+			unless @queues.values.all? { |queue| @workflows.key?(queue.fetch(:workflow)) }
+				raise ArgumentError, 'Each queue must target a workflow declared in this manifest'
+			end
+			result.merge(version: 5, queues: @queues.values)
     end
+
+		def queue(key, workflow:, name: key.to_s, enabled: false, message_ttl_seconds: 86_400,
+			receipt_retention_days: 30, max_attempts: 3, retry_delay_seconds: 3, delivery_delay_seconds: 0)
+			key = key.to_s
+			unless /\A[a-zA-Z][a-zA-Z0-9_.-]{0,119}\z/.match?(key)
+				raise ArgumentError, 'Queue keys must start with a letter and contain letters, digits, dots, underscores or hyphens'
+			end
+			@queues ||= {}
+			raise ArgumentError, "Duplicate queue: #{key}" if @queues.key?(key)
+
+			@queues[key] = { key: key, workflow: workflow.to_s, name: name, enabled: enabled,
+				messageTtlSeconds: message_ttl_seconds, receiptRetentionDays: receipt_retention_days,
+				maxAttempts: max_attempts, retryDelaySeconds: retry_delay_seconds, deliveryDelaySeconds: delivery_delay_seconds }
+		end
 
     def request(path, payload)
       raise ArgumentError, 'Configure the SDK endpoint, project ID and API key first' unless @config
@@ -337,3 +358,5 @@ module PlaceContext
     end
   end
 end
+
+require_relative 'placecontext/queue_client'

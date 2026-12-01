@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -38,6 +39,27 @@ public sealed class CodeSyncApiTests
         await controller.Sync(project, request, true);
         Assert.True(dispatcher.Last.Overwrite);
     }
+
+	[Fact]
+	public async Task Passes_version_five_queue_policies_from_the_wire_to_sync()
+	{
+		var request = JsonSerializer.Deserialize<SyncCodeRequest>(
+			"""
+			{
+			  "version": 5, "package": "example", "jobs": [], "workflows": [],
+			  "queues": [{ "key": "intake", "name": "Intake", "workflow": "feasibility",
+						   "messageTtlSeconds": 600, "maxAttempts": 1 }]
+			}
+			""", new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+		var dispatcher = new Commands();
+		Assert.IsType<OkObjectResult>((await Controller(dispatcher).Sync(Guid.NewGuid(), request)).Result);
+		Assert.Equal(5, dispatcher.Last!.Manifest.Version);
+		var queue = Assert.Single(dispatcher.Last.Manifest.Queues!);
+		Assert.Equal("feasibility", queue.Workflow);
+		Assert.Equal(600, queue.MessageTtlSeconds);
+		Assert.Equal(1, queue.MaxAttempts);
+		Assert.False(queue.Enabled);
+	}
 
     [Theory]
     [InlineData("conflict", 409)]
