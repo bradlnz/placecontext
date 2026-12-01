@@ -10,7 +10,7 @@ public sealed partial class JobChainsViewModel
     private string? _markupSource;
     private string CurrentMarkup() => WorkflowMarkup.Write(new JobChainView(EditChainId ?? Guid.Empty, ProjectId,
         EdName, string.IsNullOrWhiteSpace(EdDescription) ? null : EdDescription,
-        BuildCanvasStageViews(), _openedWorkflowUpdatedAt ?? DateTimeOffset.MinValue));
+        _sdkControlledStages ?? BuildCanvasStageViews(), _openedWorkflowUpdatedAt ?? DateTimeOffset.MinValue));
 
     public void ReloadMarkup()
     {
@@ -27,6 +27,12 @@ public sealed partial class JobChainsViewModel
     public bool ApplyMarkup(string yaml)
     {
         if (Saving) return false;
+		if (_sdkControlledStages is not null)
+		{
+			MarkupError = SyncSdkWorkflowMessage;
+			NotifyStateChanged();
+			return false;
+		}
         if (yaml == MarkupText && MarkupError is null) return true;
         MarkupText = yaml;
         try

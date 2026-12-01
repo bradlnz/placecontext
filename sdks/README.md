@@ -77,6 +77,22 @@ Use a positive whole number of seconds. A step cannot have both a delay and a `W
 
 Apps declaring a delay send manifest version 3 and require a compatible PlaceContext server. Apps without delays still send version 1 or 2.
 
+### Deadlines for human or external-agent responses
+
+Use a positive response timeout on a named human or external-agent step. The clock starts when the run first requests input, not while the worker prepares the question or waits before the step. The first valid response accepted before the deadline takes `NextStep`; late or duplicate replies are rejected. If no response is accepted, the run fails without assuming approval unless `OnTimeoutStep` names a later fallback. An expired response does not populate the response field.
+
+| SDK | Response deadline example |
+| --- | --- |
+| .NET | `[Step("review", NextStep = "publish", ResponseTimeoutSeconds = 900, OnTimeoutStep = "escalate")]` |
+| Python | `@app.step("review", next_step="publish", response_timeout_seconds=900, on_timeout_step="escalate")` |
+| Node.js | Action options: `{ stepKey: 'review', nextStep: 'publish', responseTimeoutSeconds: 900, onTimeoutStep: 'escalate' }` |
+| Ruby | Action options: `step_key: 'review', next_step: 'publish', response_timeout_seconds: 900, on_timeout_step: 'escalate'` |
+| Java | `@Step(key="review", nextStep="publish", responseTimeoutSeconds=900, onTimeoutStep="escalate")` |
+
+Jev and automatic agent execution do not wait for an external response and cannot use this option. The deadline is separate from a job's active execution timeout and can coexist with a pre-step delay.
+
+Apps declaring response deadlines send manifest version 4. Upgrade all API replicas and workflow executors before syncing these apps; drain timed runs before rolling back. Apps without deadlines still send versions 1–3 as appropriate.
+
 ## Packages
 
 [PlaceContext.Sdk 0.2.0 is available on NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.2.0). The other SDKs remain buildable and installable locally.

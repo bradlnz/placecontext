@@ -95,7 +95,8 @@ public sealed class EfJobChainRepository : IJobChainRepository
 
         // Older runners ignore unknown stage properties. Hide jobs/actions from them as well,
         // so they refuse the stage instead of executing mutually exclusive branches linearly.
-        return new { namedSdkStage = payload, routingVersion = 2, routing = s.Routing };
+		var version = s.Action is LoopChainAction { ResponseTimeoutSeconds: not null } ? 3 : 2;
+        return new { namedSdkStage = payload, routingVersion = version, routing = s.Routing };
     }
 
     private static object? SerializeAction(ChainAction? action) => action switch
@@ -121,6 +122,12 @@ public sealed class EfJobChainRepository : IJobChainRepository
         QueryDataChainAction query => new { type = query.Type, sql = query.Sql, outputField = query.OutputField },
         ScoringGateChainAction score => new { type = score.Type, inputField = score.InputField, outputField = score.OutputField, criteria = score.Criteria, passScore = score.PassScore, minimumConfidence = score.MinimumConfidence, stopOnFailure = score.StopOnFailure },
         RepeatFlowChainAction repeat => new { type = repeat.Type, untilCondition = repeat.UntilCondition, maxAttempts = repeat.MaxAttempts },
+		LoopChainAction { ResponseTimeoutSeconds: not null } timed => new
+		{
+			type = timed.Type, instructions = timed.Instructions, responseField = timed.ResponseField,
+			responseType = timed.ResponseType, agentProvider = timed.AgentProvider,
+			responseTimeoutSeconds = timed.ResponseTimeoutSeconds, onTimeoutStep = timed.OnTimeoutStep,
+		},
         LoopChainAction loop => new
         {
             type = loop.Type,
@@ -190,15 +197,17 @@ public sealed class EfJobChainRepository : IJobChainRepository
         if (element.ValueKind == JsonValueKind.Object)
         {
             ChainStageRouting? routing = null;
+			var expectsResponseTimeout = false;
             if (element.TryGetProperty("namedSdkStage", out var sdkStage))
             {
                 if (sdkStage.ValueKind != JsonValueKind.Object
                     || !element.TryGetProperty("routingVersion", out var version)
-                    || !version.TryGetInt32(out var value) || value != 2
+                    || !version.TryGetInt32(out var value) || value is not (2 or 3)
                     || !element.TryGetProperty("routing", out var route)
                     || route.ValueKind != JsonValueKind.Object
                     || (routing = route.Deserialize<ChainStageRouting>()) is null)
-                    throw new JsonException("Invalid named SDK stage; a version 2 route envelope is required.");
+                    throw new JsonException("Invalid named SDK stage; a supported route envelope is required.");
+				expectsResponseTimeout = value == 3;
                 element = sdkStage;
             }
             else if (element.TryGetProperty("routing", out _))
@@ -212,6 +221,8 @@ public sealed class EfJobChainRepository : IJobChainRepository
             var action = element.TryGetProperty("action", out var actionElement)
                 ? DeserializeActionElement(actionElement)
                 : null;
+			if (expectsResponseTimeout != (action is LoopChainAction { ResponseTimeoutSeconds: not null }))
+				throw new JsonException("Inconsistent response deadline in SDK stage.");
             var gateObj = element.TryGetProperty("gate", out var g) ? DeserializeGateElement(g) : null;
             IReadOnlyList<ChainStage>? elseBranch = null;
             if (element.TryGetProperty("elseBranch", out var eb) && eb.ValueKind == JsonValueKind.Array)
@@ -262,7 +273,9 @@ public sealed class EfJobChainRepository : IJobChainRepository
                 element.TryGetProperty("agentProvider", out var agentProvider) ? agentProvider.GetString() : null,
                 element.TryGetProperty("connectionId", out var connection) && connection.ValueKind == JsonValueKind.String ? connection.GetGuid() : null,
                 element.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.String ? model.GetString() : null,
-                element.TryGetProperty("agentId", out var agentId) && agentId.ValueKind == JsonValueKind.String ? agentId.GetGuid() : null),
+                element.TryGetProperty("agentId", out var agentId) && agentId.ValueKind == JsonValueKind.String ? agentId.GetGuid() : null,
+				element.TryGetProperty("responseTimeoutSeconds", out var timeout) && timeout.ValueKind != JsonValueKind.Null ? timeout.GetInt32() : null,
+				element.TryGetProperty("onTimeoutStep", out var onTimeout) ? onTimeout.GetString() : null),
             SendEmailChainAction.ActionType => new SendEmailChainAction(
                 element.TryGetProperty("recipient", out var recipient) ? recipient.GetString() ?? "" : "",
                 element.TryGetProperty("recipientName", out var name) ? name.GetString() ?? "" : "",

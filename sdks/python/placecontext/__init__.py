@@ -54,7 +54,7 @@ class CancellationToken:
 def _named_workflow_steps(placements):
     by_key = {}
     for placement in placements:
-        _, key, condition, _, else_step, _, _ = placement
+        _, key, condition, _, else_step, *_ = placement
         if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,119}", key) or key in by_key:
             raise ValueError("Named workflows require every step to have a unique key and no numeric order")
         if else_step is not None and not (condition or "").strip():
@@ -63,7 +63,7 @@ def _named_workflow_steps(placements):
     incoming = dict.fromkeys(by_key, 0)
 
     def successors(placement):
-        return {target for target in placement[3:5] if target is not None and target != "$end"}
+        return {target for target in (*placement[3:5], placement[7]) if target is not None and target != "$end"}
 
     for placement in placements:
         for target in successors(placement):
@@ -153,11 +153,11 @@ class App:
             return cls
         return decorate
 
-    def step(self, order, *, when=None, next_step=None, else_step=None, delay_seconds=None):
+    def step(self, order, *, when=None, next_step=None, else_step=None, delay_seconds=None, response_timeout_seconds=None, on_timeout_step=None):
         def decorate(fn):
             if not isinstance(order, str) and (next_step is not None or else_step is not None):
                 raise ValueError("Routing requires a named step")
-            fn.__placecontext_order__ = (order, when, next_step, else_step, delay_seconds)
+            fn.__placecontext_order__ = (order, when, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step)
             return fn
         return decorate
 
@@ -176,7 +176,7 @@ class App:
                     raise ValueError(f"Workflow '{key}' requires steps with unique positive orders")
                 steps.sort(key=lambda p: p[1])
             definitions = []
-            for _, step_key, condition, next_step, else_step, delay_seconds, fn in steps:
+            for _, step_key, condition, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step, fn in steps:
                 if delay_seconds is not None and (
                     type(delay_seconds) is not int or not 1 <= delay_seconds <= 2_147_483_647
                     or not named or condition is not None
@@ -188,15 +188,30 @@ class App:
                 definition = dict(value, when=condition)
                 if delay_seconds is not None:
                     definition["delaySeconds"] = delay_seconds
+                if response_timeout_seconds is not None or on_timeout_step is not None:
+                    kind = definition["type"]
+                    accepts_responses = kind == "humanInput" or (kind == "agentInput" and definition.get("agentProvider") == "external")
+                    if (
+                        type(response_timeout_seconds) is not int or not 1 <= response_timeout_seconds <= 2_147_483_647
+                        or not named or on_timeout_step in ("", "$end") or not accepts_responses
+                    ):
+                        raise ValueError("A positive response timeout and optional named timeout route require a named human or external agent step")
+                    definition["responseTimeoutSeconds"] = response_timeout_seconds
+                    if on_timeout_step is not None:
+                        definition["onTimeoutStep"] = on_timeout_step
                 if named:
                     definition.update(key=step_key, nextStep="$end" if next_step is None else next_step)
                     if (condition or "").strip():
                         definition["elseStep"] = "$end" if else_step is None else else_step
                 definitions.append(definition)
             workflows.append(dict(key=key, name=name, description=description, steps=definitions))
-        version = 3 if any(p[5] is not None for p in self._placements) else (
-            2 if any(isinstance(p[1], str) for p in self._placements) else 1
-        )
+        version = 1
+        if any(isinstance(p[1], str) for p in self._placements):
+            version = 2
+        if any(p[5] is not None for p in self._placements):
+            version = 3
+        if any(p[6] is not None for p in self._placements):
+            version = 4
         return dict(version=version, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
 
     def _request(self, path, payload):

@@ -65,39 +65,39 @@ module PlaceContext
       step
     end
 
-    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, &block)
+    def job(key, callable = nil, name: key.to_s, description: nil, parameters: [], defaults: {}, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil, &block)
       callable ||= block
       raise ArgumentError, 'Job needs a callable' unless callable.respond_to?(:call)
       step = register(key, { type: 'job', job: key.to_s })
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
       @jobs[key.to_s] = [callable, { key: key.to_s, name: name, description: description, parameters: parameters,
         defaults: defaults }]
       step
     end
 
-    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
+    def human(key, instructions:, response_field:, response_type: 'text', order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
       register(key, { type: 'humanInput', instructions: instructions, responseField: response_field,
         responseType: response_type, agentProvider: 'external' })
     end
 
-    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
+    def agent(key, instructions:, response_field:, provider: 'automatic', connection_id: nil, model: nil, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
       register(key, { type: 'agentInput', instructions: instructions, responseField: response_field,
         agentProvider: provider, connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
-      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
+    def agent_task(key, instructions:, response_field:, connection_id:, model:, agent_id: nil, order: nil, when_condition: nil, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
+      place(key, order, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds, response_timeout_seconds: response_timeout_seconds, on_timeout_step: on_timeout_step)
       register(key, { type: 'agentTask', instructions: instructions, responseField: response_field,
         agentProvider: 'automatic', connectionId: connection_id, model: model, agentId: agent_id })
     end
 
-    def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil)
+    def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
       if step_key.nil? && (!next_step.nil? || !else_step.nil?)
         raise ArgumentError, 'Routing requires step_key'
       end
-      @placements << [key.to_s, nil, order, condition, step_key, next_step, else_step, delay_seconds] unless order.nil? && step_key.nil? && delay_seconds.nil?
+      @placements << [key.to_s, nil, order, condition, step_key, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step] unless [order, step_key, delay_seconds, response_timeout_seconds, on_timeout_step].all?(&:nil?)
     end
 
     def named_workflow_steps(placements)
@@ -111,7 +111,7 @@ module PlaceContext
         by_key[key] = placement
       end
       incoming = by_key.keys.to_h { |key| [key, 0] }
-      successors = ->(p) { p[5..6].compact.reject { |target| target == '$end' }.uniq }
+      successors = ->(p) { [*p[5..6], p[9]].compact.reject { |target| target == '$end' }.uniq }
       placements.each do |placement|
         successors.call(placement).each do |target|
           raise ArgumentError, "Unknown next step: #{target}" unless incoming.key?(target)
@@ -166,8 +166,18 @@ module PlaceContext
           end
           ordered = placements.sort_by { |p| p[2] }
         end
-        w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step, delay_seconds|
+        w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step|
           definition = @steps.fetch(key).merge(when: condition)
+		  unless response_timeout_seconds.nil? && on_timeout_step.nil?
+			  type = definition[:type]
+			  accepts_responses = type == 'humanInput' || (type == 'agentInput' && definition[:agentProvider] == 'external')
+			  unless response_timeout_seconds.is_a?(Integer) && response_timeout_seconds.between?(1, 2_147_483_647) &&
+				  named && !['', '$end'].include?(on_timeout_step) && accepts_responses
+				raise ArgumentError, 'A positive response timeout and optional named timeout route require a named human or external agent step'
+			  end
+			  definition[:responseTimeoutSeconds] = response_timeout_seconds
+			  definition[:onTimeoutStep] = on_timeout_step unless on_timeout_step.nil?
+		  end
           if named
             definition.merge!(key: step_key, nextStep: next_step || '$end')
             definition[:elseStep] = else_step || '$end' unless condition.to_s.strip.empty?
@@ -176,7 +186,10 @@ module PlaceContext
           definition
         end)
       end
-	  version = @placements.any? { |p| !p[7].nil? } ? 3 : (@placements.any? { |p| !p[4].nil? } ? 2 : 1)
+	  version = 1
+	  version = 2 if @placements.any? { |p| !p[4].nil? }
+	  version = 3 if @placements.any? { |p| !p[7].nil? }
+	  version = 4 if @placements.any? { |p| !p[8].nil? }
       { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
     end
 

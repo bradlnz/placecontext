@@ -32,7 +32,7 @@ public sealed class EfChainRunRepository : IChainRunRepository
         {
             throw new DbUpdateConcurrencyException("The workflow was cancelled before this update.");
         }
-        existing.Status = run.Status.ToString();
+        existing.Status = StoreStatus(run);
         existing.StepsJson = Encrypt(JsonSerializer.Serialize(run.Steps.Select(StepJson.From), Json));
         existing.FinalOutput = EncryptNullable(run.FinalOutput);
         existing.FinishedAt = run.FinishedAt;
@@ -134,7 +134,7 @@ public sealed class EfChainRunRepository : IChainRunRepository
         InitiatedBy = r.InitiatedBy,
         ProjectId = r.ProjectId,
         ChainName = r.ChainName,
-        Status = r.Status.ToString(),
+        Status = StoreStatus(r),
         StepsJson = Encrypt(JsonSerializer.Serialize(r.Steps.Select(StepJson.From), Json)),
         FinalOutput = EncryptNullable(r.FinalOutput),
         StartedAt = r.StartedAt,
@@ -151,10 +151,15 @@ public sealed class EfChainRunRepository : IChainRunRepository
             .Select(s => s.ToDomain())
             .ToList();
         return ChainRun.Rehydrate(r.Id, r.ChainId, r.ProjectId, r.ChainName,
-            Enum.Parse<ChainRunStatus>(r.Status), steps, DecryptNullable(r.FinalOutput),
+            r.Status == ChainRunRow.AwaitingTimedInput ? ChainRunStatus.AwaitingInput : Enum.Parse<ChainRunStatus>(r.Status),
+			steps, DecryptNullable(r.FinalOutput),
             r.StartedAt, r.FinishedAt, r.ResumeAt, r.ResumeStageIndex,
             DecryptNullable(r.ContinuationOverrides), DecryptNullable(r.InputRequest), r.InitiatedBy);
     }
+
+	private static string StoreStatus(ChainRun run) =>
+		run.Status == ChainRunStatus.AwaitingInput && run.ResumeAt is not null
+			? ChainRunRow.AwaitingTimedInput : run.Status.ToString();
 
     private string Encrypt(string value) => _encryptor.Protect(value, Purpose);
     private string Decrypt(string value) => _encryptor.Unprotect(value, Purpose);

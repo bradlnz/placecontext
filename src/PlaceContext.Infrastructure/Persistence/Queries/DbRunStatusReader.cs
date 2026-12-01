@@ -57,6 +57,7 @@ public sealed class DbRunStatusReader : IRunStatusReader
             .Where(r => r.Status == nameof(ChainRunStatus.Running)
                 || r.Status == nameof(ChainRunStatus.Waiting)
                 || r.Status == nameof(ChainRunStatus.AwaitingInput)
+				|| r.Status == ChainRunRow.AwaitingTimedInput
                 || (r.FinishedAt != null && r.FinishedAt >= finishedSince))
             .Select(r => new { r.Id, r.ChainId, r.ChainName, r.ProjectId, r.Status, r.StepsJson, r.StartedAt, r.FinishedAt })
             .ToListAsync(ct);
@@ -66,7 +67,8 @@ public sealed class DbRunStatusReader : IRunStatusReader
             var steps = ParseSteps(_encryptor.Unprotect(r.StepsJson, IDataEncryptor.Purpose.ChainRun));
             return new ChainRunStatusRow(
                 r.Id, r.ChainId, r.ChainName, r.ProjectId,
-                Enum.TryParse<ChainRunStatus>(r.Status, out var s) ? s : ChainRunStatus.Failed,
+                r.Status == ChainRunRow.AwaitingTimedInput ? ChainRunStatus.AwaitingInput
+					: Enum.TryParse<ChainRunStatus>(r.Status, out var s) ? s : ChainRunStatus.Failed,
                 TotalSteps: steps.Count,
                 FinishedSteps: steps.Count(st => st.Status is not (nameof(ChainStepStatus.Pending)) and not (nameof(ChainStepStatus.Running))),
                 CurrentStepName: steps.FirstOrDefault(st => st.Status == nameof(ChainStepStatus.Running))?.JobName,

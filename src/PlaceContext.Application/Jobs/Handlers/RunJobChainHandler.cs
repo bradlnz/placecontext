@@ -474,6 +474,38 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
                 }
             }
 
+			var resumedInput = command.ResumeFromStageIndex == stageIndex && chainRun.InputRequestJson is { } checkpoint
+				? JsonSerializer.Deserialize<ChainInputRequest>(checkpoint) : null;
+			if (command.ResumeFromStageIndex == stageIndex
+				&& resumedInput is { ResponseDeadline: not null, SubmittedValues: null, RunAutomatically: false }
+				&& resumedInput.Steps.Count == 1 && resumedInput.Steps[0].Index == flatIndex)
+			{
+				// Only the durable continuation claimant may move an unresponded timed request to Waiting.
+				// Keep its checkpoint through progress saves so recovery cannot reopen the expired request.
+				if (resumedInput.Steps[0].Parameters is [{ Name: var responseField }])
+				{
+					var envelope = ChainInputPayload.Object(payload);
+					if (envelope.Remove(responseField))
+					{
+						payload = envelope.ToJsonString();
+						chainRun.SetCurrentPayload(payload);
+					}
+				}
+				if (chainRun.Steps[flatIndex].Status != ChainStepStatus.Failed)
+				{
+					chainRun.MarkStepFinished(flatIndex, null, ChainStepStatus.Failed, _clock.UtcNow,
+						error: "The response deadline expired.");
+					await SaveProgressAsync(chainRun, ct);
+				}
+				if (stage.Action is LoopChainAction expired && expired.Type == resumedInput.Kind
+					&& resumedInput.OnTimeoutStep is { } timeout && stageKeys.TryGetValue(timeout, out var timeoutIndex) && timeoutIndex > stageIndex)
+				{
+					nextStep = timeout;
+					continue;
+				}
+				status = ChainRunStatus.Failed;
+				break;
+			}
             if (stage.Action is LoopChainAction loop)
             {
                 if (loop.AgentProvider == LoopChainAction.AutomaticAgent)
@@ -511,11 +543,10 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
                         break;
                     }
                 }
-                var request = chainRun.InputRequestJson is null ? null
-                    : JsonSerializer.Deserialize<ChainInputRequest>(chainRun.InputRequestJson);
+
                 if (command.ResumeFromStageIndex == stageIndex
                     && loop.AgentProvider != LoopChainAction.JevAgent
-                    && request is { SubmittedValues: not null }
+                    && resumedInput is { SubmittedValues: not null } request
                     && request.Kind == loop.Type && request.Steps.Count == 1
                     && request.Steps[0].Index == flatIndex)
                 {
@@ -577,12 +608,14 @@ public sealed class RunJobChainHandler : ICommandHandler<RunJobChainCommand, Cha
                     await SaveContextAsync(chainRun, payload, ct);
                     continue;
                 }
+				var responseDeadline = loop.ResponseTimeoutSeconds is { } seconds ? _clock.UtcNow.AddSeconds(seconds) : (DateTimeOffset?)null;
                 chainRun.AwaitInput(stageIndex, payload,
                     JsonSerializer.Serialize(new ChainInputRequest(Guid.NewGuid(),
                         [new ChainInputStep(flatIndex, loop.DisplayName,
                             [new JobParameterDto(loop.ResponseField, "Response", Type: loop.ResponseType == LoopChainAction.YesNoResponse ? "checkbox" : "text")])],
-                        Kind: loop.Type, Instructions: question, ResponseType: loop.ResponseType)),
-                    command.StepPayloadOverrides is null ? null : JsonSerializer.Serialize(command.StepPayloadOverrides));
+                        Kind: loop.Type, Instructions: question, ResponseType: loop.ResponseType,
+						ResponseDeadline: responseDeadline, OnTimeoutStep: loop.OnTimeoutStep)),
+                    command.StepPayloadOverrides is null ? null : JsonSerializer.Serialize(command.StepPayloadOverrides), responseDeadline);
                 await SaveProgressAsync(chainRun, ct);
                 return ChainRunMapper.ToView(chainRun);
             }

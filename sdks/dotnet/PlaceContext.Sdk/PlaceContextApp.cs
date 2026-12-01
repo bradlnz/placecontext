@@ -157,7 +157,7 @@ public sealed class PlaceContextApp
     }
 
     private static IEnumerable<string> Successors(StepAttribute step)
-        => new[] { step.NextStep, step.ElseStep }.OfType<string>().Where(k => k != "$end").Distinct(StringComparer.Ordinal);
+        => new[] { step.NextStep, step.ElseStep, step.OnTimeoutStep }.OfType<string>().Where(k => k != "$end").Distinct(StringComparer.Ordinal);
 
     private static Placement[] OrderNamedSteps(Placement[] steps)
     {
@@ -252,6 +252,15 @@ public sealed class PlaceContextApp
 						throw new ArgumentException("A positive DelaySeconds requires a named step without When.");
 					definition["delaySeconds"] = step.DelaySeconds;
 				}
+				if (step.ResponseTimeoutSeconds != 0 || step.OnTimeoutStep is not null)
+				{
+					if (step.ResponseTimeoutSeconds <= 0 || step.Key is null || step.OnTimeoutStep is "" or "$end"
+						|| !(definition["type"]?.GetValue<string>() == "humanInput"
+							|| (definition["type"]?.GetValue<string>() == "agentInput" && definition["agentProvider"]?.GetValue<string>() == "external")))
+						throw new ArgumentException("A positive response timeout and optional named timeout route require a named human or external agent step.");
+					definition["responseTimeoutSeconds"] = step.ResponseTimeoutSeconds;
+					if (step.OnTimeoutStep is not null) definition["onTimeoutStep"] = step.OnTimeoutStep;
+				}
                 if (step.Key is not null)
                 {
                     definition["key"] = step.Key;
@@ -266,7 +275,9 @@ public sealed class PlaceContextApp
             workflows.Add(new JsonObject { ["key"] = key, ["name"] = attribute.Name ?? key,
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
-		var version = _placements.Any(p => p.Step.DelaySeconds != 0) ? 3 : _placements.Any(p => p.Step.Key is not null) ? 2 : 1;
+		var version = _placements.Any(p => p.Step.ResponseTimeoutSeconds != 0) ? 4
+			: _placements.Any(p => p.Step.DelaySeconds != 0) ? 3
+			: _placements.Any(p => p.Step.Key is not null) ? 2 : 1;
         return new JsonObject { ["version"] = version, ["package"] = package,
             ["jobs"] = new JsonArray(_jobs.Values.Select(j => j.Definition.DeepClone()).ToArray()), ["workflows"] = workflows };
     }

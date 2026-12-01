@@ -37,6 +37,25 @@ public sealed class CodeManifestRoutingTests
     }
 
 	[Fact]
+	public void Version_four_accepts_a_forward_timeout_only_route()
+	{
+		var handoff = new CodeWorkflowStep("humanInput", Instructions: "Approve?", ResponseField: "answer",
+			Key: "review", NextStep: "approved", ResponseTimeoutSeconds: 90, OnTimeoutStep: "expired");
+		CodeManifestMapping.Validate(Manifest(4, handoff, Job("approved"), Job("expired")));
+		var stage = CodeManifestMapping.ToStage(handoff, new Dictionary<string, Guid>());
+		var action = Assert.IsType<LoopChainAction>(stage.Action);
+		Assert.Equal(90, action.ResponseTimeoutSeconds);
+		Assert.Equal("expired", action.OnTimeoutStep);
+		Assert.Null(stage.Gate);
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(3, handoff, Job("approved"), Job("expired"))));
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(4, handoff with { OnTimeoutStep = "review" }, Job("approved"))));
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(4, handoff with { OnTimeoutStep = "missing" }, Job("approved"))));
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(4, handoff with { ResponseTimeoutSeconds = null }, Job("approved"), Job("expired"))));
+		Assert.Throws<ArgumentException>(() => CodeManifestMapping.Validate(Manifest(4, handoff with { Type = "agentInput", AgentProvider = "jev" }, Job("approved"), Job("expired"))));
+		CodeManifestMapping.Validate(Manifest(4, handoff with { Type = "agentInput", AgentProvider = "external" }, Job("approved"), Job("expired")));
+	}
+
+	[Fact]
 	public void Version_three_maps_delay_to_a_durable_wait_gate()
 	{
 		var delayed = Job("delay") with { DelaySeconds = 300 };

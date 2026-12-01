@@ -12,4 +12,6 @@ public sealed class StepAttribute : Attribute
     public string? NextStep { get; set; }
     public string? ElseStep { get; set; }
 	public int DelaySeconds { get; set; }
+	public int ResponseTimeoutSeconds { get; set; }
+	public string? OnTimeoutStep { get; set; }
 }

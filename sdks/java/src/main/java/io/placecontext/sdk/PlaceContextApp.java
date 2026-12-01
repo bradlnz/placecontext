@@ -148,7 +148,7 @@ public final class PlaceContextApp {
 
     private static Set<String> successors(Step step) {
         Set<String> targets = new HashSet<>();
-        for (String target : List.of(step.nextStep(), step.elseStep()))
+        for (String target : List.of(step.nextStep(), step.elseStep(), step.onTimeoutStep()))
             if (!target.isEmpty() && !target.equals("$end")) targets.add(target);
         return targets;
     }
@@ -187,7 +187,8 @@ public final class PlaceContextApp {
     }
 
     public JsonObject manifest() throws ReflectiveOperationException {
-		int version = placements.stream().anyMatch(p -> p.step().delaySeconds() != 0) ? 3
+		int version = placements.stream().anyMatch(p -> p.step().responseTimeoutSeconds() != 0) ? 4
+			: placements.stream().anyMatch(p -> p.step().delaySeconds() != 0) ? 3
 			: placements.stream().anyMatch(p -> !p.step().key().isEmpty()) ? 2 : 1;
         JsonObject result = new JsonObject(); result.addProperty("version", version); result.addProperty("package", packageName);
         JsonArray jobDefinitions = new JsonArray(); jobs.values().forEach(job -> jobDefinitions.add(job.definition().deepCopy()));
@@ -216,6 +217,14 @@ public final class PlaceContextApp {
 					if (metadata.delaySeconds() < 0 || metadata.key().isEmpty() || !metadata.when().isEmpty())
 						throw new IllegalArgumentException("A positive delaySeconds requires a named step without when");
 					step.addProperty("delaySeconds", metadata.delaySeconds());
+				}
+				if (metadata.responseTimeoutSeconds() != 0 || !metadata.onTimeoutStep().isEmpty()) {
+					String type = step.get("type").getAsString();
+					if (metadata.responseTimeoutSeconds() <= 0 || metadata.key().isEmpty() || metadata.onTimeoutStep().equals("$end")
+						|| !(type.equals("humanInput") || (type.equals("agentInput") && step.get("agentProvider").getAsString().equals("external"))))
+						throw new IllegalArgumentException("A positive response timeout and optional named timeout route require a named human or external agent step");
+					step.addProperty("responseTimeoutSeconds", metadata.responseTimeoutSeconds());
+					if (!metadata.onTimeoutStep().isEmpty()) step.addProperty("onTimeoutStep", metadata.onTimeoutStep());
 				}
                 if (!metadata.key().isEmpty()) {
                     step.addProperty("key", metadata.key());

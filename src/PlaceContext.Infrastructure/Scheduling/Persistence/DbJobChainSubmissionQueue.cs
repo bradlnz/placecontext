@@ -299,6 +299,14 @@ public sealed class DbJobChainSubmissionQueue : IJobChainSubmissionQueue
         {
             throw new InvalidOperationException("This input request is no longer current.");
         }
+		if (request.ResponseDeadline is not null)
+		{
+			if (automatic || row.Status != ChainRunRow.AwaitingTimedInput || request.SubmittedValues is not null)
+				throw new InvalidOperationException("This timed input request was already resolved.");
+			// now() freezes at transaction start, so use the actual wall clock after acquiring the row lock.
+			var now = await _db.Database.SqlQuery<DateTimeOffset>($"""SELECT clock_timestamp() AS "Value" """).SingleAsync(ct);
+			if (row.ResumeAt is not { } deadline || deadline <= now) throw new InvalidOperationException("The response deadline expired.");
+		}
         if (automatic)
         {
             var chain = await new EfJobChainRepository(_db).GetByIdAsync(row.ChainId, ct);
@@ -324,7 +332,7 @@ public sealed class DbJobChainSubmissionQueue : IJobChainSubmissionQueue
             }
             return row.Status;
         }
-        if (row.Status != "AwaitingInput")
+        if (row.Status != "AwaitingInput" && !(row.Status == ChainRunRow.AwaitingTimedInput && request.ResponseDeadline is not null))
         {
             throw new InvalidOperationException("Chain run is not waiting for input.");
         }

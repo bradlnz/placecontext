@@ -163,11 +163,12 @@ public sealed class ChainRun
         ContinuationOverridesJson = continuationOverridesJson;
     }
 
-    public void AwaitInput(int stageIndex, string? payload, string requestJson, string? overridesJson)
+    public void AwaitInput(int stageIndex, string? payload, string requestJson, string? overridesJson,
+		DateTimeOffset? responseDeadline = null)
     {
         Pause(stageIndex, payload, DateTimeOffset.MaxValue, overridesJson);
         Status = ChainRunStatus.AwaitingInput;
-        ResumeAt = null;
+		ResumeAt = responseDeadline;
         InputRequestJson = requestJson;
     }
 

@@ -907,6 +907,70 @@ public class JobChainTests
     }
 
 	[Theory]
+	[InlineData("accept")]
+	[InlineData("expire")]
+	[InlineData("fail")]
+	public async Task Timed_handoff_reloads_checkpoint_and_takes_only_the_winning_path(string outcome)
+	{
+		var jobs = new InMemoryJobRepository();
+		var chains = new InMemoryJobChainRepository();
+		var runs = new InMemoryChainRunRepository();
+		var dispatcher = new FakeRunDispatcher();
+		var approved = MakeJob("approved");
+		var fallback = MakeJob("expired");
+		foreach (var job in new[] { approved, fallback })
+		{
+			await jobs.AddAsync(job);
+			dispatcher.Results[job.Id] = Run(job.Id, "Succeeded");
+		}
+		var chain = JobChain.Create(ProjectId, "Timed handoff", null, stages:
+		[
+			new([], action: new LoopChainAction("humanInput", "Approve?", "answer", "yesNo",
+				responseTimeoutSeconds: 60, onTimeoutStep: outcome == "fail" ? null : "expired"),
+				routing: new("review", "approved", null)),
+			new([approved.Id], routing: new("approved", "$end", null)),
+			new([fallback.Id], new WaitGate(TimeSpan.FromSeconds(5)), routing: new("expired", "$end", null)),
+		], T0);
+		await chains.AddAsync(chain);
+		var paused = await RunHandler(chains, jobs, dispatcher, runs).HandleAsync(new(chain.Id, """{"site":"present","answer":"stale"}"""));
+		Assert.Equal("AwaitingInput", paused.Status);
+		Assert.Equal(T0.AddMinutes(1), paused.InputRequest!.ResponseDeadline);
+		var saved = (await runs.GetByIdAsync(paused.Id))!;
+		Assert.Equal(paused.InputRequest.ResponseDeadline, saved.ResumeAt);
+		Assert.Empty(dispatcher.DispatchedJobIds);
+		var resolved = paused.InputRequest with { SubmittedValues = outcome == "accept" ? """{"0":{"answer":true}}""" : null };
+		await runs.UpdateAsync(ChainRun.Rehydrate(saved.Id, saved.ChainId, saved.ProjectId, saved.ChainName,
+			ChainRunStatus.Waiting, saved.Steps, saved.FinalOutput, saved.StartedAt, null, saved.ResumeAt, 0,
+			inputRequestJson: System.Text.Json.JsonSerializer.Serialize(resolved)));
+		var resumed = await RunHandler(chains, jobs, dispatcher, runs).HandleAsync(new(chain.Id, ChainRunId: saved.Id, ResumeFromStageIndex: 0));
+		Assert.Equal(saved.Id, resumed.Id);
+		if (outcome == "fail")
+		{
+			Assert.Equal("Failed", resumed.Status);
+			Assert.Empty(dispatcher.DispatchedJobIds);
+		}
+		else if (outcome == "accept")
+		{
+			Assert.Equal("Succeeded", resumed.Status);
+			Assert.Equal(approved.Id, Assert.Single(dispatcher.DispatchedJobIds));
+			Assert.Contains("answer", Assert.Single(dispatcher.Payloads));
+		}
+		else
+		{
+			// The timeout destination's own gate must still run; the approval path never does.
+			Assert.Equal("Waiting", resumed.Status);
+			Assert.Empty(dispatcher.DispatchedJobIds);
+			Assert.Equal(2, (await runs.GetByIdAsync(saved.Id))!.ResumeStageIndex);
+			var finished = await RunHandler(chains, jobs, dispatcher, runs)
+				.HandleAsync(new(chain.Id, ChainRunId: saved.Id, ResumeFromStageIndex: 2));
+			Assert.Equal("Succeeded", finished.Status);
+			Assert.Equal(fallback.Id, Assert.Single(dispatcher.DispatchedJobIds));
+			Assert.DoesNotContain("answer", Assert.Single(dispatcher.Payloads));
+		}
+		Assert.Equal(outcome == "accept" ? "Succeeded" : "Failed", resumed.Steps[0].Status);
+	}
+
+	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
 	public async Task Manifest_delay_only_pauses_the_selected_route_and_preserves_the_run(bool approved)

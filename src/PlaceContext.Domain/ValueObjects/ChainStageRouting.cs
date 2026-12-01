@@ -32,6 +32,7 @@ public sealed record ChainStageRouting(string? Key, string? NextStep, string? El
                 throw new ArgumentException("Choose an elseStep target or inline else stages, not both.");
             ValidateTarget(routes.NextStep, index);
             ValidateTarget(routes.ElseStep, index);
+			if (stage.Action is LoopChainAction loop) ValidateTarget(loop.OnTimeoutStep, index);
         }
 
         void ValidateTarget(string? target, int index)

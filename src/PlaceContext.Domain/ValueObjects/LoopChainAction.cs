@@ -13,7 +13,8 @@ public sealed class LoopChainAction : ChainAction
     public const string AutomaticAgent = "automatic";
 
     public LoopChainAction(string type, string instructions, string responseField, string responseType = TextResponse,
-        string? agentProvider = null, Guid? connectionId = null, string? model = null, Guid? agentId = null)
+        string? agentProvider = null, Guid? connectionId = null, string? model = null, Guid? agentId = null,
+		int? responseTimeoutSeconds = null, string? onTimeoutStep = null)
     {
         agentProvider ??= type == AgentType ? AutomaticAgent : ExternalAgent;
         if (type is not (HumanType or AgentType or TaskType))
@@ -46,6 +47,13 @@ public sealed class LoopChainAction : ChainAction
         if (agentId == Guid.Empty) throw new ArgumentException("Choose an agent from this project.");
         if (agentProvider != AutomaticAgent && (connectionId is not null || model is not null || agentId is not null))
             throw new ArgumentException("Model selection is only used by automatic execution.");
+		if (responseTimeoutSeconds is <= 0 || (responseTimeoutSeconds is null && onTimeoutStep is not null)
+			|| (responseTimeoutSeconds is not null && (type is not (HumanType or AgentType) || agentProvider != ExternalAgent)))
+			throw new ArgumentException("A positive response timeout is only supported for human or external agent input.");
+		if (onTimeoutStep is not null && (string.IsNullOrWhiteSpace(onTimeoutStep) || onTimeoutStep == ChainStageRouting.End))
+			throw new ArgumentException("OnTimeoutStep must name a later step.");
+		ResponseTimeoutSeconds = responseTimeoutSeconds;
+		OnTimeoutStep = onTimeoutStep;
         ConnectionId = connectionId;
         AgentId = agentId;
         Model = model?.Trim();
@@ -73,6 +81,8 @@ public sealed class LoopChainAction : ChainAction
     {
         get;
     }
+	public int? ResponseTimeoutSeconds { get; }
+	public string? OnTimeoutStep { get; }
     public Guid? ConnectionId { get; }
     public string? Model { get; }
     public Guid? AgentId { get; }

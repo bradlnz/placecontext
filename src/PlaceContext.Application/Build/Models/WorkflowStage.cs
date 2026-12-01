@@ -5,14 +5,15 @@ namespace PlaceContext.Application.Build;
 
 public sealed record WorkflowStage(Guid[] JobIds, double? WaitSeconds = null, string? Condition = null,
     WorkflowStage[]? ElseBranch = null, VirtualMachineChainAction? Qemu = null, LoopChainAction? Review = null,
-    SendEmailChainAction? Email = null, SendSmsChainAction? Sms = null, RepeatFlowChainAction? Repeat = null, ScoringGateChainAction? Score = null, QueryDataChainAction? Query = null, ContainerBuildChainAction? ContainerBuild = null, ContainerRunChainAction? ContainerRun = null, SubWorkflowChainAction? SubWorkflow = null, ParallelWorkflowsChainAction? ParallelWorkflows = null, string? ReviewQuestion = null, StepExecutionPolicy? ExecutionPolicy = null)
+    SendEmailChainAction? Email = null, SendSmsChainAction? Sms = null, RepeatFlowChainAction? Repeat = null, ScoringGateChainAction? Score = null, QueryDataChainAction? Query = null, ContainerBuildChainAction? ContainerBuild = null, ContainerRunChainAction? ContainerRun = null, SubWorkflowChainAction? SubWorkflow = null, ParallelWorkflowsChainAction? ParallelWorkflows = null, string? ReviewQuestion = null, StepExecutionPolicy? ExecutionPolicy = null,
+	[property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ChainStageRouting? Routing = null)
 {
     public static WorkflowStage FromView(JobChainStageView stage) => new(
         stage.Jobs.Select(x => x.JobId).ToArray(),
         (stage.Gate as WaitGateView)?.DurationSeconds, (stage.Gate as ConditionGateView)?.Expression,
         (stage.ElseBranch ?? (stage.Gate as ConditionGateView)?.ElseBranch)?.Select(FromView).ToArray(),
         stage.Action is VirtualMachineChainActionView q ? new(q.ImageProfile, q.Command, q.OutputField, q.MemoryMb, q.Cpus, q.TimeoutSeconds, q.AllowNetwork, q.PauseForLogin, q.LoginProfileId) : null,
-        stage.Action is LoopChainActionView r ? new(r.Kind, r.Instructions, r.ResponseField, r.ResponseType, r.AgentProvider, r.ConnectionId, r.Model, r.AgentId) : null,
+        stage.Action is LoopChainActionView r ? new(r.Kind, r.Instructions, r.ResponseField, r.ResponseType, r.AgentProvider, r.ConnectionId, r.Model, r.AgentId, r.ResponseTimeoutSeconds, r.OnTimeoutStep) : null,
         stage.Action is SendEmailChainActionView e ? new(e.Recipient, e.RecipientName, e.Subject, e.Body, e.AttachmentPath) : null,
         stage.Action is SendSmsChainActionView sms ? new(sms.Recipient, sms.Body) : null,
         stage.Action is RepeatFlowChainActionView repeat ? new(repeat.UntilCondition, repeat.MaxAttempts) : null,
@@ -22,7 +23,7 @@ public sealed record WorkflowStage(Guid[] JobIds, double? WaitSeconds = null, st
         stage.Action is ContainerRunChainActionView container ? new(container.Image, container.ImageField, container.OutputField, container.Command, container.Port, container.MemoryMb, container.Cpus, container.TimeoutSeconds, container.AllowNetwork) : null,
         stage.Action is SubWorkflowChainActionView child ? new(child.WorkflowId, child.WorkflowName) : null,
         stage.Action is ParallelWorkflowsChainActionView parallel ? new(parallel.Branches, parallel.OutputField) : null,
-        (stage.Gate as ConditionGateView)?.ReviewQuestion, stage.ExecutionPolicy);
+        (stage.Gate as ConditionGateView)?.ReviewQuestion, stage.ExecutionPolicy, stage.Routing);
 
     public ChainStage ToStage(int depth = 0)
     {
@@ -46,6 +47,6 @@ public sealed record WorkflowStage(Guid[] JobIds, double? WaitSeconds = null, st
         ChainGate? gate = WaitSeconds.HasValue ? new WaitGate(TimeSpan.FromSeconds(WaitSeconds.Value))
                     : Condition is not null || ReviewQuestion is not null ? new ConditionGate(ReviewQuestion is null ? Condition! : ConditionGate.AutomaticExpression,
                         ElseBranch?.Select(x => x.ToStage(depth + 1)).ToArray(), ReviewQuestion) : null;
-        return new ChainStage(JobIds, gate, action: actions.SingleOrDefault(), executionPolicy: ExecutionPolicy);
+        return new ChainStage(JobIds, gate, action: actions.SingleOrDefault(), executionPolicy: ExecutionPolicy, routing: Routing);
     }
 }
