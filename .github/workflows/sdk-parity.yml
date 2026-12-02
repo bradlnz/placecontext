@@ -38,8 +38,12 @@ jobs:
           ruby-version: "3.3"
       - name: Resolve fixed Java and Rust dependencies
         run: |
-          mvn --batch-mode --quiet dependency:get -Dartifact=com.google.code.gson:gson:2.15.0
-          echo "GSON_JAR=$HOME/.m2/repository/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar" >> "$GITHUB_ENV"
+          # Parity needs only the same standalone JAR used by the Java SDK.
+          gson="$RUNNER_TEMP/gson-2.15.0.jar"
+          curl --fail --silent --show-error --retry 3 --retry-max-time 90 --connect-timeout 10 --max-time 30 \
+            https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar -o "$gson"
+          printf '%s  %s\n' 96d3dd843dc2911de01cdabcd50064cb9e860353102a0a78c96fd833d396fc7d "$gson" | sha256sum --check
+          printf 'GSON_JAR=%s\n' "$gson" >> "$GITHUB_ENV"
           rustup toolchain install 1.100.1 --profile minimal
       - name: Compare manifests
         env:
