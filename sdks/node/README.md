@@ -13,8 +13,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-With Node.js 20.3+: `npm install @placecontext/sdk@0.4.0`.
-For a staged build, install the matching `.tgz` instead.
+With Node.js 20.3+, install the [staged 0.4.0 tarball](https://github.com/bradlnz/placecontext/tree/main/sdks#packages). Use `npm install @placecontext/sdk@0.4.0` once the package is available publicly.
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -135,3 +134,48 @@ schedules the first attempt, retry delay applies between attempts, and receipt
 retention governs completed tracking records. The respective defaults are
 86,400 seconds, zero seconds, three seconds, and 30 days, with three total
 attempts.
+
+## Restrict an automatic agent task to named MCP tools
+
+Set `mcp: { connectionId, tools }` on a named `agentTask` that selects an
+existing agent by `agentId` or a code-owned one by `agentKey`. The MCP connection
+must already be configured and assigned to that agent. The task's own
+`connectionId` still selects its model connection.
+
+```js
+const step = app.agentTask('read-overview', {
+	instructions: 'Read the saved project overview',
+	responseField: 'overview',
+	stepKey: 'read-overview',
+	agentId,
+	connectionId: modelConnectionId,
+	model,
+	mcp: { connectionId: mcpConnectionId, tools: ['get_overview'] },
+});
+```
+
+The allowlist narrows access to that connection and those literal tool names.
+It cannot grant access, configure an endpoint, or pass credentials. Restricted
+tasks require manifest v6 or later.
+
+## Run a child workflow
+
+Declare the child by its workflow key in the same package. The parent can
+continue to an approval after the child's output is merged into its context.
+
+```js
+app.workflow('orders', class {
+	static review = app.subWorkflow('run-review', {
+		childWorkflow: 'review-order', stepKey: 'review', nextStep: 'approval',
+	});
+	static approval = app.human('approve-order', {
+		stepKey: 'approval', instructions: 'Approve this order?', responseField: 'approved',
+	});
+});
+app.workflow('review-order', class {
+	static score = app.job('score-order', ({ units }) => ({ reviewScore: units * 2 }), { stepKey: 'score' });
+});
+```
+
+Requires a host with manifest v8 support. Child workflows run automatically;
+put waits and human approvals in the parent.

@@ -201,6 +201,20 @@ module PlaceContext
 		register(key, definition)
     end
 
+		def sub_workflow(key, child_workflow:, step_key:, next_step: nil, when_condition: nil, else_step: nil, delay_seconds: nil)
+			child_key = child_workflow.to_s
+			key_format = /\A[a-zA-Z][a-zA-Z0-9_.-]{0,119}\z/
+			unless key_format.match?(child_key)
+				raise ArgumentError, 'Provide a child workflow key declared in this package'
+			end
+			unless step_key.is_a?(String) && key_format.match?(step_key)
+				raise ArgumentError, 'Nested workflows require a named step'
+			end
+			step = register(key, { type: 'subWorkflow', childWorkflow: child_key })
+			place(key, nil, when_condition, step_key: step_key, next_step: next_step, else_step: else_step, delay_seconds: delay_seconds)
+			step
+		end
+
     def place(key, order, condition, step_key: nil, next_step: nil, else_step: nil, delay_seconds: nil, response_timeout_seconds: nil, on_timeout_step: nil)
       if step_key.nil? && (!next_step.nil? || !else_step.nil?)
         raise ArgumentError, 'Routing requires step_key'
@@ -262,6 +276,7 @@ module PlaceContext
 		  raise ArgumentError, 'A positive delay_seconds requires a named step without when_condition'
 		end
 	  end
+			uses_nesting = false
       workflows = @workflows.values.map do |w|
         placements = @placements.select { |p| p[1] == w[:key] }
         named = placements.any? { |p| !p[4].nil? }
@@ -276,6 +291,12 @@ module PlaceContext
         end
         w.merge(steps: ordered.map do |key, _, _, condition, step_key, next_step, else_step, delay_seconds, response_timeout_seconds, on_timeout_step|
           definition = @steps.fetch(key).merge(when: condition)
+			if definition[:type] == 'subWorkflow'
+				unless @workflows.key?(definition[:childWorkflow])
+					raise ArgumentError, 'Each child workflow must be declared in this package'
+				end
+				uses_nesting = true
+			end
 			if definition.key?(:agentKey) && (!@agents.key?(definition[:agentKey]) || definition[:agentId] || definition[:agentProvider] != 'automatic')
 				raise ArgumentError, 'agent_key requires an automatic step, an agent profile defined in this package and no agent_id'
 			end
@@ -305,6 +326,7 @@ module PlaceContext
 			version = 5 if queues && !queues.empty?
 			version = 6 if workflows.any? { |workflow| workflow[:steps].any? { |step| step[:mcp] } }
 			version = 7 unless @agents.empty?
+			version = 8 if uses_nesting
 			result = { version: version, package: @package, jobs: @jobs.values.map(&:last), workflows: workflows }
 			result[:agents] = agent_manifest unless @agents.empty?
 			return result if queues.nil? || queues.empty?

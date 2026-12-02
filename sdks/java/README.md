@@ -14,7 +14,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 ## Install and connect
 
 With Java 17+, add `io.placecontext:placecontext-sdk:0.4.0` to your Maven or Gradle project.
-For a staged build, use the [local repository setup](https://github.com/bradlnz/placecontext/tree/main/sdks#packages).
+Use the [staged local repository setup](https://github.com/bradlnz/placecontext/tree/main/sdks#packages) until the version is available from Maven Central.
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -76,6 +76,23 @@ public class ReviewApp {
 
 Use `manifest` to inspect the definitions, or `sync` to register them with the platform. Declare the same relationship from the child with `@ParentAgent("reviewer")` if you prefer. To allow workflows declared in this package, set `workflowAccess = "run"` and list their keys in `workflowKeys`. Relationships do not grant or inherit access.
 
+## Restrict the MCP tools for one automatic agent task
+
+Add a literal tool allowlist on a named `@AgentTask`:
+
+```java
+@Step(key = "lookup")
+@AgentTask(value = "lookup", instructions = "Read the record.", responseField = "record",
+	connectionId = MODEL_ID, model = "configured-model", agentId = AGENT_ID,
+	mcp = @McpBinding(connectionId = MCP_ID, tools = {"record_lookup"}))
+public static void lookup() { }
+```
+
+Replace the constants with UUIDs configured in the project. The model
+connection and the MCP connection are separate. The MCP connection and tools
+must already be granted to the selected agent. This step can narrow access but
+cannot grant it. Use a server that accepts manifest v6 (or v7 for code-defined agents).
+
 ## Read project data from a connected job
 
 Add an `SdkInvocationContext` parameter to an annotated job to read a named,
@@ -127,3 +144,31 @@ public class Orders {
 
 Compile with `-parameters` and register with `new PlaceContextApp("orders").register(Orders.class)`.
 Use additional `@WorkflowQueue` annotations for multiple queues.
+
+## Run a nested workflow
+
+Register both workflows in the same package. The host runs the automatic
+`review-details` workflow, not the marker method. Keep human approvals and
+external waits in the parent.
+
+```java
+@Workflow("orders")
+public final class Orders {
+	@SubWorkflow(value = "review-details-action", childWorkflow = "review-details")
+	@Step(key = "check")
+	public static void check() { }
+}
+
+@Workflow("review-details")
+public final class ReviewDetails {
+	public record Result(boolean checkedOrder) {}
+
+	@Job("prepare-details")
+	@Step(key = "prepare")
+	public static Result prepare() { return new Result(true); }
+}
+
+// Register both: app.register(Orders.class).register(ReviewDetails.class);
+```
+
+The host must support code manifest v8.

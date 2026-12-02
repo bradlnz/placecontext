@@ -135,3 +135,43 @@ if __name__ == "__main__":
 Run `python feasibility.py manifest` to inspect the definition without connecting.
 Options also include `name`, `receipt_retention_days`, `retry_delay_seconds`,
 and `delivery_delay_seconds`. Queue definitions don't enqueue messages.
+
+## Restrict the MCP tools for an agent task
+
+On a named automatic agent task, pass
+`mcp=AgentStepMcp(connection_id=existing_mcp_id, tools=("lookup",))`
+(from `placecontext`) to allow only the listed tools from that connection.
+Specify the task's `agent_id` or `agent_key` and place it with a named
+`@app.step("review")`. The connection and tools must already be approved
+for that agent and project; the restriction never grants access.
+This requires server support for manifest v6 or newer.
+
+## Run a child workflow
+
+Declare the child by its workflow key in the same package. The parent's
+approval step receives the merged workflow context after the child completes.
+
+```python
+@app.workflow("orders")
+class Orders:
+    @app.step("review", next_step="approval")
+    @app.sub_workflow("review-order")
+    def review():
+        pass
+
+    @app.step("approval")
+    @app.human(instructions="Approve this order?", response_field="approved")
+    def approval():
+        pass
+
+
+@app.workflow("review-order")
+class ReviewOrder:
+    @app.step("score")
+    @app.job("score-order")
+    def score(units: int) -> dict[str, int]:
+        return {"reviewScore": units * 2}
+```
+
+Requires a host with manifest v8 support. Child workflows run automatically;
+put waits and human approvals in the parent.

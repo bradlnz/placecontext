@@ -31,6 +31,12 @@ final class AgentProfiles {
 		if (!profiles.containsKey(definition.get("agentKey").getAsString()) || definition.has("agentId")
 			|| !definition.get("agentProvider").getAsString().equals("automatic"))
 			throw new IllegalArgumentException("AgentKey requires an automatic agent step, an agent profile defined in this package and no AgentId");
+		if (definition.has("mcp")) {
+			var connection = definition.getAsJsonObject("mcp").get("connectionId").getAsString();
+			var agent = profiles.get(definition.get("agentKey").getAsString()).definition();
+			if (Arrays.stream(agent.mcpConnectionIds()).noneMatch(connection::equalsIgnoreCase))
+				throw new IllegalArgumentException("Step MCP connection must already be granted on its agent profile");
+		}
 	}
 
 	JsonArray manifest() {

@@ -263,20 +263,24 @@ public class JobChainTests
     }
 
     [Theory]
-    [InlineData("Succeeded", false)]
-    [InlineData("Failed", false)]
-    [InlineData("Partial", false)]
-    [InlineData("Succeeded", true)]
-    public async Task Sub_workflows_pass_payloads_return_results_and_propagate_failure(string outcome, bool inElse)
+    [InlineData("Succeeded", false, false)]
+    [InlineData("Failed", false, false)]
+    [InlineData("Partial", false, false)]
+    [InlineData("Succeeded", true, false)]
+    [InlineData("Succeeded", false, true)]
+    [InlineData("Failed", false, true)]
+    public async Task Sub_workflows_pass_payloads_return_results_and_propagate_failure(string outcome, bool inElse, bool named)
     {
         var jobs = new InMemoryJobRepository(); var job = MakeJob("specialist"); var next = MakeJob("next");
         await jobs.AddAsync(job); await jobs.AddAsync(next);
         var chains = new InMemoryJobChainRepository();
         var child = JobChain.Create(ProjectId, "Specialist", null, [ChainStage.Of(job.Id)], T0);
         await chains.AddAsync(child);
-        var call = ChainStage.ForAction(new SubWorkflowChainAction(child.Id, child.Name));
+		var call = new ChainStage([], action: new SubWorkflowChainAction(child.Id, child.Name),
+			routing: named ? new ChainStageRouting("specialist", "next", null) : null);
+		var after = new ChainStage([next.Id], routing: named ? new ChainStageRouting("next", ChainStageRouting.End, null) : null);
         var parent = JobChain.Create(ProjectId, "Parent", null,
-            [inElse ? new ChainStage([next.Id], new ConditionGate("false", [call])) : call, ChainStage.Of(next.Id)], T0);
+            [inElse ? new ChainStage([next.Id], new ConditionGate("false", [call])) : call, after], T0);
         await chains.AddAsync(parent);
         var dispatcher = new FakeRunDispatcher();
         dispatcher.Results[job.Id] = Run(job.Id, outcome, ["{\"reviewed\":true}"]);

@@ -150,3 +150,27 @@ each read returns a detached JSON object. A JSON field called `event` is
 ordinary data and cannot replace the injected object. If an existing job
 explicitly declares `event` as a named parameter, it continues receiving that
 named value instead.
+
+## Run a child workflow
+
+Declare the child by its workflow key in the same package. The parent can
+continue to an approval after the child's output is merged into its context.
+
+```ruby
+orders = Class.new
+orders.const_set(:Review,
+	app.sub_workflow('run-review', child_workflow: 'review-order', step_key: 'review', next_step: 'approval'))
+orders.const_set(:Approval,
+	app.human('approve-order', instructions: 'Approve this order?', response_field: 'approved', step_key: 'approval'))
+app.workflow('orders', orders)
+
+review = Class.new
+score = app.job('score-order', step_key: 'score') do |event:|
+	{ reviewScore: event.data.fetch('units') * 2 }
+end
+review.const_set(:Score, score)
+app.workflow('review-order', review)
+```
+
+Requires a host with manifest v8 support. Child workflows run automatically;
+put waits and human approvals in the parent.

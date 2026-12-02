@@ -62,17 +62,19 @@ public final class PlaceContextApp {
             HumanInTheLoop human = method.getAnnotation(HumanInTheLoop.class);
             AgentInTheLoop agent = method.getAnnotation(AgentInTheLoop.class);
             AgentTask task = method.getAnnotation(AgentTask.class);
+			SubWorkflow nested = method.getAnnotation(SubWorkflow.class);
             int count = (job != null ? 1 : 0) + (human != null ? 1 : 0)
-                + (agent != null ? 1 : 0) + (task != null ? 1 : 0);
+                + (agent != null ? 1 : 0) + (task != null ? 1 : 0) + (nested != null ? 1 : 0);
+			var routing = method.getAnnotationsByType(Step.class);
             if (count == 0) {
-                if (method.getAnnotationsByType(Step.class).length != 0) throw new IllegalArgumentException("Steps require a job, human or agent declaration");
+                if (routing.length != 0) throw new IllegalArgumentException("Steps require a job, human, agent or sub-workflow declaration");
                 continue;
             }
             if (count != 1 || (target == null && !Modifier.isStatic(method.getModifiers())) || method.isVarArgs())
                 throw new IllegalArgumentException("Methods need one declaration and an instance for non-static methods; varargs are unsupported");
             String key = job != null ? job.value() : human != null ? human.value() : agent != null ? agent.value()
-                : task.value();
-            for (Step step : method.getAnnotationsByType(Step.class)) {
+                : task != null ? task.value() : nested.value();
+            for (Step step : routing) {
                 if (workflow == null) throw new IllegalArgumentException("Step methods require a @Workflow class");
                 placements.add(new Placement(key, workflow.value(), step));
             }
@@ -109,8 +111,26 @@ public final class PlaceContextApp {
                 add(human.value(), step);
             } else if (agent != null) {
                 add(agent.value(), loop("agentInput", agent.instructions(), agent.responseField(), agent.provider(), agent.connectionId(), agent.model(), agent.agentId(), agent.agentKey()));
+			} else if (nested != null) {
+				if (routing.length == 0 || Arrays.stream(routing).anyMatch(step -> step.key().isBlank()))
+					throw new IllegalArgumentException("A sub-workflow requires a named step");
+				var definition = new JsonObject();
+				definition.addProperty("type", "subWorkflow");
+				definition.addProperty("childWorkflow", nested.childWorkflow());
+				add(nested.value(), definition);
             } else {
-                add(task.value(), loop("agentTask", task.instructions(), task.responseField(), "automatic", task.connectionId(), task.model(), task.agentId(), task.agentKey()));
+				var definition = loop("agentTask", task.instructions(), task.responseField(), "automatic", task.connectionId(), task.model(), task.agentId(), task.agentKey());
+				var bindings = task.mcp();
+				if (bindings.length > 1) throw new IllegalArgumentException("Only one MCP binding is supported per agent task");
+				if (bindings.length == 1) {
+					if (routing.length == 0 || Arrays.stream(routing).anyMatch(step -> step.key().isBlank())
+						|| (task.agentKey().isEmpty() && !validMcpId(task.agentId())))
+						throw new IllegalArgumentException("MCP restrictions require a named agent task with a configured agent");
+					if (!validMcpId(task.connectionId()) || task.model().isBlank())
+						throw new IllegalArgumentException("An automatic agent task requires a configured model connection and model");
+					definition.add("mcp", mcpDefinition(bindings[0]));
+				}
+				add(task.value(), definition);
             }
         }
         return this;
@@ -140,6 +160,28 @@ public final class PlaceContextApp {
         JsonObject value = new JsonObject(); value.addProperty("key", key); value.addProperty("name", name.isEmpty() ? key : name);
         value.addProperty("description", description.isEmpty() ? null : description); return value;
     }
+
+	private static boolean validMcpId(String id) {
+		return id.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+			&& !UUID.fromString(id).equals(new UUID(0, 0));
+	}
+
+	private static JsonObject mcpDefinition(McpBinding binding) {
+		if (!validMcpId(binding.connectionId())) throw new IllegalArgumentException("Choose a configured MCP connection");
+		var seen = new HashSet<String>();
+		var tools = new JsonArray();
+		if (binding.tools().length < 1 || binding.tools().length > 32)
+			throw new IllegalArgumentException("Provide 1–32 distinct literal MCP tool names");
+		for (var name : binding.tools()) {
+			if (!name.matches("[A-Za-z0-9_.-]{1,200}") || !seen.add(name))
+				throw new IllegalArgumentException("Provide 1–32 distinct literal MCP tool names");
+			tools.add(name);
+		}
+		var result = new JsonObject();
+		result.addProperty("connectionId", UUID.fromString(binding.connectionId()).toString());
+		result.add("tools", tools);
+		return result;
+	}
 
     private static JsonObject loop(String type, String instructions, String field, String provider, String connection, String model, String agentId, String agentKey) {
         JsonObject value = new JsonObject(); value.addProperty("type", type); value.addProperty("instructions", instructions);
@@ -219,6 +261,13 @@ public final class PlaceContextApp {
             for (Placement placement : ordered) {
                 JsonObject step = steps.get(placement.key()).deepCopy();
 				agents.validateStep(step);
+				if (step.has("mcp")) version = Math.max(version, 6);
+				if (step.get("type").getAsString().equals("subWorkflow")) {
+					String child = step.get("childWorkflow").getAsString();
+					if (child.isBlank() || child.equals(key) || !workflows.containsKey(child))
+						throw new IllegalArgumentException("A sub-workflow must target a different workflow declared in the same package");
+					version = 8;
+				}
                 Step metadata = placement.step();
                 if (!metadata.when().isEmpty()) step.addProperty("when", metadata.when());
 				if (metadata.delaySeconds() != 0) {
@@ -247,6 +296,7 @@ public final class PlaceContextApp {
         result.add("jobs", jobDefinitions); result.add("workflows", workflowDefinitions);
 		if (!agents.isEmpty()) result.add("agents", agents.manifest());
 		if (!queues.isEmpty()) result.add("queues", queues.manifest(workflows.keySet(), gson));
+		result.addProperty("version", version);
 		return result;
     }
 

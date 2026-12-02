@@ -93,3 +93,53 @@ Inspect the definitions with `app.Manifest()`, then sync to a PlaceContext
 server that supports manifest v5 or later. Additional settings include
 `ReceiptRetentionDays`, `RetryDelaySeconds` and `DeliveryDelaySeconds`.
 Code sync defines queues; it does not submit messages.
+
+### Limit a named agent task to specific MCP tools (source checkout)
+
+On a named `[AgentTask]`, set both `McpConnectionId` and `McpTools`. The task
+must select one existing `AgentId` or one code-defined `AgentKey`. The MCP
+connection must already be assigned to the agent and enabled in this project.
+The restriction narrows tool access; it does not grant access or transmit
+credentials. The regular task connection still selects the language model.
+
+```csharp
+[Step("lookup")]
+[AgentTask("find_report", "Look up the report", "report", ModelConnection, "example-model",
+	AgentId = ProjectAgent,
+	McpConnectionId = ReportMcpConnection,
+	McpTools = ["lookup_report", "read_report_metadata"])]
+public static void FindReport() { } // PlaceContext runs the agent task; no worker body runs.
+```
+
+Tool names are literal and case-sensitive. This feature requires server manifest
+v6, or v7 when the package includes code-defined agents. Upgrade server and
+worker replicas before syncing these definitions. It does not apply to
+`[AgentInTheLoop]` reviews.
+
+### Run a nested workflow
+
+Register both workflows in the same package. This declaration runs the
+automatic `review-details` workflow from the parent; keep human approvals
+and external waits in the parent. The marker method is never invoked.
+
+```csharp
+[Workflow("orders")]
+sealed class Orders
+{
+	[SubWorkflow("review-details-action", "review-details"), Step("check")]
+	public static void Check() { }
+}
+
+[Workflow("review-details")]
+sealed class ReviewDetails
+{
+	[Job("prepare-details"), Step("prepare")]
+	public static ReviewResult Prepare() => new(true);
+}
+
+sealed record ReviewResult(bool CheckedOrder);
+
+// Register both: app.Register<Orders>().Register<ReviewDetails>();
+```
+
+The host must support code manifest v8.

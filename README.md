@@ -254,6 +254,9 @@ The YAML includes `parentAgentId`, so the reporting relationship is visible in c
 
 Create and operate workflows through chat, the visual editor, APIs or connected MCP clients.
 Use sequential stages, parallel work and sub-workflows to compose a larger process.
+The [SDKs](sdks/README.md#nest-workflows-in-code) can declare a parent and its
+automatic child workflows in the same package using a server that supports
+manifest v8.
 
 [Three-agent walkthrough](docs/multi-agent-workflows.md) · [Agents and chat](docs/build-chat.md)
 
