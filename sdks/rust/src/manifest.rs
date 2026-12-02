@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
 use crate::{Error, Queue, Result, agent::AgentDefinition};
 
@@ -90,6 +91,43 @@ pub enum AgentProvider {
 	Jev,
 }
 
+/// Which agent profile should execute an automatic task.
+#[derive(Clone)]
+pub enum AgentTaskProfile {
+	/// Existing profile in the target project.
+	Id(Uuid),
+	/// Profile declared in this SDK package.
+	Key(String),
+}
+
+/// Restrict an automatic agent task to literal tool names on one configured MCP connection.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTaskMcp {
+	pub connection_id: Uuid,
+	pub tools: Vec<String>,
+}
+
+/// Model connection and optional profile/tool restrictions for an automatic task.
+#[derive(Clone)]
+pub struct AgentTaskOptions {
+	pub connection_id: Uuid,
+	pub model: String,
+	pub agent: Option<AgentTaskProfile>,
+	pub mcp: Option<AgentTaskMcp>,
+}
+
+impl AgentTaskOptions {
+	pub fn new(connection_id: Uuid, model: impl Into<String>) -> Self {
+		Self {
+			connection_id,
+			model: model.into(),
+			agent: None,
+			mcp: None,
+		}
+	}
+}
+
 #[derive(Clone, Serialize)]
 #[serde(
 	tag = "type",
@@ -112,6 +150,19 @@ enum Action {
 		#[serde(skip_serializing_if = "Option::is_none")]
 		agent_key: Option<String>,
 	},
+	AgentTask {
+		instructions: String,
+		response_field: String,
+		agent_provider: AgentProvider,
+		connection_id: Uuid,
+		model: String,
+		#[serde(skip_serializing_if = "Option::is_none")]
+		agent_id: Option<Uuid>,
+		#[serde(skip_serializing_if = "Option::is_none")]
+		agent_key: Option<String>,
+		#[serde(skip_serializing_if = "Option::is_none")]
+		mcp: Option<AgentTaskMcp>,
+	},
 }
 
 #[derive(Clone, Serialize)]
@@ -125,6 +176,10 @@ pub struct Step {
 	when: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none")]
 	delay_seconds: Option<u32>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	response_timeout_seconds: Option<u32>,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	on_timeout_step: Option<String>,
 	#[serde(flatten)]
 	action: Action,
 }
@@ -137,6 +192,8 @@ impl Step {
 			else_step: None,
 			when: None,
 			delay_seconds: None,
+			response_timeout_seconds: None,
+			on_timeout_step: None,
 			action,
 		}
 	}
@@ -197,6 +254,33 @@ impl Step {
 		)
 	}
 
+	/// Run an automatic agent task in PlaceContext, not in the connected worker.
+	pub fn agent_task(
+		key: impl Into<String>,
+		instructions: impl Into<String>,
+		response_field: impl Into<String>,
+		options: AgentTaskOptions,
+	) -> Self {
+		let (agent_id, agent_key) = match options.agent {
+			Some(AgentTaskProfile::Id(id)) => (Some(id), None),
+			Some(AgentTaskProfile::Key(key)) => (None, Some(key)),
+			None => (None, None),
+		};
+		Self::new(
+			key,
+			Action::AgentTask {
+				instructions: instructions.into(),
+				response_field: response_field.into(),
+				agent_provider: AgentProvider::Automatic,
+				connection_id: options.connection_id,
+				model: options.model,
+				agent_id,
+				agent_key,
+				mcp: options.mcp,
+			},
+		)
+	}
+
 	pub fn then(mut self, target: impl Into<String>) -> Self {
 		self.next_step = target.into();
 		self
@@ -205,6 +289,18 @@ impl Step {
 	pub fn when(mut self, condition: impl Into<String>, otherwise: impl Into<String>) -> Self {
 		self.when = Some(condition.into());
 		self.else_step = Some(otherwise.into());
+		self
+	}
+
+	/// Limit the server-side response wait for human or external agent input (manifest v4).
+	pub fn response_timeout_seconds(mut self, seconds: u32) -> Self {
+		self.response_timeout_seconds = Some(seconds);
+		self
+	}
+
+	/// Continue to a later step if the deadline expires. Requires a response timeout.
+	pub fn on_timeout_step(mut self, target: impl Into<String>) -> Self {
+		self.on_timeout_step = Some(target.into());
 		self
 	}
 
@@ -241,9 +337,34 @@ impl Workflow {
 		self.steps.iter().any(|step| step.delay_seconds.is_some())
 	}
 
+	pub(crate) fn has_response_timeout(&self) -> bool {
+		self.steps
+			.iter()
+			.any(|step| step.response_timeout_seconds.is_some())
+	}
+
 	pub(crate) fn agent_keys(&self) -> impl Iterator<Item = &str> {
 		self.steps.iter().filter_map(|step| match &step.action {
-			Action::AgentInput { agent_key, .. } => agent_key.as_deref(),
+			Action::AgentInput { agent_key, .. } | Action::AgentTask { agent_key, .. } => {
+				agent_key.as_deref()
+			}
+			_ => None,
+		})
+	}
+
+	pub(crate) fn has_mcp_restriction(&self) -> bool {
+		self.steps
+			.iter()
+			.any(|step| matches!(&step.action, Action::AgentTask { mcp: Some(_), .. }))
+	}
+
+	pub(crate) fn agent_mcp_restrictions(&self) -> impl Iterator<Item = (&str, Uuid)> {
+		self.steps.iter().filter_map(|step| match &step.action {
+			Action::AgentTask {
+				agent_key: Some(key),
+				mcp: Some(mcp),
+				..
+			} => Some((key.as_str(), mcp.connection_id)),
 			_ => None,
 		})
 	}
@@ -272,6 +393,7 @@ impl Workflow {
 			{
 				return Err(Error::Invalid(format!("Unknown job '{job}'")));
 			}
+			step.action.validate_agent_task()?;
 			if step.delay_seconds.is_some_and(|seconds| {
 				seconds == 0 || seconds > i32::MAX as u32 || step.when.is_some()
 			}) || step
@@ -283,7 +405,32 @@ impl Workflow {
 					"A step requires a nonempty condition or a positive delay; not both".into(),
 				));
 			}
-			for destination in std::iter::once(&step.next_step).chain(step.else_step.iter()) {
+			if step.response_timeout_seconds.is_some_and(|seconds| {
+				seconds == 0
+					|| seconds > i32::MAX as u32
+					|| !matches!(
+						step.action,
+						Action::HumanInput { .. }
+							| Action::AgentInput {
+								agent_provider: AgentProvider::External,
+								..
+							}
+					)
+			}) || (step.response_timeout_seconds.is_none() && step.on_timeout_step.is_some())
+			{
+				return Err(Error::Invalid(
+					"A positive response timeout is required and only supported for human or external agent input".into(),
+				));
+			}
+			if step.on_timeout_step.as_deref() == Some(END) {
+				return Err(Error::Invalid(
+					"A timeout route must target a later step".into(),
+				));
+			}
+			for destination in std::iter::once(&step.next_step)
+				.chain(step.else_step.iter())
+				.chain(step.on_timeout_step.iter())
+			{
 				if destination != END {
 					if !self.steps[index + 1..]
 						.iter()
@@ -296,6 +443,84 @@ impl Workflow {
 					reachable.insert(destination.as_str());
 				}
 			}
+		}
+		Ok(())
+	}
+}
+
+impl Action {
+	fn validate_agent_task(&self) -> Result<()> {
+		let Self::AgentTask {
+			instructions,
+			response_field,
+			connection_id,
+			model,
+			agent_id,
+			agent_key,
+			mcp,
+			..
+		} = self
+		else {
+			return Ok(());
+		};
+		let instructions = instructions.trim();
+		let field = response_field.trim();
+		if instructions.is_empty() || instructions.encode_utf16().count() > 4_000 {
+			return Err(Error::Invalid(
+				"Agent task instructions must contain 1–4,000 characters".into(),
+			));
+		}
+		if field.len() > 80
+			|| !field
+				.as_bytes()
+				.first()
+				.is_some_and(u8::is_ascii_alphabetic)
+			|| !field
+				.bytes()
+				.all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
+		{
+			return Err(Error::Invalid("Agent task response field must start with a letter and contain up to 80 ASCII letters, digits or underscores".into()));
+		}
+		if connection_id.is_nil() || model.trim().is_empty() || model.encode_utf16().count() > 200 {
+			return Err(Error::Invalid(
+				"Choose a configured model connection and a model of up to 200 characters".into(),
+			));
+		}
+		if let Some(key) = agent_key {
+			validate_key(key)?;
+		}
+		if agent_id.is_some_and(|id| id.is_nil()) {
+			return Err(Error::Invalid("Choose a configured agent profile".into()));
+		}
+		if let Some(mcp) = mcp {
+			if agent_id.is_none() && agent_key.is_none() {
+				return Err(Error::Invalid(
+					"A restricted MCP task requires a configured agent profile".into(),
+				));
+			}
+			mcp.validate()?;
+		}
+		Ok(())
+	}
+}
+
+impl AgentTaskMcp {
+	fn validate(&self) -> Result<()> {
+		if self.connection_id.is_nil() {
+			return Err(Error::Invalid("Choose a configured MCP connection".into()));
+		}
+		if !(1..=32).contains(&self.tools.len())
+			|| self.tools.iter().collect::<BTreeSet<_>>().len() != self.tools.len()
+			|| self.tools.iter().any(|tool| {
+				tool.is_empty()
+					|| tool.len() > 200
+					|| !tool
+						.bytes()
+						.all(|ch| ch.is_ascii_alphanumeric() || b"_.-".contains(&ch))
+			}) {
+			return Err(Error::Invalid(
+				"Provide 1–32 distinct literal MCP tool names".into(),
+			));
 		}
 		Ok(())
 	}

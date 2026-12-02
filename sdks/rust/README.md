@@ -74,6 +74,46 @@ compatible server before syncing. A delay can't share a step with a condition
 and does not keep a worker busy. To use Jev for an agent review, select
 `AgentProvider::Jev` in `Step::agent` and configure Jev on the server.
 
+### Set a response deadline
+
+For a human or external agent step, use `response_timeout_seconds` to set a
+server-side deadline. Optionally set `on_timeout_step` to a later step key.
+If no timeout route is set, expiration fails the run. The normal response
+continues through `then` as before. This feature requires manifest v4 or later
+and is not a timeout on the connected worker.
+
+```rust
+use placecontext_sdk::{ResponseType, Step};
+
+let approval = Step::human("approve", "Approve the request?", "approved", ResponseType::YesNo)
+	.response_timeout_seconds(300)
+	.on_timeout_step("escalate");
+```
+
+### Run an automatic agent task
+
+Unlike `Step::agent`, `Step::agent_task` declares an automatic task that
+executes inside PlaceContext using a configured model connection. Optionally
+select an existing project agent by ID or a code-defined agent by key.
+For a restricted MCP task, select an agent and list only literal names of
+tools on one MCP connection assigned to that agent. Restrictions do not grant
+new permissions. Restricted tasks require manifest v6 or later.
+
+```rust
+use placecontext_sdk::{AgentTaskMcp, AgentTaskOptions, AgentTaskProfile, Step};
+# let model_connection_id = uuid::Uuid::from_u128(1);
+# let agent_id = uuid::Uuid::from_u128(2);
+# let mcp_connection_id = uuid::Uuid::from_u128(3);
+
+let mut task = AgentTaskOptions::new(model_connection_id, "my-configured-model");
+task.agent = Some(AgentTaskProfile::Id(agent_id));
+task.mcp = Some(AgentTaskMcp {
+	connection_id: mcp_connection_id,
+	tools: vec!["lookup_record".into()],
+});
+let step = Step::agent_task("lookup", "Find the order record.", "record", task);
+```
+
 ### Use the whole workflow input
 
 Use `PlaceContextEvent<T>` to read the effective input as typed data,

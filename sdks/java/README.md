@@ -75,6 +75,23 @@ public class ReviewApp {
 
 Use `manifest` to inspect the definitions, or `sync` to register them with the platform. Declare the same relationship from the child with `@ParentAgent("reviewer")` if you prefer. To allow workflows declared in this package, set `workflowAccess = "run"` and list their keys in `workflowKeys`. Relationships do not grant or inherit access.
 
+## Restrict the MCP tools for one automatic agent task
+
+Add a literal tool allowlist on a named `@AgentTask`:
+
+```java
+@Step(key = "lookup")
+@AgentTask(value = "lookup", instructions = "Read the record.", responseField = "record",
+	connectionId = MODEL_ID, model = "configured-model", agentId = AGENT_ID,
+	mcp = @McpBinding(connectionId = MCP_ID, tools = {"record_lookup"}))
+public static void lookup() { }
+```
+
+Replace the constants with UUIDs configured in the project. The model
+connection and the MCP connection are separate. The MCP connection and tools
+must already be granted to the selected agent. This step can narrow access but
+cannot grant it. Use a server that accepts manifest v6 (or v7 for code-defined agents).
+
 ## Read project data from a connected job
 
 Add an `SdkInvocationContext` parameter to an annotated job to read a named,

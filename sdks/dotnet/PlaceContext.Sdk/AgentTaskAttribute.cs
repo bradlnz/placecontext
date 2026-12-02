@@ -10,4 +10,10 @@ public sealed class AgentTaskAttribute(string key, string instructions, string r
     public string Model { get; } = model;
     public string? AgentId { get; set; }
 	public string? AgentKey { get; set; }
+
+	/// <summary>Optional project MCP connection; distinct from the task's model connection.</summary>
+	public string? McpConnectionId { get; set; }
+
+	/// <summary>Exact MCP tool names the task may request on the assigned connection.</summary>
+	public string[]? McpTools { get; set; }
 }

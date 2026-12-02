@@ -1,7 +1,7 @@
 """Declare workflows, sync definitions, and execute functions in your application."""
 import asyncio
 import contextlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from ipaddress import ip_address
@@ -39,6 +39,31 @@ class Config:
         if (parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username
                 or parsed.query or parsed.fragment or not self.api_key or UUID(str(self.project_id)).int == 0):
             raise ValueError("SDK configuration requires an HTTP(S) endpoint, project ID and API key")
+
+
+def _configured_guid(value):
+    return (isinstance(value, str)
+        and re.fullmatch(r"[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}", value) is not None
+        and UUID(value).int != 0)
+
+
+@dataclass(frozen=True)
+class AgentStepMcp:
+    """Restrict an automatic agent task to existing MCP tools."""
+
+    connection_id: str
+    tools: Sequence[str]
+
+    def __post_init__(self):
+        if not _configured_guid(self.connection_id):
+            raise ValueError("Provide a configured MCP connection ID")
+        tools = self.tools
+        if isinstance(tools, (str, bytes)) or not isinstance(tools, Sequence) or not 1 <= len(tools) <= 32:
+            raise ValueError("Provide 1–32 distinct literal MCP tool names")
+        tools = tuple(tools)
+        if any(not isinstance(tool, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,200}", tool) for tool in tools) or len(set(tools)) != len(tools):
+            raise ValueError("Provide 1–32 distinct literal MCP tool names")
+        object.__setattr__(self, "tools", tools)
 
 
 class CancellationToken:
@@ -317,9 +342,13 @@ class App:
         return self._loop("agentInput", instructions, response_field, key=key, agentProvider=provider,
             connectionId=connection_id, model=model, agentId=agent_id, agent_key=agent_key)
 
-    def agent_task(self, *, instructions, response_field, connection_id, model, key=None, agent_id=None, agent_key=None):
+    def agent_task(self, *, instructions, response_field, connection_id, model, key=None, agent_id=None, agent_key=None,
+                   mcp: AgentStepMcp | None = None):
+        if mcp is not None and not isinstance(mcp, AgentStepMcp):
+            raise TypeError("mcp must be an AgentStepMcp")
+        options = {} if mcp is None else {"mcp": mcp}
         return self._loop("agentTask", instructions, response_field, key=key, agentProvider="automatic",
-            connectionId=connection_id, model=model, agentId=agent_id, agent_key=agent_key)
+            connectionId=connection_id, model=model, agentId=agent_id, agent_key=agent_key, **options)
 
     def _loop(self, kind, instructions, response_field, *, key, agent_key=None, **options):
         if agent_key is not None:
@@ -381,6 +410,16 @@ class App:
                 if "agentKey" in definition and (definition["agentKey"] not in self._agents
                         or definition["agentId"] is not None or definition["agentProvider"] != "automatic"):
                     raise ValueError("agent_key requires an automatic step, an agent profile defined in this package and no agent_id")
+                if "mcp" in definition:
+                    binding = definition["mcp"]
+                    agent_key = definition.get("agentKey")
+                    if not named or (agent_key is None and not _configured_guid(definition.get("agentId"))):
+                        raise ValueError("MCP restrictions require a named agent task with a configured agent")
+                    if agent_key is not None and not any(
+                            _configured_guid(connection) and UUID(connection) == UUID(binding.connection_id)
+                            for connection in self._agents[agent_key][0]["mcpConnectionIds"]):
+                        raise ValueError("The MCP connection must be assigned to the selected agent profile")
+                    definition["mcp"] = dict(connectionId=binding.connection_id, tools=list(binding.tools))
                 if delay_seconds is not None:
                     definition["delaySeconds"] = delay_seconds
                 if response_timeout_seconds is not None or on_timeout_step is not None:
@@ -407,6 +446,8 @@ class App:
             version = 3
         if any(p[6] is not None for p in self._placements):
             version = 4
+        if any("mcp" in step for workflow in workflows for step in workflow["steps"]):
+            version = 6
         manifest = dict(version=version, package=self.package, jobs=[d for _, d in self._jobs.values()], workflows=workflows)
         if self._agents:
             manifest.update(version=7, agents=self._agent_manifest())

@@ -136,3 +136,26 @@ schedules the first attempt, retry delay applies between attempts, and receipt
 retention governs completed tracking records. The respective defaults are
 86,400 seconds, zero seconds, three seconds, and 30 days, with three total
 attempts.
+
+## Restrict an automatic agent task to named MCP tools
+
+Set `mcp: { connectionId, tools }` on a named `agentTask` that selects an
+existing agent by `agentId` or a code-owned one by `agentKey`. The MCP connection
+must already be configured and assigned to that agent. The task's own
+`connectionId` still selects its model connection.
+
+```js
+const step = app.agentTask('read-overview', {
+	instructions: 'Read the saved project overview',
+	responseField: 'overview',
+	stepKey: 'read-overview',
+	agentId,
+	connectionId: modelConnectionId,
+	model,
+	mcp: { connectionId: mcpConnectionId, tools: ['get_overview'] },
+});
+```
+
+The allowlist narrows access to that connection and those literal tool names.
+It cannot grant access, configure an endpoint, or pass credentials. Restricted
+tasks require manifest v6 or later.

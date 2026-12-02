@@ -137,3 +137,13 @@ if __name__ == "__main__":
 Run `python feasibility.py manifest` to inspect the definition without connecting.
 Options also include `name`, `receipt_retention_days`, `retry_delay_seconds`,
 and `delivery_delay_seconds`. Queue definitions don't enqueue messages.
+
+## Restrict the MCP tools for an agent task
+
+On a named automatic agent task, pass
+`mcp=AgentStepMcp(connection_id=existing_mcp_id, tools=("lookup",))`
+(from `placecontext`) to allow only the listed tools from that connection.
+Specify the task's `agent_id` or `agent_key` and place it with a named
+`@app.step("review")`. The connection and tools must already be approved
+for that agent and project; the restriction never grants access.
+This requires server support for manifest v6 or newer.

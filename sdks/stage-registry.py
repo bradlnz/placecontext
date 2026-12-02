@@ -48,7 +48,9 @@ def stage_node(output, consumer, version):
 	shutil.copyfile(ROOT / "node/test/agent-profiles.test.mjs", consumer / "agent-profiles.test.mjs")
 	shutil.copyfile(ROOT / "node/test/tenant-data.test.mjs", consumer / "tenant-data.test.mjs")
 	shutil.copyfile(ROOT / "node/test/function-input.test.mjs", consumer / "function-input.test.mjs")
-	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", "function-input.test.mjs", cwd=consumer)
+	shutil.copyfile(ROOT / "node/test/agent-step-mcp.test.mjs", consumer / "agent-step-mcp.test.mjs")
+	run("node", "--test", "agent-profiles.test.mjs", "tenant-data.test.mjs", "function-input.test.mjs",
+		"agent-step-mcp.test.mjs", cwd=consumer)
 	run("node", "--input-type=module", "-e", """
 import assert from 'node:assert/strict';
 import { app } from './orders.mjs';
@@ -99,7 +101,7 @@ def stage_java(output, consumer, version):
 	assert (complete["nextStep"], complete["elseStep"]) == ("$end", "decline")
 	cancellation = next(flow for flow in manifest["workflows"] if flow["key"] == "cancellation")
 	assert [(step["key"], step["nextStep"]) for step in cancellation["steps"]] == [("wait", "$end")]
-	contracts = ("AgentProfilesContract", "SdkDataContract", "WorkflowQueuesContract")
+	contracts = ("AgentProfilesContract", "SdkDataContract", "WorkflowQueuesContract", "McpBindingContract")
 	for name in contracts:
 		file = f"{name}.java"
 		shutil.copyfile(source / "src/test/java/io/placecontext/sdk" / file, consumer / file)

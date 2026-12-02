@@ -115,6 +115,7 @@ Use a positive response timeout on a named human or external-agent step. The clo
 | Node.js | Action options: `{ stepKey: 'review', nextStep: 'publish', responseTimeoutSeconds: 900, onTimeoutStep: 'escalate' }` |
 | Ruby | Action options: `step_key: 'review', next_step: 'publish', response_timeout_seconds: 900, on_timeout_step: 'escalate'` |
 | Java | `@Step(key="review", nextStep="publish", responseTimeoutSeconds=900, onTimeoutStep="escalate")` |
+| Rust (source checkout) | `step.response_timeout_seconds(900).on_timeout_step("escalate")` |
 
 Jev and automatic agent execution do not wait for an external response and cannot use this option. The deadline is separate from a job's active execution timeout and can coexist with a pre-step delay.
 
@@ -139,7 +140,7 @@ Default policy: 24-hour message TTL, 30-day receipt retention, three total attem
 three-second retry delay, and zero delivery delay. Sync does not enqueue a message.
 The [queue parity test](tests/queue_manifest_parity.py) compares the manifests emitted by all six SDKs.
 
-### Restrict a Ruby agent task to one MCP connection
+### Restrict an automatic agent task to one MCP connection
 
 A named automatic agent task can narrow its configured project agent to one enabled MCP connection and a literal allowlist. Configure the connection and assign it to the agent in PlaceContext first. The step cannot grant access, change the connection endpoint, or supply credentials.
 
@@ -158,6 +159,14 @@ REPORT_LOOKUP = app.agent_task('report_lookup',
 ```
 
 `connection_id` on the task selects its model connection; `mcp[:connection_id]` is the separate MCP connection ID. Restricted tasks send manifest v6; upgrade all PlaceContext server and worker replicas before syncing these workflows. This is not a direct deterministic MCP invocation or a capability for Jev or human input steps.
+
+The Ruby example above already works in the published Ruby SDK. For other
+languages, use the source-checkout guides until versions with this feature are
+published: [.NET](dotnet/PlaceContext.Sdk/README.md),
+[Java](java/README.md), [Python](python/README.md),
+[Node.js](node/README.md), and [Rust](rust/README.md). The payload narrows access
+to the listed tools; the server still validates which connection and tools the
+project and selected agent may use.
 
 ## Declare project agents as code
 

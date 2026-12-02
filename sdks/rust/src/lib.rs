@@ -11,7 +11,10 @@ mod queue;
 mod worker;
 
 pub use agent::{AgentProfile, ReadAccess, SourceAccess, SourceCapability, WorkflowAccess};
-pub use manifest::{AgentProvider, END, InputType, Job, Parameter, ResponseType, Step, Workflow};
+pub use manifest::{
+	AgentProvider, AgentTaskMcp, AgentTaskOptions, AgentTaskProfile, END, InputType, Job,
+	Parameter, ResponseType, Step, Workflow,
+};
 pub use queue::Queue;
 pub use worker::{Client, SdkDataQueryResult, SdkInvocationContext, WorkOutcome};
 
@@ -189,6 +192,22 @@ impl App {
 				return Err(Error::Invalid(format!("Unknown agent profile '{key}'")));
 			}
 		}
+		for (key, connection_id) in self
+			.workflows
+			.values()
+			.flat_map(Workflow::agent_mcp_restrictions)
+		{
+			if !self
+				.agents
+				.get(key)
+				.is_some_and(|agent| agent.mcp_connection_ids.contains(&connection_id))
+			{
+				return Err(Error::Invalid(format!(
+					"The restricted MCP connection must be assigned to agent '{key}'"
+				)));
+			}
+		}
+
 		for queue in self.queues.values() {
 			if !self.workflows.contains_key(&queue.workflow) {
 				return Err(Error::Invalid(format!(
@@ -199,8 +218,12 @@ impl App {
 		}
 		let version = if !agents.is_empty() {
 			agent::MANIFEST_VERSION
+		} else if self.workflows.values().any(Workflow::has_mcp_restriction) {
+			6
 		} else if !self.queues.is_empty() {
 			queue::MANIFEST_VERSION
+		} else if self.workflows.values().any(Workflow::has_response_timeout) {
+			4
 		} else if self.workflows.values().any(Workflow::has_delay) {
 			3
 		} else if self.workflows.is_empty() {

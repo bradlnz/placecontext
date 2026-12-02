@@ -137,11 +137,41 @@ public sealed class PlaceContextApp
                         ["responseField"] = task.ResponseField, ["agentProvider"] = "automatic", ["connectionId"] = task.ConnectionId,
                         ["model"] = task.Model, ["agentId"] = task.AgentId });
 					if (task.AgentKey is not null) _steps[task.Key]!["agentKey"] = task.AgentKey;
+					if (TaskMcp(task) is { } mcp)
+					{
+						if (!_placements.Any(placement => placement.Key == task.Key))
+							throw new ArgumentException("MCP restrictions require a named agent task step.");
+						_steps[task.Key]!["mcp"] = mcp;
+					}
                     break;
             }
         }
         return this;
     }
+
+	private static JsonObject? TaskMcp(AgentTaskAttribute task)
+	{
+		if (task.McpConnectionId is null && task.McpTools is null)
+			return null;
+		if (!TryConfiguredGuid(task.McpConnectionId, out var connectionId))
+			throw new ArgumentException("Choose an existing MCP connection for the agent task.");
+		if (task.McpTools is not { Length: >= 1 and <= 32 } tools
+			|| tools.Any(tool => tool is null || tool.Length is < 1 or > 200
+				|| tool.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')))
+			|| tools.Distinct(StringComparer.Ordinal).Count() != tools.Length)
+			throw new ArgumentException("Provide 1–32 distinct literal MCP tool names.");
+		if (task.AgentKey is null
+			? !TryConfiguredGuid(task.AgentId, out _)
+			: string.IsNullOrWhiteSpace(task.AgentKey) || task.AgentId is not null)
+			throw new ArgumentException("MCP restrictions need exactly one configured AgentId or AgentKey.");
+		if (!TryConfiguredGuid(task.ConnectionId, out _) || string.IsNullOrWhiteSpace(task.Model))
+			throw new ArgumentException("An automatic agent task requires a configured model connection and model.");
+		return new JsonObject { ["connectionId"] = connectionId.ToString(), ["tools"] = JsonSerializer.SerializeToNode(tools, Json) };
+	}
+
+	private static bool TryConfiguredGuid(string? value, out Guid id)
+		=> Guid.TryParseExact(value, "D", out id) && id != Guid.Empty
+			&& string.Equals(value, id.ToString(), StringComparison.OrdinalIgnoreCase);
 
     private static string InputType(Type type)
     {
@@ -238,6 +268,7 @@ public sealed class PlaceContextApp
             throw new ArgumentException("A step references an undeclared workflow.");
         }
         var workflows = new JsonArray();
+		var hasMcp = false;
         foreach (var (key, attribute) in _workflows)
         {
             var steps = _placements.Where(p => p.Workflow == key).ToArray();
@@ -266,6 +297,19 @@ public sealed class PlaceContextApp
 				if (definition["agentKey"] is { } agentKey && (!_agents.ContainsKey(agentKey.GetValue<string>())
 					|| definition["agentId"] is not null || definition["agentProvider"]?.GetValue<string>() != "automatic"))
 					throw new ArgumentException("AgentKey requires an automatic agent step and a profile declared in the same SDK package. Do not also set AgentId.");
+				if (definition["mcp"] is { } mcp)
+				{
+					if (step.Key is null)
+						throw new ArgumentException("MCP restrictions require a named agent task step.");
+					if (definition["agentKey"] is { } selectedKey)
+					{
+						var connectionId = Guid.Parse(mcp["connectionId"]!.GetValue<string>());
+						var assigned = _agents[selectedKey.GetValue<string>()].Agent.McpConnectionIds ?? [];
+						if (!assigned.Any(id => TryConfiguredGuid(id, out var configured) && configured == connectionId))
+							throw new ArgumentException("The MCP connection must already be assigned to the code-defined agent selected by this step.");
+					}
+					hasMcp = true;
+				}
 				if (step.DelaySeconds != 0)
 				{
 					if (step.DelaySeconds < 0 || step.Key is null || step.When is not null)
@@ -296,6 +340,7 @@ public sealed class PlaceContextApp
                 ["description"] = attribute.Description, ["steps"] = definitions });
         }
 		var version = _agents.Count > 0 ? 7
+			: hasMcp ? 6
 			: _queues.Count > 0 ? 5
 			: _placements.Any(p => p.Step.ResponseTimeoutSeconds != 0) ? 4
 			: _placements.Any(p => p.Step.DelaySeconds != 0) ? 3
