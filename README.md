@@ -11,7 +11,7 @@
 
 [Get started](#get-started) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
 
-## See it work
+## Quick look
 
 Imagine reconciling supplier invoices against purchase orders: pull both sets of records,
 map them into the same shape, and send only mismatches for review. You can trace each
@@ -21,6 +21,12 @@ The demo below follows a sample order from C# to the workflow editor. It shows a
 agent review, a human approval, the run output and context, and the mapped result in a queryable table.
 
 ![A C# order workflow, visual editor, review, approval and mapped result](docs/images/dotnet-workflow-tour.gif)
+
+| Query data | Review and approve | Inspect a run |
+| :---: | :---: | :---: |
+| [![SQL query and data preview](docs/images/workflow-query-data.png)](docs/images/workflow-query-data.png) | [![Workflow waiting for human approval](docs/images/workflow-human-approval.png)](docs/images/workflow-human-approval.png) | [![Completed workflow with inputs and results](docs/images/workflow-run-completed.png)](docs/images/workflow-run-completed.png) |
+
+The stills show a separate sample workflow. Select one to see it at full size.
 
 ## Get started
 
