@@ -51,6 +51,23 @@ the mock review or data map shown in the GIF.
 **Try a complete workflow without an LLM account:** follow the [local release approval walkthrough](sdks/examples/release-approval.md#run-in-a-disposable-placecontext-workspace)
 to run both approve and decline paths with synthetic evidence. It doesn't publish or deploy anything.
 
+### Example: a workshop receptionist
+
+A car workshop chain can use a phone or SMS provider to collect enquiries and send
+the resulting request into a PlaceContext workflow queue. The provider handles the
+live call; PlaceContext turns the request into a handoff the team can track.
+
+| Incoming enquiry | Workflow outcome |
+| --- | --- |
+| “Can I book a service next week?” | Route a booking request to the selected branch for confirmation. |
+| “Is my car ready yet?” | Route to the assigned workshop; verify the caller before sharing status. |
+| “I’m not sure who I need to speak to.” | Create a callback for the service desk. |
+
+For a sandbox demo, use fictional messages and return a routing receipt with the
+selected branch and the rule that matched. Keep booking confirmation, customer
+messages and call recording out of the demo. A live pilot needs a phone provider
+and workshop-system integration; neither is included in this example.
+
 ## Get started
 
 Choose the packaged installation for local evaluation, or clone the repository for development.
