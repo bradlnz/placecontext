@@ -39,9 +39,13 @@ into a project table you can query with SQL.
 [Install the .NET SDK and see a code snippet](#net-sdk-030) ·
 [View the full order example](sdks/examples/dotnet/Orders.cs)
 
-**To reproduce the demo:** [run PlaceContext from the current source checkout](#clone-and-run-from-source),
+**Start the .NET worker:** [run PlaceContext from the current source checkout](#clone-and-run-from-source),
 then [start the .NET SDK worker](sdks/README.md#run-examples). The packaged v0.1.23 server
-predates SDK workflow sync and cannot run this example.
+predates SDK workflow sync. These steps start the worker and sync the workflow; they don't set up
+the mock review or data map shown in the GIF.
+
+**Try a complete workflow without an LLM account:** follow the [local release approval walkthrough](sdks/examples/release-approval.md#run-in-a-disposable-placecontext-workspace)
+to run both approve and decline paths with synthetic evidence. It doesn't publish or deploy anything.
 
 ## Get started
 
