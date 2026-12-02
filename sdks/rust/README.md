@@ -13,7 +13,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-`cargo add placecontext-sdk@0.2.0`
+`cargo add placecontext-sdk@0.3.0`
 
 To build from a local checkout instead:
 
@@ -170,7 +170,7 @@ SQL, a project override, or database credentials.
 
 ### Define workflow queues
 
-This declaration is newer than the published 0.2.0 crate. Use a server that
+Queue declarations are supported starting in 0.3.0. Use a server that
 supports SDK manifest v5 or later. Register a queue against a workflow key
 declared in the same package and sync the app normally.
 

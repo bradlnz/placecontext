@@ -13,7 +13,8 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-Build or install the [staged npm package](https://github.com/bradlnz/placecontext/tree/main/sdks#packages). A public stable release has not been verified.
+With Node.js 20.3+: `npm install @placecontext/sdk@0.4.0`.
+For a staged build, install the matching `.tgz` instead.
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -105,9 +106,7 @@ Before running the connected worker, upgrade the server and approve the saved
 query and its exact revision for the package/function. Start the workflow as an
 authorized project member. See [server setup](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md).
 
-## Declare a workflow queue (source checkout)
-
-This declaration is newer than the 0.3.0 release source.
+## Declare a workflow queue
 
 Declare intake for a workflow in the same SDK package:
 

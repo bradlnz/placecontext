@@ -13,7 +13,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-In a .NET 10 project: `dotnet add package PlaceContext.Sdk --version 0.4.0`.
+In a .NET 10 project: `dotnet add package PlaceContext.Sdk --version 0.5.0`.
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -69,9 +69,7 @@ public static async Task<LookupResult> Lookup(
 public sealed record LookupResult(int RowCount, bool Truncated);
 ```
 
-### Define a workflow queue in code (source checkout)
-
-This declaration is newer than the public .NET 0.4.0 package.
+### Define a workflow queue in code
 
 Attach one or more `[Queue]` attributes to a workflow class and register the
 class. Queue keys are stable within the package. Queues start disabled unless

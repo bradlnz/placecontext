@@ -13,7 +13,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-With Ruby 3.1+: `gem install placecontext -v 0.4.0`.
+With Ruby 3.1+: `gem install placecontext -v 0.5.0`.
 
 Save this as `orders.rb` in a new directory. It uses the installed gem, not
 the SDK source checkout.

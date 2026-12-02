@@ -13,7 +13,7 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-`python -m pip install placecontext==0.3.0`
+`python -m pip install placecontext==0.4.0`
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -109,9 +109,7 @@ An operator must [approve the saved query revision](https://github.com/bradlnz/p
 for the job's package and function. The original user must have job-run and data-read
 permissions. HTTPS is required outside local loopback.
 
-## Define a workflow queue (source checkout)
-
-This declaration is newer than the 0.3.0 release source.
+## Define a workflow queue
 
 Declare the queue and its target workflow in the same package. The queue is
 disabled unless you explicitly pass `enabled=True`. Sync this application with

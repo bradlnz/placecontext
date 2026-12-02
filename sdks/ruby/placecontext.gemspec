@@ -1,6 +1,6 @@
 Gem::Specification.new do |spec|
   spec.name = 'placecontext'
-  spec.version = '0.4.0'
+  spec.version = '0.5.0'
   spec.summary = 'Run Ruby jobs in self-hosted PlaceContext workflows'
   spec.authors = ['PlaceContext']
   spec.files = ['lib/placecontext.rb', 'lib/placecontext/queue_client.rb', 'README.md', 'LICENSE']

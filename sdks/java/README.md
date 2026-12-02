@@ -13,7 +13,8 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 ## Install and connect
 
-For Java 17+, use the [local Maven or Gradle setup](https://github.com/bradlnz/placecontext/tree/main/sdks#packages) for `io.placecontext:placecontext-sdk:0.3.0`. A Maven Central release has not been verified.
+With Java 17+, add `io.placecontext:placecontext-sdk:0.4.0` to your Maven or Gradle project.
+For a staged build, use the [local repository setup](https://github.com/bradlnz/placecontext/tree/main/sdks#packages).
 
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
@@ -103,9 +104,7 @@ for operator approval and required permissions. Start the workflow as an entitle
 project member, not with the worker's key. Reads require HTTPS outside local
 loopback and a server that supports this endpoint.
 
-## Define a workflow queue in code (source checkout)
-
-This declaration is newer than the 0.3.0 release source.
+## Define a workflow queue in code
 
 A queue targets a workflow key declared in the same package. Register the
 annotated class as usual; the worker sync publishes the definition to the
