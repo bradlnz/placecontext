@@ -80,7 +80,10 @@ values, even in an authored SDK manifest.
 Pass an SDK code manifest as YAML (JSON is also valid). The fields are
 `version`, `package`, `jobs`, and `workflows`, with optional `queues` (version 5+)
 and `agents` (required in version 7). Step MCP allowlists require version 6+;
-step `agentKey` references require version 7. For example, generate a working
+step `agentKey` references require version 7+. Nested workflows use version 8:
+a named `subWorkflow` step's `childWorkflow` is a workflow key from the same
+manifest, not a portal workflow ID. Children run automatically; put human or
+external-agent waits in the parent. For example, generate a working
 manifest from the existing Python orders example:
 
 ```sh
@@ -96,8 +99,8 @@ placecontext code apply orders.yaml --project "$PLACECONTEXT_PROJECT_ID" --confi
 ```
 
 Use the version required by the SDK features and server. Validation checks the
-local structure, not deployment drift, workflow semantics, or worker
-availability. Apply uses the existing transactional code-sync API, with
+local structure and nested dependencies, not deployment drift, all workflow
+semantics, or worker availability. Apply uses the existing transactional code-sync API, with
 `overwrite=false` on every call. Reapplying unchanged definitions is safe;
 external edits produce a conflict. There is no server-side dry-run and the CLI
 does not present local validation as one.

@@ -45,3 +45,7 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: "1.100.1"
         run: python3 sdks/tests/queue_manifest_parity.py
+      - name: Compare nested workflow manifests across all SDKs
+        env:
+          RUSTUP_TOOLCHAIN: "1.100.1"
+        run: python3 sdks/tests/nested_workflow_parity.py

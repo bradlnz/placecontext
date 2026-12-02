@@ -54,3 +54,76 @@ func TestRedirectCannotForwardCredential(t *testing.T) {
 		t.Fatalf("expected redirect rejection, got %v", err)
 	}
 }
+
+func TestNestedManifestValidation(t *testing.T) {
+	const valid = `version: 8
+package: orders
+jobs:
+  - key: calculate
+    name: Calculate
+    parameters: []
+    defaults: {}
+workflows:
+  - key: parent
+    name: Parent
+    steps:
+      - type: subWorkflow
+        childWorkflow: child
+        key: calculate
+        nextStep: approve
+      - type: humanInput
+        key: approve
+        instructions: Approve?
+        responseField: approved
+        nextStep: $end
+  - key: child
+    name: Child
+    steps:
+      - type: job
+        job: calculate
+`
+	for _, tc := range []struct{ name, source, want string }{
+		{"parent before child", valid, ""},
+		{"with agents", valid + "agents:\n  - key: reviewer\n    name: Reviewer\n", ""},
+		{"version gate", strings.Replace(valid, "version: 8", "version: 7", 1) + "agents:\n  - key: reviewer\n    name: Reviewer\n", "version 8"},
+		{"missing child", strings.Replace(valid, "childWorkflow: child", "childWorkflow: missing", 1), "same manifest"},
+		{"named step required", strings.Replace(valid, "        key: calculate\n", "", 1), "named step"},
+		{"child field on job", strings.Replace(valid, "type: subWorkflow", "type: job", 1), "only be specified"},
+		{"cycle", strings.Replace(valid, "childWorkflow: child", "childWorkflow: parent", 1), "automatically"},
+		{"automatic cycle", strings.Replace(strings.Replace(valid, "childWorkflow: child", "childWorkflow: parent", 1), "type: humanInput", "type: job", 1), "cycle"},
+		{"interactive child", strings.Replace(valid, "type: job\n        job: calculate", "type: agentInput\n        agentProvider: external", 1), "automatically"},
+		{"delay in child", valid + "        delaySeconds: 5\n", "automatically"},
+		{"no nested step", "version: 8\npackage: orders\njobs: []\nworkflows: []\n", "requires a sub-workflow"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "manifest.yaml")
+			if err := os.WriteFile(path, []byte(tc.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := readManifest(path)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestNestedWorkflowDepthLimit(t *testing.T) {
+	dependencies := map[string]workflowDependencies{}
+	for i := byte('a'); i < 'h'; i++ {
+		dependencies[string(i)] = workflowDependencies{children: []string{string(i + 1)}}
+	}
+	dependencies["h"] = workflowDependencies{}
+	if err := validateWorkflowDependencies(dependencies); err != nil {
+		t.Fatal(err)
+	}
+	dependencies["h"] = workflowDependencies{children: []string{"i"}}
+	dependencies["i"] = workflowDependencies{}
+	if err := validateWorkflowDependencies(dependencies); err == nil {
+		t.Fatal("expected a ninth workflow level to be rejected")
+	}
+}

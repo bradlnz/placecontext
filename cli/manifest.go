@@ -15,7 +15,12 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const maxManifestBytes = 2_000_000
+const (
+	maxManifestBytes    = 2_000_000
+	subWorkflowVersion  = 8
+	maxSubWorkflowDepth = 8
+	subWorkflowStepType = "subWorkflow"
+)
 
 var (
 	uuidPattern = regexp.MustCompile(`^[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}$`)
@@ -145,8 +150,8 @@ func validateManifest(m map[string]any) error {
 		return err
 	}
 	version, ok := m["version"].(int)
-	if !ok || version < 1 || version > 7 {
-		return errors.New("The manifest version must be an integer from 1–7.")
+	if !ok || version < 1 || version > subWorkflowVersion {
+		return errors.New("The manifest version must be an integer from 1–8.")
 	}
 	if key, ok := m["package"].(string); !ok || !keyPattern.MatchString(key) {
 		return errors.New("The manifest package must be a valid SDK package key.")
@@ -167,7 +172,7 @@ func validateManifest(m map[string]any) error {
 	if count(m["queues"]) > 0 && version < 5 {
 		return errors.New("Queue definitions require manifest version 5 or later.")
 	}
-	if (count(m["agents"]) > 0) != (version == 7) {
+	if version < 7 && count(m["agents"]) > 0 || version == 7 && count(m["agents"]) == 0 {
 		return errors.New("Agent definitions are required in manifest version 7 and not supported in earlier versions.")
 	}
 	for _, def := range []struct{ key, label, required, optional string }{
@@ -197,7 +202,8 @@ func validateManifest(m map[string]any) error {
 			}
 		}
 	}
-	hasMCP := false
+	hasMCP, hasSubWorkflow := false, false
+	graph := make(map[string]workflowDependencies)
 	for _, row := range m["workflows"].([]any) {
 		workflow, err := shape(row, "key name steps", "description", "workflow")
 		if err != nil {
@@ -207,8 +213,18 @@ func validateManifest(m map[string]any) error {
 		if !ok || len(steps) < 1 || len(steps) > 200 {
 			return errors.New("A workflow requires 1–200 steps.")
 		}
+		key, _ := workflow["key"].(string)
+		dependencies := workflowDependencies{}
+		if version == subWorkflowVersion {
+			if !keyPattern.MatchString(key) {
+				return errors.New("Workflow keys must be valid SDK keys.")
+			}
+			if _, exists := graph[key]; exists {
+				return errors.New("Workflow keys must be unique.")
+			}
+		}
 		for _, row := range steps {
-			step, err := shape(row, "type", "job instructions responseField responseType agentProvider connectionId model agentId when key nextStep elseStep delaySeconds responseTimeoutSeconds onTimeoutStep mcp agentKey", "workflow step")
+			step, err := shape(row, "type", "job instructions responseField responseType agentProvider connectionId model agentId when key nextStep elseStep delaySeconds responseTimeoutSeconds onTimeoutStep mcp agentKey childWorkflow", "workflow step")
 			if err != nil {
 				return err
 			}
@@ -216,7 +232,7 @@ func validateManifest(m map[string]any) error {
 				version int
 				fields  string
 			}{
-				{2, "key nextStep elseStep"}, {3, "delaySeconds"}, {4, "responseTimeoutSeconds onTimeoutStep"}, {6, "mcp"}, {7, "agentKey"},
+				{2, "key nextStep elseStep"}, {3, "delaySeconds"}, {4, "responseTimeoutSeconds onTimeoutStep"}, {6, "mcp"}, {7, "agentKey"}, {subWorkflowVersion, "childWorkflow"},
 			} {
 				for _, key := range strings.Fields(gate.fields) {
 					if step[key] != nil && version < gate.version {
@@ -224,6 +240,20 @@ func validateManifest(m map[string]any) error {
 					}
 				}
 			}
+			if step["type"] == subWorkflowStepType {
+				if version != subWorkflowVersion {
+					return errors.New("Sub-workflow steps require manifest version 8.")
+				}
+				child, err := validateSubWorkflowStep(step)
+				if err != nil {
+					return err
+				}
+				hasSubWorkflow = true
+				dependencies.children = append(dependencies.children, child)
+			} else if step["childWorkflow"] != nil {
+				return errors.New("ChildWorkflow can only be specified on a sub-workflow step.")
+			}
+			dependencies.interactive = dependencies.interactive || requiresInteractiveExecution(step)
 			if step["mcp"] != nil {
 				hasMCP = true
 				if err := validateMCP(step["mcp"]); err != nil {
@@ -231,9 +261,95 @@ func validateManifest(m map[string]any) error {
 				}
 			}
 		}
+		if version == subWorkflowVersion {
+			graph[key] = dependencies
+		}
 	}
 	if version == 6 && !hasMCP {
 		return errors.New("Manifest version 6 requires a step MCP restriction.")
+	}
+	if version == subWorkflowVersion {
+		if !hasSubWorkflow {
+			return errors.New("Manifest version 8 requires a sub-workflow step.")
+		}
+		return validateWorkflowDependencies(graph)
+	}
+	return nil
+}
+
+func validateSubWorkflowStep(step map[string]any) (string, error) {
+	key, _ := step["key"].(string)
+	if strings.TrimSpace(key) == "" {
+		return "", errors.New("A sub-workflow requires a named step.")
+	}
+	child, _ := step["childWorkflow"].(string)
+	if !keyPattern.MatchString(child) {
+		return "", errors.New("A sub-workflow needs a valid child workflow key.")
+	}
+	for _, field := range []string{"job", "instructions", "responseField", "agentId", "connectionId", "model", "agentKey", "mcp", "responseTimeoutSeconds", "onTimeoutStep"} {
+		if step[field] != nil {
+			return "", errors.New("A sub-workflow step cannot declare a job, agent, or response timeout.")
+		}
+	}
+	return child, nil
+}
+
+type workflowDependencies struct {
+	children    []string
+	interactive bool
+}
+
+func requiresInteractiveExecution(step map[string]any) bool {
+	if step["delaySeconds"] != nil || step["type"] == "humanInput" {
+		return true
+	}
+	if step["type"] != "agentInput" && step["type"] != "agentTask" {
+		return false
+	}
+	// Automatic is the manifest default when agentProvider is omitted.
+	provider := step["agentProvider"]
+	return provider != nil && provider != "automatic" && provider != "jev"
+}
+
+func validateWorkflowDependencies(graph map[string]workflowDependencies) error {
+	invalidDepth := errors.New("Sub-workflows cannot form a cycle or nest more than eight levels.")
+	visiting := make(map[string]bool)
+	heights := make(map[string]int)
+	var visit func(string) (int, error)
+	visit = func(key string) (int, error) {
+		if height := heights[key]; height > 0 {
+			return height, nil
+		}
+		if visiting[key] || len(visiting) >= maxSubWorkflowDepth {
+			return 0, invalidDepth
+		}
+		visiting[key] = true
+		height := 1
+		for _, child := range graph[key].children {
+			target, exists := graph[child]
+			if !exists {
+				return 0, errors.New("A child workflow must be declared in the same manifest.")
+			}
+			if target.interactive {
+				return 0, errors.New("Sub-workflows must run automatically. Put waits and requests for human or external agent input in the parent workflow.")
+			}
+			childHeight, err := visit(child)
+			if err != nil {
+				return 0, err
+			}
+			height = max(height, 1+childHeight)
+		}
+		if height > maxSubWorkflowDepth {
+			return 0, invalidDepth
+		}
+		delete(visiting, key)
+		heights[key] = height
+		return height, nil
+	}
+	for key := range graph {
+		if _, err := visit(key); err != nil {
+			return err
+		}
 	}
 	return nil
 }

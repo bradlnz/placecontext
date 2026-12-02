@@ -134,7 +134,8 @@ export class App {
     return reference;
   }
 
-  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, input = 'raw', order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep } = {}) {
+  job(key, fn, { name = key, description = null, parameters = [], defaults = {}, input = 'raw', order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep, mcp } = {}) {
+	if (mcp != null) throw new Error('MCP restrictions require a named automatic agent task');
 	if (input !== 'raw' && input !== 'event') throw new TypeError("Job input mode must be 'raw' or 'event'");
     const step = this.#register(key, { type: 'job', job: key });
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
@@ -142,23 +143,48 @@ export class App {
     return step;
   }
 
-  human(key, { instructions, responseField, responseType = 'text', order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
+  human(key, { instructions, responseField, responseType = 'text', order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep, mcp }) {
+	if (mcp != null) throw new Error('MCP restrictions require a named automatic agent task');
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
     return this.#register(key, { type: 'humanInput', instructions, responseField, responseType, agentProvider: 'external' });
   }
 
-  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, agentKey, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
+  agent(key, { instructions, responseField, agentProvider = 'automatic', connectionId, model, agentId, agentKey, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep, mcp }) {
+	if (mcp != null) throw new Error('MCP restrictions require a named automatic agent task');
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
     return this.#register(key, { type: 'agentInput', instructions, responseField, agentProvider, connectionId, model, agentId,
 		...(agentKey == null ? {} : { agentKey }) });
   }
 
-  agentTask(key, { instructions, responseField, connectionId, model, agentId, agentKey, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
+  agentTask(key, { instructions, responseField, connectionId, model, agentId, agentKey, mcp, order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep }) {
     if (!connectionId || !model) throw new Error('Agent tasks require connectionId and model');
+	let binding;
+	if (mcp != null) {
+		if (typeof stepKey !== 'string' || !codeKey.test(stepKey) || order !== undefined
+			|| (agentKey == null ? !validGuid(agentId) : typeof agentKey !== 'string' || !codeKey.test(agentKey) || agentId != null))
+			throw new Error('MCP restrictions require a named agent task with one configured agent');
+		if (typeof mcp !== 'object' || Array.isArray(mcp) || Object.keys(mcp).length !== 2
+			|| !Object.hasOwn(mcp, 'connectionId') || !Object.hasOwn(mcp, 'tools') || !validGuid(mcp.connectionId)
+			|| !Array.isArray(mcp.tools) || !mcp.tools.length)
+			throw new Error('Provide a configured MCP connection ID and 1–32 distinct literal MCP tool names');
+		const tools = distinctList(mcp.tools, 32,
+			tool => typeof tool === 'string' && /^[A-Za-z0-9_.-]{1,200}$/.test(tool), 'literal MCP tool names');
+		binding = Object.freeze({ connectionId: mcp.connectionId, tools: Object.freeze(tools) });
+	}
     this.#place(key, { order, when, stepKey, nextStep, elseStep, delaySeconds, responseTimeoutSeconds, onTimeoutStep });
     return this.#register(key, { type: 'agentTask', instructions, responseField, connectionId, model, agentId, agentProvider: 'automatic',
-		...(agentKey == null ? {} : { agentKey }) });
+		...(agentKey == null ? {} : { agentKey }), ...(binding ? { mcp: binding } : {}) });
   }
+
+	subWorkflow(key, { childWorkflow, stepKey, nextStep, when, elseStep, delaySeconds } = {}) {
+		if (typeof childWorkflow !== 'string' || !codeKey.test(childWorkflow))
+			throw new Error('Provide a child workflow key declared in this package');
+		if (typeof stepKey !== 'string' || !codeKey.test(stepKey))
+			throw new Error('Nested workflows require a named step');
+		const step = this.#register(key, { type: 'subWorkflow', childWorkflow });
+		this.#place(key, { stepKey, nextStep, when, elseStep, delaySeconds });
+		return step;
+	}
 
 	// Project profiles are separate from the agent() workflow-step declaration.
 	agentProfile(key, {
@@ -273,10 +299,23 @@ export class App {
 
   manifest() {
     if (this.#placements.some(p => !this.#workflows.has(p.workflow))) throw new Error('A step references an undeclared workflow');
+	let usesMcp = false;
+	let usesNesting = false;
 	for (const { key, delaySeconds, stepKey, when, responseTimeoutSeconds, onTimeoutStep } of this.#placements) {
-		const { type, agentProvider, agentKey, agentId } = this.#steps.get(key);
+		const { type, agentProvider, agentKey, agentId, mcp, childWorkflow } = this.#steps.get(key);
+		if (type === 'subWorkflow') {
+			usesNesting = true;
+			if (!this.#workflows.has(childWorkflow))
+				throw new Error('Each child workflow must be declared in this package');
+		}
 		if (agentKey != null && (agentId != null || agentProvider !== 'automatic' || !this.#agents.has(agentKey)))
 			throw new Error('agentKey requires an automatic step, an agent profile declared in this package, and no agentId');
+		if (mcp) {
+			usesMcp = true;
+			if (agentKey != null && !this.#agents.get(agentKey).definition.mcpConnectionIds
+				.some(id => id.toLowerCase() === mcp.connectionId.toLowerCase()))
+				throw new Error('The MCP connection must be assigned to the code-defined agent selected by this step');
+		}
 		if (delaySeconds !== undefined && (!Number.isInteger(delaySeconds) || delaySeconds < 1
 			|| delaySeconds > 2147483647 || stepKey === undefined || when != null))
 			throw new Error('A positive delaySeconds requires a named step without when');
@@ -291,7 +330,7 @@ export class App {
 		throw new Error('Each queue must target a workflow declared in this manifest');
 	const workflowVersion = this.#placements.some(p => p.responseTimeoutSeconds !== undefined) ? 4
 		: this.#placements.some(p => p.delaySeconds !== undefined) ? 3 : this.#placements.some(p => p.stepKey !== undefined) ? 2 : 1;
-	const version = Math.max(workflowVersion, this.#queues.size ? 5 : 1, this.#agents.size ? 7 : 1);
+	const version = Math.max(workflowVersion, this.#queues.size ? 5 : 1, usesMcp ? 6 : 1, this.#agents.size ? 7 : 1, usesNesting ? 8 : 1);
     return { version, package: this.package,
 		...(this.#agents.size ? { agents: this.#agentManifest() } : {}),
 		...(this.#queues.size ? { queues: [...this.#queues.values()].map(queue => ({ ...queue })) } : {}),

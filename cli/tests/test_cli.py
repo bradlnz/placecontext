@@ -199,6 +199,33 @@ class CliTests(unittest.TestCase):
 		self.assertIn("Nothing sent", result.stderr)
 		self.assertFalse(self.server.requests)
 
+	def test_nested_manifest_validate_and_apply(self):
+		manifest = yaml.safe_load(MANIFEST)
+		manifest["version"] = 8
+		child = manifest["workflows"][0]
+		child["steps"][0].pop("delaySeconds")
+		parent = {"key": "report", "name": "Report", "steps": [
+			{"type": "subWorkflow", "key": "collect", "childWorkflow": "feasibility", "nextStep": "$end"},
+		]}
+		manifest["workflows"].insert(0, parent)
+		self.server.post_result = (200, {"package": "feasibility", "items": [{"status": "created"}] * 3})
+		self.file.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+		result = self.cli("code", "validate", self.file)
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertEqual(self.server.requests, [])
+		result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertEqual(self.server.requests, [
+			("POST", f"/api/v1/projects/{PROJECT}/code/sync?overwrite=false", KEY, manifest),
+		])
+
+		parent["steps"][0]["childWorkflow"] = "missing"
+		self.file.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+		result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
+		self.assertIn("same manifest", result.stderr)
+		self.assertEqual(len(self.server.requests), 1)
+
 	def test_apply_posts_exact_definition_and_never_forces(self):
 		result = self.cli("code", "apply", self.file, "--project", PROJECT, "--confirm")
 		self.assertEqual(result.returncode, 0, result.stderr)
@@ -257,7 +284,8 @@ class CliTests(unittest.TestCase):
 			(6, {}, {"mcp": {"connectionId": JOB, "tools": ["*"]}}, "literal tool names"),
 			(6, {}, {"mcp": {"connectionId": JOB, "tools": ["search"], "token": "private"}}, "step MCP restriction"),
 			(7, {}, {}, "required in manifest version 7"),
-			(8, {}, {}, "integer from 1"),
+			(8, {}, {}, "requires a sub-workflow"),
+			(9, {}, {}, "integer from 1"),
 		):
 			with self.subTest(version=version, error=error):
 				content = yaml.safe_load(MANIFEST)

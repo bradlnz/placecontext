@@ -1,8 +1,9 @@
 use std::{future::pending, time::Duration};
 
 use placecontext_sdk::{
-	AgentProfile, AgentProvider, App, Client, END, InputType, Job, Parameter, Queue, ReadAccess,
-	SourceAccess, SourceCapability, Step, WorkOutcome, Workflow, WorkflowAccess,
+	AgentProfile, AgentProvider, AgentTaskMcp, AgentTaskOptions, AgentTaskProfile, App, Client,
+	END, InputType, Job, Parameter, Queue, ReadAccess, SourceAccess, SourceCapability, Step,
+	WorkOutcome, Workflow, WorkflowAccess,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -563,6 +564,271 @@ fn rejects_invalid_queue_keys_settings_names_and_count() {
 	);
 }
 
+#[tokio::test]
+async fn response_deadlines_keep_exact_wire_fields_at_versions_four_five_and_seven() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("order-deadlines").unwrap();
+	app.register_job(Job::new("escalate"), |_| async { Ok(json!(null)) })
+		.unwrap();
+	app.register_workflow(Workflow::new(
+		"order",
+		vec![
+			Step::agent(
+				"review",
+				"Review the order",
+				"review",
+				AgentProvider::External,
+			)
+			.delay_seconds(2)
+			.then("approval")
+			.response_timeout_seconds(20),
+			Step::human(
+				"approval",
+				"Approve?",
+				"approved",
+				placecontext_sdk::ResponseType::YesNo,
+			)
+			.response_timeout_seconds(30)
+			.on_timeout_step("escalate"),
+			Step::job("escalate", "escalate"),
+		],
+	))
+	.unwrap();
+
+	let sync = tokio::spawn(async move {
+		let first = respond(&server, "code/sync", 200, json!({})).await;
+		let steps = &first["workflows"][0]["steps"];
+		assert_eq!(
+			steps,
+			&json!([
+				{"key": "review", "type": "agentInput", "agentProvider": "external", "instructions": "Review the order",
+				 "responseField": "review", "nextStep": "approval", "delaySeconds": 2, "responseTimeoutSeconds": 20},
+				{"key": "approval", "type": "humanInput", "instructions": "Approve?", "responseField": "approved",
+				 "responseType": "yesNo", "nextStep": "$end", "responseTimeoutSeconds": 30, "onTimeoutStep": "escalate"},
+				{"key": "escalate", "type": "job", "job": "escalate", "nextStep": "$end"},
+			])
+		);
+		assert_eq!(first["version"], 4);
+		for version in [5, 7] {
+			let body = respond(&server, "code/sync", 200, json!({})).await;
+			assert_eq!(body["version"], version);
+			assert_eq!(body["workflows"][0]["steps"], *steps);
+			assert_eq!(body["queues"][0]["workflow"], "order");
+			if version == 7 {
+				assert_eq!(body["agents"][0]["key"], "reviewer");
+			}
+		}
+	});
+	client.sync(&app, false).await.unwrap();
+	app.register_queue(placecontext_sdk::Queue::new("inbox", "order"))
+		.unwrap();
+	client.sync(&app, false).await.unwrap();
+	app.register_agent_profile(AgentProfile::new("reviewer"))
+		.unwrap();
+	client.sync(&app, false).await.unwrap();
+	sync.await.unwrap();
+}
+
+#[test]
+fn response_deadline_rejects_unsupported_steps_values_and_routes() {
+	let mut app = App::new("order-deadlines").unwrap();
+	app.register_job(Job::new("escalate"), |_| async { Ok(json!(null)) })
+		.unwrap();
+	let human = || {
+		Step::human(
+			"approval",
+			"Approve?",
+			"approved",
+			placecontext_sdk::ResponseType::YesNo,
+		)
+	};
+	for invalid in [
+		Step::job("approval", "escalate").response_timeout_seconds(30),
+		Step::agent("approval", "Review", "review", AgentProvider::Automatic)
+			.response_timeout_seconds(30),
+		Step::agent("approval", "Review", "review", AgentProvider::Jev)
+			.response_timeout_seconds(30),
+		human().response_timeout_seconds(0),
+		human().response_timeout_seconds(i32::MAX as u32 + 1),
+		human().on_timeout_step("escalate"),
+		human().response_timeout_seconds(30).on_timeout_step(END),
+		human()
+			.response_timeout_seconds(30)
+			.on_timeout_step("approval"),
+		human()
+			.response_timeout_seconds(30)
+			.on_timeout_step("undeclared"),
+		human().response_timeout_seconds(30).on_timeout_step(""),
+	] {
+		let routes = vec![invalid.then("escalate"), Step::job("escalate", "escalate")];
+		assert!(
+			app.register_workflow(Workflow::new("order", routes))
+				.is_err()
+		);
+	}
+	let routes = vec![
+		Step::job("escalate", "escalate").then("approval"),
+		human()
+			.response_timeout_seconds(30)
+			.on_timeout_step("escalate"),
+	];
+	assert!(
+		app.register_workflow(Workflow::new("order", routes))
+			.is_err()
+	);
+}
+
+#[tokio::test]
+async fn automatic_agent_task_uses_mcp_wire_contract_and_manifest_precedence() {
+	let (server, client) = fixture().await;
+	let mut app = App::new("agent-tasks").unwrap();
+	let mut restricted = AgentTaskOptions::new(PROJECT.parse().unwrap(), "model-name");
+	app.register_workflow(Workflow::new(
+		"plain",
+		vec![Step::agent_task(
+			"task",
+			"Review",
+			"reply",
+			restricted.clone(),
+		)],
+	))
+	.unwrap();
+	assert_eq!(app.manifest().unwrap()["version"], 2);
+	assert_eq!(
+		app.manifest().unwrap()["workflows"][0]["steps"][0]["type"],
+		"agentTask"
+	);
+	restricted.agent = Some(AgentTaskProfile::Id(ID.parse().unwrap()));
+	restricted.mcp = Some(AgentTaskMcp {
+		connection_id: LEASE.parse().unwrap(),
+		tools: vec!["lookup.record".into(), "get_record".into()],
+	});
+	app.register_workflow(Workflow::new(
+		"restricted",
+		vec![
+			Step::human(
+				"approve",
+				"Approve?",
+				"approved",
+				placecontext_sdk::ResponseType::YesNo,
+			)
+			.response_timeout_seconds(30)
+			.then("task"),
+			Step::agent_task("task", "Review", "reply", restricted.clone()),
+		],
+	))
+	.unwrap();
+	app.register_queue(placecontext_sdk::Queue::new("inbox", "restricted"))
+		.unwrap();
+	let sync = tokio::spawn(async move {
+		let v6 = respond(&server, "code/sync", 200, json!({})).await;
+		assert_eq!(v6["version"], 6);
+		assert_eq!(v6["queues"][0]["key"], "inbox");
+		assert_eq!(v6["workflows"][1]["steps"][0]["responseTimeoutSeconds"], 30);
+		assert_eq!(
+			v6["workflows"][1]["steps"][1],
+			json!({
+				"type":"agentTask", "key":"task", "nextStep":"$end", "instructions":"Review",
+				"responseField":"reply", "agentProvider":"automatic", "connectionId":PROJECT,
+				"model":"model-name", "agentId":ID, "mcp":{"connectionId":LEASE,"tools":["lookup.record","get_record"]},
+			})
+		);
+		let v7 = respond(&server, "code/sync", 200, json!({})).await;
+		assert_eq!(v7["version"], 7);
+		let task = &v7["workflows"][0]["steps"][0];
+		assert_eq!(task["agentKey"], "reviewer");
+		assert!(task.get("agentId").is_none());
+		assert_eq!(task["mcp"], v6["workflows"][1]["steps"][1]["mcp"]);
+	});
+	client.sync(&app, false).await.unwrap();
+	restricted.agent = Some(AgentTaskProfile::Key("reviewer".into()));
+	app.register_workflow(Workflow::new(
+		"code-registered",
+		vec![Step::agent_task("task", "Review", "reply", restricted)],
+	))
+	.unwrap();
+	assert!(
+		app.manifest()
+			.unwrap_err()
+			.to_string()
+			.contains("Unknown agent profile")
+	);
+	let mut reviewer = AgentProfile::new("reviewer");
+	reviewer.mcp_connection_ids.push(LEASE.parse().unwrap());
+	app.register_agent_profile(reviewer).unwrap();
+	client.sync(&app, false).await.unwrap();
+	sync.await.unwrap();
+}
+
+#[test]
+fn automatic_agent_task_rejects_invalid_model_profile_and_mcp_settings() {
+	let mut app = App::new("agent-tasks").unwrap();
+	let with_mcp = |tools| {
+		let mut options = AgentTaskOptions::new(PROJECT.parse().unwrap(), "model-name");
+		options.agent = Some(AgentTaskProfile::Key("reviewer".into()));
+		options.mcp = Some(AgentTaskMcp {
+			connection_id: LEASE.parse().unwrap(),
+			tools,
+		});
+		options
+	};
+	let mut missing_profile = with_mcp(vec!["lookup".into()]);
+	missing_profile.agent = None;
+	let mut missing_mcp_connection = with_mcp(vec!["lookup".into()]);
+	missing_mcp_connection.mcp.as_mut().unwrap().connection_id = uuid::Uuid::nil();
+	let mut missing_profile_id = with_mcp(vec!["lookup".into()]);
+	missing_profile_id.agent = Some(AgentTaskProfile::Id(uuid::Uuid::nil()));
+	for options in [
+		AgentTaskOptions::new(uuid::Uuid::nil(), "model-name"),
+		AgentTaskOptions::new(PROJECT.parse().unwrap(), " "),
+		missing_profile,
+		missing_mcp_connection,
+		missing_profile_id,
+		with_mcp(vec![]),
+		with_mcp(vec!["lookup".into(), "lookup".into()]),
+		with_mcp(vec!["lookup.*".into()]),
+		with_mcp(vec!["a".repeat(201)]),
+		with_mcp((0..33).map(|index| format!("tool-{index}")).collect()),
+	] {
+		assert!(
+			app.register_workflow(Workflow::new(
+				"bad",
+				vec![Step::agent_task("task", "Review", "reply", options)]
+			))
+			.is_err()
+		);
+	}
+	app.register_agent_profile(AgentProfile::new("reviewer"))
+		.unwrap();
+	app.register_workflow(Workflow::new(
+		"restricted",
+		vec![Step::agent_task(
+			"task",
+			"Review",
+			"reply",
+			with_mcp(vec!["lookup".into()]),
+		)],
+	))
+	.unwrap();
+	assert!(
+		app.manifest()
+			.unwrap_err()
+			.to_string()
+			.contains("must be assigned")
+	);
+	let options = AgentTaskOptions::new(PROJECT.parse().unwrap(), "model-name");
+	for invalid in [
+		Step::agent_task("task", "", "reply", options.clone()),
+		Step::agent_task("task", "Review", "invalid-field", options.clone()),
+		Step::agent_task("task", "Review", "reply", options).response_timeout_seconds(30),
+	] {
+		assert!(
+			app.register_workflow(Workflow::new("bad", vec![invalid]))
+				.is_err()
+		);
+	}
+}
+
 async fn fixture() -> (TcpListener, Client) {
 	let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	let endpoint = format!("http://{}/tenant/", server.local_addr().unwrap());
@@ -811,4 +1077,36 @@ async fn connected_typed_event_job_can_read_an_approved_query() {
 		WorkOutcome::Completed
 	);
 	fixture.await.unwrap();
+}
+
+#[test]
+fn nested_workflow_declares_only_the_same_package_child_key_in_v8() {
+	let mut app = App::new("orders").unwrap();
+	app.register_job(Job::new("prepare-details"), |input| async { Ok(input) })
+		.unwrap();
+	assert_eq!(app.manifest().unwrap()["version"], 1);
+	app.register_workflow(Workflow::new(
+		"orders",
+		vec![Step::sub_workflow("check", "review-details")],
+	))
+	.unwrap();
+	assert!(app.manifest().is_err());
+	app.register_workflow(Workflow::new(
+		"review-details",
+		vec![Step::job("prepare", "prepare-details")],
+	))
+	.unwrap();
+	let manifest = app.manifest().unwrap();
+	assert_eq!(manifest["version"], 8);
+	let workflows = manifest["workflows"].as_array().unwrap();
+	let parent = workflows.iter().find(|wf| wf["key"] == "orders").unwrap();
+	assert_eq!(
+		parent["steps"][0],
+		json!({
+			"type": "subWorkflow",
+			"childWorkflow": "review-details",
+			"key": "check",
+			"nextStep": "$end"
+		})
+	);
 }

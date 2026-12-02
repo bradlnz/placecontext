@@ -220,6 +220,45 @@ public sealed class CodeSyncTests
             // A later legacy sync may explicitly replace the graph, but ordinary UI edits cannot drop routes.
             Assert.Equal("updated", (await Sync(manifest)).Items[1].Status);
 
+			var nested = manifest with
+			{
+				Version = 8,
+				Workflows =
+				[
+					new("order", "Order", null,
+					[
+						new("subWorkflow", Key: "prepare", NextStep: "approve", ChildWorkflow: "order-check"),
+						new("humanInput", Instructions: "Approve?", ResponseField: "approved", ResponseType: "yesNo", Key: "approve")
+					]),
+					new("order-check", "Order check", null, [new("job", Job: "prepare")])
+				]
+			};
+			var withChild = await Sync(nested);
+			Assert.Equal(new[] { "prepare", "order", "order-check" }, withChild.Items.Select(item => item.Key));
+			Assert.Equal(first.Items[1].Id, withChild.Items[1].Id);
+			Assert.Equal("created", withChild.Items[2].Status);
+			Assert.All((await Sync(nested)).Items, item => Assert.Equal("unchanged", item.Status));
+
+			await using (var childDb = Db())
+			{
+				var graph = (await new EfJobChainRepository(childDb).GetByIdAsync(withChild.Items[1].Id))!;
+				Assert.Equal(withChild.Items[2].Id, Assert.IsType<SubWorkflowChainAction>(graph.Stages[0].Action).WorkflowId);
+				await childDb.JobChains.Where(item => item.Id == withChild.Items[2].Id).ExecuteDeleteAsync();
+			}
+
+			await Assert.ThrowsAsync<CodeSyncConflictException>(() => Sync(nested));
+			var restoredChild = await Sync(nested, overwrite: true);
+			Assert.Equal("updated", restoredChild.Items[1].Status);
+			Assert.Equal("created", restoredChild.Items[2].Status);
+			Assert.NotEqual(withChild.Items[2].Id, restoredChild.Items[2].Id);
+			Assert.All((await Sync(nested)).Items, item => Assert.Equal("unchanged", item.Status));
+			await using (var restoredDb = Db())
+			{
+				var graph = (await new EfJobChainRepository(restoredDb).GetByIdAsync(withChild.Items[1].Id))!;
+				Assert.Equal(restoredChild.Items[2].Id, Assert.IsType<SubWorkflowChainAction>(graph.Stages[0].Action).WorkflowId);
+			}
+			await Assert.ThrowsAsync<ArgumentException>(() => Sync(nested with { Package = "foreign", Workflows = [nested.Workflows[0]] }));
+
             var invocationRequest = new WorkloadRunRequest(null, "{\"customer\":\"Ada\"}", new Dictionary<string, string> { ["SECRET"] = "must-not-be-dispatched" }, [], Guid.NewGuid().ToString(), null, null, null, ProjectId: project, SdkPackage: "test", SdkFunction: "prepare");
             Guid invocationId;
             await using (var enqueue = Db())

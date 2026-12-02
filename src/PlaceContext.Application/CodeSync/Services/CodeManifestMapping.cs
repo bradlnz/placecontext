@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PlaceContext.Application.Dtos;
+using PlaceContext.Application.Features;
 using PlaceContext.Application.Jobs;
 using PlaceContext.Domain.ValueObjects;
 
@@ -8,10 +9,14 @@ namespace PlaceContext.Application.CodeSync;
 public static class CodeManifestMapping
 {
 	private const int McpManifestVersion = 6;
+	private const int SubWorkflowManifestVersion = 8;
+
+	public readonly record struct WorkflowTarget(Guid Id, string Name);
+
     public static void Validate(CodeManifest manifest)
     {
 		if (manifest is null || (manifest.Version is not (1 or 2 or 3 or 4) && manifest.Version != CodeQueueDefinition.ManifestVersion && manifest.Version != McpManifestVersion
-			&& manifest.Version != CodeAgentDefinition.ManifestVersion))
+			&& manifest.Version != CodeAgentDefinition.ManifestVersion && manifest.Version != SubWorkflowManifestVersion))
         {
 			throw new ArgumentException("An unsupported code manifest version was supplied.");
         }
@@ -46,7 +51,7 @@ public static class CodeManifestMapping
         }
 
 		var agents = ValidateAgents(manifest);
-        var workflows = new HashSet<string>(StringComparer.Ordinal);
+		var workflows = new Dictionary<string, WorkflowTarget>(StringComparer.Ordinal);
         var ids = keys.ToDictionary(key => key, _ => Guid.NewGuid(), StringComparer.Ordinal);
         foreach (var workflow in manifest.Workflows)
         {
@@ -57,11 +62,19 @@ public static class CodeManifestMapping
 
             ValidateKey(workflow.Key);
             ValidateName(workflow.Name);
-            if (!workflows.Add(workflow.Key) || workflow.Steps is null || workflow.Steps.Count is < 1 or > 200)
+            if (!workflows.TryAdd(workflow.Key, new(Guid.NewGuid(), workflow.Name)) || workflow.Steps is null || workflow.Steps.Count is < 1 or > 200)
             {
                 throw new ArgumentException("Workflow keys must be unique and each workflow needs 1–200 steps.");
             }
+		}
 
+		var hasSubWorkflows = manifest.Workflows.Any(workflow => workflow.Steps.Any(step => step?.Type == SubWorkflowChainAction.ActionType || step?.ChildWorkflow is not null));
+		if (hasSubWorkflows != (manifest.Version == SubWorkflowManifestVersion))
+			throw new ArgumentException("Sub-workflow steps require manifest version 8, and version 8 requires a sub-workflow step.");
+
+		var interactiveWorkflows = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var workflow in manifest.Workflows)
+		{
 			if (manifest.Version < 4 && workflow.Steps.Any(step => step is { ResponseTimeoutSeconds: not null } or { OnTimeoutStep: not null }))
 				throw new ArgumentException("Response timeouts require a version 4 code manifest.");
 			if (manifest.Version < 3 && workflow.Steps.Any(step => step?.DelaySeconds is not null))
@@ -75,7 +88,9 @@ public static class CodeManifestMapping
 					&& manifest.Agents?.FirstOrDefault(agent => agent.Key == agency)?.McpConnectionIds?.Contains(binding.ConnectionId) != true)
 					throw new ArgumentException("The MCP connection must be assigned to the code-defined agent selected by this step.");
 			}
-            var stages = workflow.Steps.Select(step => ToStage(step, ids, agents)).ToArray();
+            var stages = workflow.Steps.Select(step => ToStage(step, ids, agents, workflows)).ToArray();
+			if (hasSubWorkflows && stages.Any(SubWorkflowValidation.RequiresInteractiveExecution))
+				interactiveWorkflows.Add(workflow.Key);
             if (!stages.Any(stage => stage.Routing is not null))
                 continue;
             if (manifest.Version == 1)
@@ -86,8 +101,56 @@ public static class CodeManifestMapping
             ValidateReachability(stages);
         }
 
-		ValidateQueues(manifest, workflows);
+		if (hasSubWorkflows)
+		{
+			_ = OrderWorkflows(manifest);
+			if (manifest.Workflows.SelectMany(ChildKeys).Any(key => key is not null && interactiveWorkflows.Contains(key)))
+				throw new ArgumentException("Sub-workflows must run automatically. Put waits and requests for human or external agent input in the parent workflow.");
+		}
+		ValidateQueues(manifest, workflows.Keys.ToHashSet(StringComparer.Ordinal));
 	}
+
+	/// <summary>Return a stable child-first order, rejecting missing children, cycles, and excessive depth.</summary>
+	public static IReadOnlyList<CodeWorkflowDefinition> OrderWorkflows(CodeManifest manifest)
+	{
+		if (manifest.Version < SubWorkflowManifestVersion)
+			return manifest.Workflows;
+
+		var workflows = manifest.Workflows.ToDictionary(workflow => workflow.Key, StringComparer.Ordinal);
+		var ordered = new List<CodeWorkflowDefinition>(workflows.Count);
+		var heights = new Dictionary<string, int>(StringComparer.Ordinal);
+		var visiting = new HashSet<string>(StringComparer.Ordinal);
+
+		int Visit(CodeWorkflowDefinition workflow)
+		{
+			if (heights.TryGetValue(workflow.Key, out var existing))
+				return existing;
+			if (!visiting.Add(workflow.Key) || visiting.Count > SubWorkflowValidation.MaximumDepth)
+				throw new ArgumentException("Sub-workflows cannot form a cycle or nest more than eight levels.");
+
+			var height = 1;
+			foreach (var key in ChildKeys(workflow))
+			{
+				if (key is null || !workflows.TryGetValue(key, out var child))
+					throw new ArgumentException($"Sub-workflow '{key}' must be declared in the same manifest.");
+				height = Math.Max(height, 1 + Visit(child));
+			}
+			if (height > SubWorkflowValidation.MaximumDepth)
+				throw new ArgumentException("Sub-workflows cannot form a cycle or nest more than eight levels.");
+
+			visiting.Remove(workflow.Key);
+			heights.Add(workflow.Key, height);
+			ordered.Add(workflow);
+			return height;
+		}
+
+		foreach (var workflow in manifest.Workflows)
+			Visit(workflow);
+		return ordered;
+	}
+
+	private static IEnumerable<string?> ChildKeys(CodeWorkflowDefinition workflow)
+		=> workflow.Steps.Where(step => step.Type == SubWorkflowChainAction.ActionType).Select(step => step.ChildWorkflow);
 
 	private static void ValidateQueues(CodeManifest manifest, IReadOnlySet<string> workflows)
 	{
@@ -128,8 +191,9 @@ public static class CodeManifestMapping
 	private static IReadOnlyDictionary<string, Guid> ValidateAgents(CodeManifest manifest)
 	{
 		var definitions = manifest.Agents ?? [];
-		if ((definitions.Count > 0) != (manifest.Version == CodeAgentDefinition.ManifestVersion) || definitions.Count > 32)
-			throw new ArgumentException("Agent declarations require manifest version 7 and support up to 32 agents.");
+		if ((manifest.Version < CodeAgentDefinition.ManifestVersion && definitions.Count > 0)
+			|| (manifest.Version == CodeAgentDefinition.ManifestVersion && definitions.Count == 0) || definitions.Count > 32)
+			throw new ArgumentException("Agent declarations require manifest version 7 or later and support up to 32 agents; version 7 requires an agent declaration.");
 		var workflowKeys = manifest.Workflows.Where(workflow => workflow is not null).Select(workflow => workflow.Key).ToHashSet(StringComparer.Ordinal);
 		var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
 		foreach (var agent in definitions)
@@ -189,7 +253,8 @@ public static class CodeManifestMapping
     }
 
     public static JobRequest ToJobRequest(CodeManifest manifest, CodeJobDefinition job) => new(Name: job.Name, Description: job.Description, MapImage: null, MapRuntimeId: null, MapSource: null, MapEntrypoint: null, MapFiles: null, InputPayloads: [job.Defaults.GetRawText()], MapEnv: new Dictionary<string, string>(), SdkPackage: manifest.Package, SdkFunction: job.Key, ReduceImage: null, ReduceRuntimeId: null, ReduceSource: null, ReduceEntrypoint: null, ReduceFiles: null, ReduceEnv: null, RetryCount: job.RetryCount, RetryDelaySeconds: job.RetryDelaySeconds, Parameters: job.Parameters.Select(parameter => new JobParameterRequest(parameter.Name, parameter.Label, parameter.Required, parameter.Type, parameter.Options)).ToArray());
-    public static ChainStage ToStage(CodeWorkflowStep step, IReadOnlyDictionary<string, Guid> jobs, IReadOnlyDictionary<string, Guid>? agents = null)
+    public static ChainStage ToStage(CodeWorkflowStep step, IReadOnlyDictionary<string, Guid> jobs, IReadOnlyDictionary<string, Guid>? agents = null,
+		IReadOnlyDictionary<string, WorkflowTarget>? workflows = null)
     {
         if (step is null)
         {
@@ -224,6 +289,20 @@ public static class CodeManifestMapping
 				throw new ArgumentException("AgentKey requires an automatic agent step, a code-defined agent in the same package, and no AgentId.");
 			agentId = declaredId;
 		}
+		if (step.Type == SubWorkflowChainAction.ActionType)
+		{
+			if (string.IsNullOrWhiteSpace(step.Key))
+				throw new ArgumentException("A sub-workflow requires a named step.");
+			if (step.Job is not null || step.Instructions is not null || step.ResponseField is not null
+				|| step.AgentId is not null || step.ConnectionId is not null || step.Model is not null)
+				throw new ArgumentException("Sub-workflow steps cannot declare a job or agent input.");
+			if (step.ChildWorkflow is null || workflows?.TryGetValue(step.ChildWorkflow, out var child) != true)
+				throw new ArgumentException($"Sub-workflow '{step.ChildWorkflow}' must be declared in the same manifest.");
+			return new ChainStage([], gate, action: new SubWorkflowChainAction(child.Id, child.Name), routing: routing);
+		}
+		if (step.ChildWorkflow is not null)
+			throw new ArgumentException("ChildWorkflow can only be specified on a sub-workflow step.");
+
         if (step.Type == "job")
         {
             if (step.Job is null || !jobs.TryGetValue(step.Job, out var id))

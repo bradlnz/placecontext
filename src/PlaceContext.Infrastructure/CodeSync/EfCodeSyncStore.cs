@@ -9,6 +9,7 @@ using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
 using PlaceContext.Application.Jobs;
+using PlaceContext.Domain.ValueObjects;
 using PlaceContext.Infrastructure.Persistence;
 using PlaceContext.Infrastructure.Build;
 
@@ -64,6 +65,7 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
 
     public async Task<CodeSyncResult> ApplyAsync(Guid projectId, CodeManifest manifest, bool overwrite, CancellationToken ct)
     {
+		var orderedWorkflows = CodeManifestMapping.OrderWorkflows(manifest);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
@@ -114,15 +116,23 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                 result.Add(new("job", job.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
             }
 
-			var workflowIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
-            foreach (var workflow in manifest.Workflows)
+			var workflowTargets = new Dictionary<string, CodeManifestMapping.WorkflowTarget>(StringComparer.Ordinal);
+			var workflowResults = new Dictionary<string, CodeSyncItem>(StringComparer.Ordinal);
+			foreach (var workflow in orderedWorkflows)
             {
-                var stages = workflow.Steps.Select(step => CodeManifestMapping.ToStage(step, jobIds, agentIds)).ToArray();
+                var stages = workflow.Steps.Select(step => CodeManifestMapping.ToStage(step, jobIds, agentIds, workflowTargets)).ToArray();
                 var prior = entries.SingleOrDefault(entry => entry.Kind == "workflow" && entry.Key == workflow.Key);
                 var stageJobIds = stages.Select(stage => stage.JobIds).ToArray();
-				var desired = workflow.Steps.Any(step => step.AgentKey is not null)
-					? Fingerprint(new { Definition = workflow, Jobs = stageJobIds, Agents = stages.Select(stage => (stage.Action as PlaceContext.Domain.ValueObjects.LoopChainAction)?.AgentId).ToArray() })
-					: Fingerprint(new { Definition = workflow, Jobs = stageJobIds });
+				var stageAgents = workflow.Steps.Any(step => step.AgentKey is not null)
+					? stages.Select(stage => (stage.Action as LoopChainAction)?.AgentId).ToArray()
+					: null;
+				var children = stages.Select(stage => stage.Action).OfType<SubWorkflowChainAction>()
+					.Select(child => new { child.WorkflowId, child.WorkflowName }).ToArray();
+				var desired = children.Length > 0
+					? Fingerprint(new { Definition = workflow, Jobs = stageJobIds, Agents = stageAgents, Children = children })
+					: stageAgents is not null
+						? Fingerprint(new { Definition = workflow, Jobs = stageJobIds, Agents = stageAgents })
+						: Fingerprint(new { Definition = workflow, Jobs = stageJobIds });
                 var exists = prior is not null && workflows.ContainsKey(prior.Id);
                 var unchanged = exists && prior!.DesiredHash == desired && prior.AppliedHash == Fingerprint(workflows[prior.Id]);
                 var id = prior?.Id ?? Guid.Empty;
@@ -141,9 +151,12 @@ public sealed class EfCodeSyncStore(AppDbContext db, ICommandHandler<CreateJobCo
                     entries.Add(new("workflow", workflow.Key, id, desired, Fingerprint(row)));
                 }
 
-				workflowIds.Add(workflow.Key, id);
-                result.Add(new("workflow", workflow.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
-            }
+				workflowTargets.Add(workflow.Key, new(id, workflow.Name));
+				workflowResults.Add(workflow.Key, new("workflow", workflow.Key, id, unchanged ? "unchanged" : exists ? "updated" : "created"));
+			}
+
+			result.AddRange(manifest.Workflows.Select(workflow => workflowResults[workflow.Key]));
+			var workflowIds = workflowTargets.ToDictionary(pair => pair.Key, pair => pair.Value.Id, StringComparer.Ordinal);
 
 			if (manifest.Queues is { Count: > 0 } queueDefinitions)
 			{

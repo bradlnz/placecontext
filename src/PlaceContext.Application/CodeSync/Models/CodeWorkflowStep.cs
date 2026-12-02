@@ -10,4 +10,5 @@ public sealed record CodeWorkflowStep(string Type, string? Job = null, string? I
 	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ResponseTimeoutSeconds = null,
 	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OnTimeoutStep = null,
 	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentStepMcp? Mcp = null,
-	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AgentKey = null);
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AgentKey = null,
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflow = null);

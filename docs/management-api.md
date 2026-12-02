@@ -26,15 +26,23 @@ are RFC 3339 strings. Request bodies are `application/json`.
 
 ## Code SDK sync
 
-`POST /api/v1/projects/{projectId}/code/sync` accepts a version 1 manifest with
+`POST /api/v1/projects/{projectId}/code/sync` accepts a code manifest (versions 1 through 8) with
 `package`, `jobs`, and `workflows`. It uses the management API key and
 requires `projects.view`, `jobs.edit` and `chains.manage`. See
-[`sdks/README.md`](../sdks/README.md) for the five language packages and examples.
+[`sdks/README.md`](../sdks/README.md) for the six language packages and examples.
 
 Jobs carry stable `key`, display `name`, optional `description`, `parameters` and
 an object of `defaults`. Workflows carry stable `key`, display `name`, optional
 `description`, and ordered `steps`. Supported step `type` values are `job`,
-`humanInput`, `agentInput`, and `agentTask`; `when` uses the existing condition syntax.
+`humanInput`, `agentInput`, `agentTask`, and `subWorkflow`; `when` uses the existing condition syntax.
+
+A named `subWorkflow` step requires manifest version 8 and a `childWorkflow` key
+for a workflow declared in the same manifest. It uses the same routing fields and
+child execution rules as the portal. Child declarations may appear after their
+parents. A child must run automatically; put delays and requests for human or
+external-agent input in the parent. Cycles and more than eight workflow levels
+are rejected before anything is saved. Apps that do not declare nesting keep
+using their previous manifest version.
 
 Responses contain `package` and `items`: each item has `kind`, `key`, `id`, and
 `status` (`created`, `updated`, `unchanged`). IDs stay stable across updates.

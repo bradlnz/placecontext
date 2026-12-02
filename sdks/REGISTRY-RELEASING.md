@@ -12,7 +12,7 @@ artifacts public on its own. Leave `submit` unchecked for a verification-only ru
    first release, download the matching checked tarball and `SHA256SUMS` from the
    staging workflow. An authorised scope owner, signed into the npm CLI, runs
    `sha256sum -c SHA256SUMS`, then
-   `npm stage publish ./placecontext-sdk-0.3.0.tgz --access public --ignore-scripts`.
+   `npm stage publish ./placecontext-sdk-VERSION.tgz --access public --ignore-scripts`.
    Review and approve the staged release with 2FA. Do not create a persistent
    CI token for bootstrapping the scope or package.
 2. Set the package's [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
