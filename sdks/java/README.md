@@ -1,8 +1,25 @@
-# PlaceContext SDK
+# PlaceContext SDK for Java
 
-Declare jobs and human/agent workflow steps in your code. Configure your PlaceContext endpoint, project ID and API key, sync metadata, and run the SDK worker inside your application.
+Declare jobs, wire them into named workflow steps, and run the jobs inside your
+application. PlaceContext coordinates routing, human and agent decisions, and
+durable waits. Job output becomes context for subsequent steps.
 
-See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes in version 0.2.0 need a PlaceContext server that accepts SDK manifest version 2; package files can be installed locally before registry publication.
+## See a workflow run
+
+![PlaceContext walkthrough: a .NET job, workflow editor, review and approval, run output and a project data map](https://raw.githubusercontent.com/bradlnz/placecontext/22d0ff1331cc5fbf978f1043880338114c0ed2e7/docs/images/dotnet-workflow-tour.gif)
+
+[Open the workflow walkthrough](https://github.com/bradlnz/placecontext/blob/22d0ff1331cc5fbf978f1043880338114c0ed2e7/README.md#see-placecontext-in-action) if the image does not display.
+The GIF uses .NET; the job and workflow concepts apply to every SDK.
+
+## Install and connect
+
+For Java 17+, use the [local Maven or Gradle setup](https://github.com/bradlnz/placecontext/tree/main/sdks#packages) for `io.placecontext:placecontext-sdk:0.3.0`. A Maven Central release has not been verified.
+
+For the example worker CLI, pass your server URL and project ID as arguments
+and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
+control. The [worker setup guide](https://github.com/bradlnz/placecontext/tree/main/sdks#run-examples)
+covers manifest inspection, sync and worker startup. Choose a server that
+supports the manifest version required by the features you use.
 
 ## Read the complete job input
 
@@ -19,8 +36,7 @@ public class OrderJobs {
 	public record Order(String status, String orderId) { }
 
 	@Job("inspect")
-	public static Order inspect(@Input(name = "status", defaultJson = "\"pending\"") String status,
-		PlaceContextEvent<Order> event) {
+	public static Order inspect(PlaceContextEvent<Order> event) {
 		return event.data();
 	}
 }
@@ -28,6 +44,12 @@ public class OrderJobs {
 
 Register `OrderJobs.class` in your app. Ordinary named parameters still bind
 as before. Use `SdkInvocationContext` separately for connected saved queries.
+
+`@Input(defaultJson = ...)` takes a JSON value, not plain text. A string
+default needs JSON quote characters inside the Java string literal (for example,
+`defaultJson = "\"pending\""`). The SDK parses the JSON once; the handler sees
+`pending`, without quotes or backslashes. Leave out the default when it is not
+needed. Numbers, booleans and objects use the same JSON field.
 
 ## Define agents in code
 
@@ -81,7 +103,9 @@ for operator approval and required permissions. Start the workflow as an entitle
 project member, not with the worker's key. Reads require HTTPS outside local
 loopback and a server that supports this endpoint.
 
-## Define a workflow queue in code
+## Define a workflow queue in code (source checkout)
+
+This declaration is newer than the 0.3.0 release source.
 
 A queue targets a workflow key declared in the same package. Register the
 annotated class as usual; the worker sync publishes the definition to the
