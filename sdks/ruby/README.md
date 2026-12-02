@@ -15,10 +15,32 @@ The GIF uses .NET; the job and workflow concepts apply to every SDK.
 
 With Ruby 3.1+: `gem install placecontext -v 0.4.0`.
 
+Save this as `orders.rb` in a new directory. It uses the installed gem, not
+the SDK source checkout.
+
+```ruby
+require 'placecontext'
+
+app = PlaceContext::App.new('orders-ruby')
+app.job('inspect', defaults: { status: 'pending' }) do |event:|
+	input = event.data
+	{ order_id: input['order_id'], status: input['status'] }
+end
+app.run
+```
+
+```sh
+ruby orders.rb manifest
+printf '%s' '{"order_id":"order-42"}' | ruby orders.rb invoke inspect
+```
+
+The invocation returns `{"order_id":"order-42","status":"pending"}`. Neither
+command requires a PlaceContext server or an API key.
+
 For the example worker CLI, pass your server URL and project ID as arguments
 and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
 control. The [worker setup guide](https://github.com/bradlnz/placecontext/tree/main/sdks#run-examples)
-covers manifest inspection, sync and worker startup. Choose a server that
+covers worker startup for the repository's source-checkout examples. Choose a server that
 supports the manifest version required by the features you use.
 
 ## What's new in 0.3.0
