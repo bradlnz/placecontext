@@ -5,8 +5,8 @@
 <h1 align="center">PlaceContext</h1>
 
 <p align="center">
-  <strong>Open-source agentic workflow orchestration engine.</strong><br>
-  Built for platform engineers: run code, agents and human approvals over your data, on infrastructure you control.
+  <strong>Turn messy data from across systems into actions you can trace back to the source.</strong><br>
+  An open-source data platform and agentic workflow orchestration engine for platform engineers, on infrastructure you control.
 </p>
 
 <p align="center">
@@ -20,12 +20,16 @@
 
 ## What PlaceContext does
 
-- **Make data usable.** Connect sources, query project tables with SQL, and keep the data and
-  files each run produces.
+- **Pull, clean and map data.** Connect sources, use jobs to validate and normalize records,
+  and map selected outputs into project tables you can query with SQL.
 - **Run code where it belongs.** Schedule isolated container jobs, or connect an SDK worker to
   execute functions inside your existing application.
 - **Put decisions in the workflow.** Give agents focused tasks, branch on results, and pause
-  for human approval. Inspect the evidence, logs and outputs for each run.
+  for human approval. Inspect each run’s inputs, evidence, logs and outputs to see what led to a decision.
+
+For example, pull supplier invoices and purchase orders from different systems, normalize and
+compare their amounts, then route only mismatches for review. Keep the evidence with the run so
+an operator can see why it was routed.
 
 ## See PlaceContext in action
 
