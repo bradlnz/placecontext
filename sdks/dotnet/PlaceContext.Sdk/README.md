@@ -1,8 +1,25 @@
-# PlaceContext SDK
+# PlaceContext SDK for .NET
 
-Declare jobs and human/agent workflow steps in your code. Configure your PlaceContext endpoint, project ID and API key, sync metadata, and run the SDK worker inside your application.
+Declare jobs, wire them into named workflow steps, and run the jobs inside your
+application. PlaceContext coordinates routing, human and agent decisions, and
+durable waits. Job output becomes context for subsequent steps.
 
-See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Use the [NuGet package](https://www.nuget.org/packages/PlaceContext.Sdk/) or build the SDK locally.
+## See a workflow run
+
+![PlaceContext walkthrough: a .NET job, workflow editor, review and approval, run output and a project data map](https://raw.githubusercontent.com/bradlnz/placecontext/22d0ff1331cc5fbf978f1043880338114c0ed2e7/docs/images/dotnet-workflow-tour.gif)
+
+[Open the workflow walkthrough](https://github.com/bradlnz/placecontext/blob/22d0ff1331cc5fbf978f1043880338114c0ed2e7/README.md#see-placecontext-in-action) if the image does not display.
+The GIF uses .NET; the job and workflow concepts apply to every SDK.
+
+## Install and connect
+
+In a .NET 10 project: `dotnet add package PlaceContext.Sdk --version 0.4.0`.
+
+For the example worker CLI, pass your server URL and project ID as arguments
+and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
+control. The [worker setup guide](https://github.com/bradlnz/placecontext/tree/main/sdks#run-examples)
+covers manifest inspection, sync and worker startup. Choose a server that
+supports the manifest version required by the features you use.
 
 ## Receive a typed workflow event
 
@@ -11,8 +28,10 @@ Add a `PlaceContextEvent<T>` parameter to a job. The SDK injects the effective i
 
 ```csharp
 [Job("complete"), Step("complete")]
-public static object Complete(PlaceContextEvent<OrderState> order)
-	=> new { order.Data.Customer, order.Data.Approved };
+public static OrderResult Complete(PlaceContextEvent<OrderState> order)
+	=> new(order.Data.Customer, order.Data.Approved, "complete");
+
+public sealed record OrderResult(string Customer, bool Approved, string Status);
 
 public sealed record OrderState(string Customer, bool Approved);
 ```
@@ -39,13 +58,20 @@ query revision for this job. Runs started only with the management API key canno
 
 ```csharp
 [Job("lookup")]
-public static Task<SdkDataQueryResult> Lookup(
-	string address, SdkInvocationContext data, CancellationToken cancellationToken) =>
-	data.QueryDataAsync("site-address",
+public static async Task<LookupResult> Lookup(
+	string address, SdkInvocationContext data, CancellationToken cancellationToken)
+{
+	var result = await data.QueryDataAsync("site-address",
 		new Dictionary<string, object?> { ["address"] = address }, cancellationToken);
+	return new LookupResult(result.Rows.Count, result.Truncated);
+}
+
+public sealed record LookupResult(int RowCount, bool Truncated);
 ```
 
-### Define a workflow queue in code
+### Define a workflow queue in code (source checkout)
+
+This declaration is newer than the public .NET 0.4.0 package.
 
 Attach one or more `[Queue]` attributes to a workflow class and register the
 class. Queue keys are stable within the package. Queues start disabled unless
@@ -59,7 +85,9 @@ var app = new PlaceContextApp("reports").Register<Reports>();
 sealed class Reports
 {
 	[Job("prepare"), Step("prepare")]
-	public static object Prepare() => new { ready = true };
+	public static PreparedReport Prepare() => new(true);
+
+	public sealed record PreparedReport(bool Ready);
 }
 ```
 

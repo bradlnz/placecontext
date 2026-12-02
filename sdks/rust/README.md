@@ -1,10 +1,20 @@
 # PlaceContext SDK for Rust
 
-Define named jobs and workflows in Rust and run jobs inside your existing
-Tokio application with a connected worker. PlaceContext owns routing, human
-and agent decisions, and durable waits.
+Declare jobs, wire them into named workflow steps, and run the jobs inside your
+application. PlaceContext coordinates routing, human and agent decisions, and
+durable waits. Job output becomes context for subsequent steps.
 
-Install the published crate with `cargo add placecontext-sdk@0.1.0`.
+## See a workflow run
+
+![PlaceContext walkthrough: a .NET job, workflow editor, review and approval, run output and a project data map](https://raw.githubusercontent.com/bradlnz/placecontext/22d0ff1331cc5fbf978f1043880338114c0ed2e7/docs/images/dotnet-workflow-tour.gif)
+
+[Open the workflow walkthrough](https://github.com/bradlnz/placecontext/blob/22d0ff1331cc5fbf978f1043880338114c0ed2e7/README.md#see-placecontext-in-action) if the image does not display.
+The GIF uses .NET; the job and workflow concepts apply to every SDK.
+
+## Install and connect
+
+`cargo add placecontext-sdk@0.2.0`
+
 To build from a local checkout instead:
 
 ```toml
@@ -94,8 +104,7 @@ the active invocation’s saved-query context.
 
 ### Define agents in code
 
-Agent profiles are available in the current source, not in the published 0.1.0
-crate. They require a PlaceContext server that supports manifest v7.
+Agent profiles are available in the published 0.2.0 crate. They require a PlaceContext server that supports manifest v7.
 Relationships do not grant access to tools or data. Workflow allowlists use
 keys declared in the same package. Configure model and MCP connection IDs
 only for existing project connections, when needed.
@@ -129,7 +138,7 @@ run the worker under your application's normal supervision strategy.
 
 ### Read approved project data from a connected job
 
-Available in the current source, not the published 0.1.0 crate. Requires a
+Available in the published 0.2.0 crate. Requires a
 compatible server and a saved-query grant for this package and function.
 Follow the [server setup guide](https://github.com/bradlnz/placecontext/blob/main/docs/sdk-tenant-data.md)
 to approve the saved query revision. Run the job as an entitled project
@@ -161,7 +170,7 @@ SQL, a project override, or database credentials.
 
 ### Define workflow queues
 
-Available in the current source, not the published 0.1.0 crate. Use a server that
+This declaration is newer than the published 0.2.0 crate. Use a server that
 supports SDK manifest v5 or later. Register a queue against a workflow key
 declared in the same package and sync the app normally.
 

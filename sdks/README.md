@@ -47,24 +47,24 @@ await app.ServeAsync(ct: stoppingToken);
 [Workflow("order")]
 public class Orders
 {
-    [Job("prepare"), Step("prepare", NextStep = "approval")]
-    public static object Prepare(string customer = "Ada", int quantity = 2)
-        => new { customer, quantity };
+	[Job("prepare"), Step("prepare", NextStep = "approval")]
+	public static PreparedOrder Prepare(string customer = "Ada", int quantity = 2)
+		=> new(customer, quantity);
 
-    [HumanInTheLoop("approval", "Approve this order?", "approved", ResponseType = "yesNo")]
-    [Step("approval", NextStep = "complete")]
-    public static void Approval() { }
+	[HumanInTheLoop("approval", "Approve this order?", "approved", ResponseType = "yesNo")]
+	[Step("approval", NextStep = "complete")]
+	public static void Approval() { }
 
-    [Job("complete"), Step("complete", When = "eq:approved:true", NextStep = "$end", ElseStep = "decline")]
-    public static async Task<object> Complete(CancellationToken cancellation, string customer = "Ada", bool approved = false)
-    {
-        await Task.Delay(100, cancellation);
-        return new { customer, approved, status = "complete" };
-    }
+	[Job("complete"), Step("complete", When = "eq:approved:true", NextStep = "$end", ElseStep = "decline")]
+	public static OrderResult Complete(string customer = "Ada", bool approved = false)
+		=> new(customer, approved, "complete");
 
-    [Job("decline"), Step("decline", NextStep = "$end")]
-    public static object Decline(string customer = "Ada")
-        => new { customer, approved = false, status = "declined" };
+	[Job("decline"), Step("decline", NextStep = "$end")]
+	public static OrderResult Decline(string customer = "Ada")
+		=> new(customer, false, "declined");
+
+	public sealed record PreparedOrder(string Customer, int Quantity);
+	public sealed record OrderResult(string Customer, bool Approved, string Status);
 }
 ```
 
@@ -209,9 +209,10 @@ Connected jobs can read [approved named queries in the current project](../docs/
 
 ## Packages
 
-Install [PlaceContext.Sdk 0.3.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.3.0),
-[placecontext 0.3.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.3.0), or
-[placecontext-sdk 0.1.0 from crates.io](https://crates.io/crates/placecontext-sdk/0.1.0).
+Install [.NET 0.4.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.4.0),
+[Ruby 0.4.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.4.0),
+[Python 0.3.0 from PyPI](https://pypi.org/project/placecontext/0.3.0/), or
+[Rust 0.2.0 from crates.io](https://crates.io/crates/placecontext-sdk/0.2.0).
 The remaining SDKs can be built and installed locally.
 Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASING.md), [Python / PyPI](python/RELEASING.md) and [Ruby / RubyGems](ruby/RELEASING.md). SDK release tags are separate from server release tags.
 
@@ -237,7 +238,7 @@ Artifacts and SHA-256 checksums appear under `sdks/dist`. The script never publi
 
 ```sh
 # .NET: install the published package from NuGet.org
-dotnet add package PlaceContext.Sdk --version 0.3.0 --source https://api.nuget.org/v3/index.json
+dotnet add package PlaceContext.Sdk --version 0.4.0 --source https://api.nuget.org/v3/index.json
 ```
 
 ```sh

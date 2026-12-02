@@ -1,8 +1,25 @@
-# PlaceContext SDK
+# PlaceContext SDK for Ruby
 
-Declare jobs and human/agent workflow steps in your code. Configure your PlaceContext endpoint, project ID and API key, sync metadata, and run the SDK worker inside your application.
+Declare jobs, wire them into named workflow steps, and run the jobs inside your
+application. PlaceContext coordinates routing, human and agent decisions, and
+durable waits. Job output becomes context for subsequent steps.
 
-See the [SDK guide and examples](https://github.com/bradlnz/placecontext/tree/main/sdks) for configuration, named step routing, string-path invocation and cooperative cancellation. Named routes require server support for SDK manifest v2. Use the [RubyGems package](https://rubygems.org/gems/placecontext) or install a local build.
+## See a workflow run
+
+![PlaceContext walkthrough: a .NET job, workflow editor, review and approval, run output and a project data map](https://raw.githubusercontent.com/bradlnz/placecontext/22d0ff1331cc5fbf978f1043880338114c0ed2e7/docs/images/dotnet-workflow-tour.gif)
+
+[Open the workflow walkthrough](https://github.com/bradlnz/placecontext/blob/22d0ff1331cc5fbf978f1043880338114c0ed2e7/README.md#see-placecontext-in-action) if the image does not display.
+The GIF uses .NET; the job and workflow concepts apply to every SDK.
+
+## Install and connect
+
+With Ruby 3.1+: `gem install placecontext -v 0.4.0`.
+
+For the example worker CLI, pass your server URL and project ID as arguments
+and set `PLACECONTEXT_API_KEY` in the environment. Keep the key out of source
+control. The [worker setup guide](https://github.com/bradlnz/placecontext/tree/main/sdks#run-examples)
+covers manifest inspection, sync and worker startup. Choose a server that
+supports the manifest version required by the features you use.
 
 ## What's new in 0.3.0
 

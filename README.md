@@ -36,7 +36,7 @@ into a project table you can query with SQL.
 
 ![C# workflow code, synced visual editor, mock review and human approval, highlighted run output and context, and a data map into a queryable project table](docs/images/dotnet-workflow-tour.gif)
 
-[Install the .NET SDK and see a code snippet](#net-sdk-030) ·
+[Install the .NET SDK and see a code snippet](#net-sdk-040) ·
 [View the full order example](sdks/examples/dotnet/Orders.cs)
 
 **Start the .NET worker:** [run PlaceContext from the current source checkout](#clone-and-run-from-source),
@@ -138,16 +138,19 @@ Steps can use string keys and explicit next targets. A condition can skip a step
 to a named alternative. Existing numbered workflows still run in order. Cancellation is
 cooperative: your application code must honour the cancellation signal.
 
-**Public packages:** [.NET 0.3.0 on NuGet](https://www.nuget.org/packages/PlaceContext.Sdk/0.3.0),
-[Ruby 0.3.0 on RubyGems](https://rubygems.org/gems/placecontext/versions/0.3.0), and
-[Rust 0.1.0 on crates.io](https://crates.io/crates/placecontext-sdk/0.1.0).
-See the [SDK guide](sdks/README.md#packages) for local builds. Named routes require a server that
+**Public packages:** [.NET 0.4.0 on NuGet](https://www.nuget.org/packages/PlaceContext.Sdk/0.4.0),
+[Ruby 0.4.0 on RubyGems](https://rubygems.org/gems/placecontext/versions/0.4.0),
+[Python 0.3.0 on PyPI](https://pypi.org/project/placecontext/0.3.0/), and
+[Rust 0.2.0 on crates.io](https://crates.io/crates/placecontext-sdk/0.2.0).
+See the [Python event snippet](sdks/python/README.md#read-the-function-event),
+[Rust event snippet](sdks/rust/README.md#use-the-whole-workflow-input), or
+[SDK guide](sdks/README.md#packages) for local builds. Named routes require a server that
 supports SDK manifest version 2. Code-defined agents require manifest version 7 throughout the
 installation.
 
-### .NET SDK 0.3.0
+### .NET SDK 0.4.0
 
-In a .NET 10 console project, install with `dotnet add package PlaceContext.Sdk --version 0.3.0`. Put this in `Program.cs`:
+In a .NET 10 console project, install with `dotnet add package PlaceContext.Sdk --version 0.4.0`. Put this in `Program.cs`:
 
 ```csharp
 using PlaceContext.Sdk;
@@ -158,7 +161,9 @@ await new PlaceContextApp("orders-dotnet").Register<Orders>().RunAsync(args);
 public sealed class Orders
 {
 	[Job("prepare"), Step("prepare", NextStep = "approve")]
-	public static object Prepare() => new { status = "ready_for_approval" };
+	public static PreparedOrder Prepare() => new("ready_for_approval");
+
+	public sealed record PreparedOrder(string Status);
 
 	[Step("approve", NextStep = "$end")]
 	[HumanInTheLoop("approve", "Approve this order?", "approved", ResponseType = "yesNo")]
@@ -168,9 +173,9 @@ public sealed class Orders
 
 Inspect the generated workflow with `dotnet run -- manifest`.
 
-### Ruby SDK 0.3.0
+### Ruby SDK 0.4.0
 
-With Ruby 3.1+, run `gem install placecontext -v 0.3.0` and save this as `orders.rb`. The worker
+With Ruby 3.1+, run `gem install placecontext -v 0.4.0` and save this as `orders.rb`. The worker
 prepares the order; PlaceContext pauses the workflow for a human answer. Named steps require SDK 0.2.0 or newer
 and a server that supports manifest version 2.
 
@@ -193,7 +198,7 @@ APP.run
 
 Run `ruby orders.rb manifest` to inspect the definitions locally without a server. See the
 [full Ruby example](sdks/examples/orders.rb) and [worker setup](sdks/README.md#run-examples)
-to sync and execute it. Ruby 0.3.0 can also [define workflows and queues in code](sdks/ruby/README.md).
+to sync and execute it. Ruby 0.4.0 can also [define workflows and queues in code](sdks/ruby/README.md).
 
 [SDK setup and local packages](sdks/README.md) · [Code-defined agents](sdks/README.md#declare-project-agents-as-code) · [Runnable examples](sdks/README.md#run-examples)
 
