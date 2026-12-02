@@ -9,7 +9,7 @@
   An open-source data platform and agentic workflow orchestration engine you run on your own infrastructure.
 </p>
 
-[Get started](#get-started) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
+[Get started](#get-started) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
 
 ## Quick look
 
@@ -46,11 +46,20 @@ not the full workflow.
 takes you through approve and decline paths with synthetic data and no LLM account. It
 uses a source host and a local Node.js fixture. Nothing is published or deployed.
 
-**Install PlaceContext:** use the [local evaluation installer](deploy/release/README.md#locallab)
-or [run from source](CONTRIBUTING.md#development-setup).
-The packaged v0.1.23 server predates SDK workflow sync; use a current source checkout
-for the connected-worker walkthrough. See the [production guide](deploy/release/README.md#production-on-kubernetes)
-when you're ready to deploy.
+## How to run PlaceContext
+
+| Setup | Where it runs | Start here |
+| --- | --- | --- |
+| **Local evaluation** | Portal and jobs on one machine, using Docker and a local k3d cluster. | [Local installer](deploy/release/README.md#locallab) |
+| **Self-hosted cluster** | Run the portal on your own Kubernetes cluster. Add worker nodes on your servers or VMs for container jobs. | [Cluster and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) |
+| **Cloud deployment** | Deploy PlaceContext on Kubernetes in your cloud account, such as DigitalOcean Kubernetes. Container jobs run on your configured worker pool. | [Cloud deployment guide](deploy/release/README.md#digitalocean-first-portable-runtime) |
+
+In a mixed cluster, [configure job placement](src/PlaceContext.Host/Wiki/cluster-and-nodes.md#job-placement)
+to send container jobs to local or cloud workers independently of where the portal runs.
+[Connected SDK workers](sdks/README.md#run-examples) are separate: they run job code inside your own app.
+
+Developing from a clone? [Run the host from source](CONTRIBUTING.md#development-setup).
+The packaged v0.1.23 server predates SDK workflow sync; use a current source checkout for the connected-worker walkthrough.
 
 ## Workflow execution
 
