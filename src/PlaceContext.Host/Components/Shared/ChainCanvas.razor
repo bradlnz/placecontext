@@ -1,6 +1,7 @@
 @* Interactive pipeline canvas. Stages can be reordered, job paths can be dragged between stages,
    and the + path action adds another parallel branch to a stage. *@
 @using PlaceContext.Application.Dtos
+@using PlaceContext.Domain.ValueObjects
 @inject ChainCanvasViewModel Vm
 @implements IDisposable
 
@@ -49,6 +50,19 @@
                 var stageIndex = i;
                 var stage = Vm.Stages[stageIndex];
                 var gate = Vm.Gates.GetValueOrDefault(stageIndex) ?? stage.Gate;
+				var recordedSteps = RunSteps?.GetValueOrDefault(stageIndex.ToString()) ?? [];
+				var actionKind = RunSteps is null
+					? (stage.Action as LoopChainActionView)?.Kind
+					: recordedSteps.Count == 1 ? recordedSteps[0].ActionType : null;
+				var reviewKind = actionKind is LoopChainAction.HumanType or LoopChainAction.AgentType or LoopChainAction.TaskType
+					? actionKind : null;
+				var (stageLabel, stageIcon) = reviewKind switch
+				{
+					LoopChainAction.HumanType => ("Human", "human"),
+					LoopChainAction.AgentType or LoopChainAction.TaskType => ("Agent", "agent"),
+					_ => (stage.Action is null ? (RunSteps is null ? "Job" : "Step") : "Action",
+						ChainCanvasViewModel.StageIcon(stage)),
+				};
 
                 <div class="flow-group">
                     <div class="connector">
@@ -97,7 +111,7 @@
                         <p title="@Vm.StageDescription(stage)">@Vm.StageDescription(stage)</p>
                     </div>
                     <div class="canvas-stage @(stage.Action is ParallelWorkflowsChainActionView ? "pathways-stage" : "") @(Vm.DragOverStage == stageIndex ? "drag-over" : "")"
-                         data-review-kind="@(stage.Action is LoopChainActionView review ? review.Kind : null)"
+                         data-review-kind="@reviewKind"
                          @ondragover="@(e => DragOver(stageIndex))"
                          @ondragover:preventDefault="true"
                          @ondragleave="@(() => DragLeave(stageIndex))"
@@ -108,8 +122,8 @@
                              @ondragend="EndDrag">
                             @if (RunSteps is null && !ReadOnly) { <span class="drag-handle" title="Drag to reorder"><AppIcon Kind="grip" /></span> }
                             <span class="stage-num">@(stageIndex + 1)</span>
-                            <AppIcon Kind="@ChainCanvasViewModel.StageIcon(stage)" />
-                            <span class="stage-label">@(stage.Action is LoopChainActionView loopKind ? (loopKind.Kind == "humanInput" ? "Human" : "Agent") : stage.Action is null ? (RunSteps is null ? "Job" : "Step") : "Action")</span>
+                            <AppIcon Kind="@stageIcon" />
+                            <span class="stage-label">@stageLabel</span>
                             @if (stage.IsParallel)
                             {
                                 <span class="parallel-badge"><AppIcon Kind="parallel" /> @stage.Jobs.Count parallel jobs</span>
@@ -133,7 +147,7 @@
                         <div class="stage-paths">
                             @if (RunSteps is not null)
                             {
-                                @foreach (var step in RunSteps.GetValueOrDefault(stageIndex.ToString()) ?? [])
+                                @foreach (var step in recordedSteps)
                                 {
                                     <WorkflowRunStep Step="step" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
                                 }
