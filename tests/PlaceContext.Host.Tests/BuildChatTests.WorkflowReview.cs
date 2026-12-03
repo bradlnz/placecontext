@@ -60,10 +60,13 @@ public sealed partial class BuildChatTests
                 builder.CloseComponent();
             };
             var rendered = await renderer.RenderComponentAsync<CascadingValue<Task<AuthenticationState>>>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Value"] = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity("test")))), ["ChildContent"] = content }));
-            Assert.Contains("aria-label=\"Workflow canvas\"", rendered.ToHtmlString());
-            Assert.Contains("aria-label=\"Workflow YAML\"", rendered.ToHtmlString());
-            Assert.Contains("aria-label=\"Workflow entry points\"", rendered.ToHtmlString());
-            Assert.Contains("Use Run to start", rendered.ToHtmlString());
+            var workspace = rendered.ToHtmlString();
+            Assert.Contains("aria-label=\"Workflow canvas\"", workspace);
+            Assert.Contains("aria-label=\"Workflow graph\"", workspace);
+            Assert.Contains(">YAML</button>", workspace);
+            Assert.DoesNotContain("aria-label=\"Workflow YAML\"", workspace);
+            Assert.Contains("aria-label=\"Workflow entry points\"", workspace);
+            Assert.Contains("Use Run to start", workspace);
             Assert.True(editor.Embedded);
             Assert.Equal(workflow.Id, editor.EditChainId);
             Assert.Equal("Keep my question", vm.Draft);
