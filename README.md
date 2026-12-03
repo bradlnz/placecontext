@@ -24,9 +24,9 @@ agent review, a human approval, the run output and context, and the mapped resul
 
 | Query data | Review and approve | Inspect a run |
 | :---: | :---: | :---: |
-| [![SQL query and data preview](docs/images/workflow-query-data.png)](docs/images/workflow-query-data.png) | [![Workflow waiting for human approval](docs/images/workflow-human-approval.png)](docs/images/workflow-human-approval.png) | [![Completed workflow with inputs and results](docs/images/workflow-run-completed.png)](docs/images/workflow-run-completed.png) |
+| [![SQL query and mapped order result](docs/images/quick-look-query-data.png)](docs/images/quick-look-query-data.png) | [![Workflow waiting for human approval](docs/images/quick-look-review-approve.png)](docs/images/quick-look-review-approve.png) | [![Completed workflow and structured output](docs/images/quick-look-inspect-run.png)](docs/images/quick-look-inspect-run.png) |
 
-The stills show a separate sample workflow. Select one to see it at full size.
+The stills show the .NET sample in the current UI. Select one to see it at full size.
 
 ## Get started
 
