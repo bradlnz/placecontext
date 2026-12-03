@@ -635,7 +635,10 @@
     protected override void OnInitialized() => Vm.Attach(() => InvokeAsync(StateHasChanged));
     protected override async Task OnParametersSetAsync()
     {
+		if (_disposed) return;
+		var ct = _chartRefresh.Token;
         await Vm.LoadAsync(ProjectId, ConversationId, RunId, SubmissionId);
+		if (ct.IsCancellationRequested) return;
         if (AgentId is { } selectedAgent && ConversationId is null && !Vm.ChatOpen)
             Vm.SelectAgent(selectedAgent.ToString());
         var hint = (ProjectId, TaskHint, SourceHint);
@@ -656,13 +659,14 @@
                 _focusComposer = Vm.ApplyTaskHint(prompt);
             }
         }
-		if (!Vm.ChatOpen) await Vm.RefreshWorkflowActivityAsync(_chartRefresh.Token);
+		if (!Vm.ChatOpen) await Vm.RefreshWorkflowActivityAsync(ct);
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+		if (_disposed) return;
+		var ct = _chartRefresh.Token;
         if (firstRender)
         {
-            var ct = _chartRefresh.Token;
             try { await Vm.InitializeBrowserAsync(); }
             catch (JSDisconnectedException) when (ct.IsCancellationRequested) { return; }
             if (ct.IsCancellationRequested) return;
@@ -675,6 +679,7 @@
         }
     }
     private readonly CancellationTokenSource _chartRefresh = new();
+	private bool _disposed;
     private async Task RefreshChartsAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
@@ -683,9 +688,10 @@
             while (await timer.WaitForNextTickAsync(ct))
                 await InvokeAsync(async () =>
                 {
+					ct.ThrowIfCancellationRequested();
 					if (!Vm.ChatOpen)
 						await Vm.RefreshWorkflowActivityAsync(ct);
-					if (!Vm.ChatOpen || Vm.ExpandedDashboardChartId is not null)
+					if (!ct.IsCancellationRequested && (!Vm.ChatOpen || Vm.ExpandedDashboardChartId is not null))
 						await Vm.RefreshDashboardChartsAsync(ct);
                 });
         }
@@ -693,6 +699,8 @@
     }
     public async ValueTask DisposeAsync()
     {
+		if (_disposed) return;
+		_disposed = true;
         _chartRefresh.Cancel();
         _chartRefresh.Dispose();
         await Vm.DisposePageAsync();
