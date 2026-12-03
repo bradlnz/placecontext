@@ -691,6 +691,25 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	scrollbar-gutter: stable;
 }
 
+.run-workspace-inspector-head {
+	display:flex;
+	align-items:center;
+	justify-content:space-between;
+	gap:6px;
+	min-width:0;
+	border-bottom:1px solid var(--border);
+}
+.run-workspace-inspector-head .run-workspace-tabs { flex:1; min-width:0; border-bottom:0 }
+.run-workspace-resize { flex:none; min-height:30px; margin-inline-end:6px; white-space:nowrap }
+.run-workspace-expanded .run-workspace-inspector { flex-basis:clamp(224px, 47dvh, 520px) }
+
+@media (min-width:801px) {
+	.run-workspace-expanded .workflow-split-top { flex-basis:clamp(220px, 34dvh, 400px) }
+}
+@media (max-width:800px) {
+	.run-workspace-resize { min-height:44px }
+}
+
 .run-workspace-tabs {
 	flex: none;
 	overflow-x: auto;

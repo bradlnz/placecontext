@@ -316,7 +316,7 @@ else if (EditorDepth == 0)
                                         }
                                     }
 
-									<div class="run-workspace">
+									<div class="run-workspace @(RunInspectorExpanded ? "run-workspace-expanded" : null)">
 										<div class="workflow-split-top">
 											<WorkflowSplit Label="Resize run canvas and YAML">
 												<Left>
@@ -345,23 +345,26 @@ else if (EditorDepth == 0)
 											</WorkflowSplit>
 										</div>
 										<section class="run-workspace-inspector" aria-label="Run inspector">
-											<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
-												@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
-												{
-													@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
+											<div class="run-workspace-inspector-head">
+												<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
+													@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
 													{
-														<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
-															<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
-														</WorkflowRunArtifactTabGate>
+														@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
+														{
+															<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
+																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+															</WorkflowRunArtifactTabGate>
+														}
+														else if (Vm.HasRunTab(tab))
+														{
+															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+														}
 													}
-													else if (Vm.HasRunTab(tab))
-													{
-														<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
-													}
-												}
-											</nav>
+												</nav>
+												<button type="button" class="dcbtn run-workspace-resize" aria-expanded="@(RunInspectorExpanded ? "true" : "false")" aria-controls="@_runInspectorPanelId" @onclick="_runInspectorExpansion.Toggle">@(RunInspectorExpanded ? "Shrink panel" : "Expand panel")</button>
+											</div>
 
-											<div class="run-workspace-panel" role="region" aria-label="Run details" tabindex="0" @key="(Vm.OpenRun.Id, Vm.RunTab)">
+											<div id="@_runInspectorPanelId" class="run-workspace-panel" role="region" aria-label="Run details" tabindex="0" @key="(Vm.OpenRun.Id, Vm.RunTab)">
 												@switch (Vm.RunTab)
 												{
 													case WorkflowRunTab.Overview:
@@ -454,7 +457,7 @@ else if (EditorDepth == 0)
 														break;
 													case WorkflowRunTab.Artifacts:
 														<AuthorizeView Policy="@Permission.ArtifactsView">
-															<WorkflowRunArtifacts Vm="Vm" />
+															<WorkflowRunArtifacts Vm="Vm" OnPreviewRequested="_runInspectorExpansion.Expand" />
 														</AuthorizeView>
 														break;
 													case WorkflowRunTab.History:
@@ -2019,6 +2022,9 @@ else if (EditorDepth == 0)
     [Parameter] public string? WorkflowRouteView { get; set; }
     [Parameter] public Guid? WorkflowRouteRunId { get; set; }
 
+	private readonly RunInspectorExpansion _runInspectorExpansion = new();
+	private bool RunInspectorExpanded => _runInspectorExpansion.IsExpandedFor(Vm.OpenRun?.Id, Vm.RunTab);
+	private readonly string _runInspectorPanelId = $"workflow-run-panel-{Guid.NewGuid():N}";
 	private readonly string _workflowPanelId = $"workflow-panel-{Guid.NewGuid():N}";
 	private bool _editWorkflowSteps;
 	private bool InspectingRun => Vm.IsRunsView && Vm.OpenRun is not null;
@@ -2254,6 +2260,10 @@ else if (EditorDepth == 0)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (Vm.ShowEditor && !InspectingRun) Vm.SyncMarkupFromCanvas();
+		if (_runInspectorExpansion.Observe(InspectingRun ? Vm.OpenRun?.Id : null, Vm.RunTab, Vm.RunInspectorContentSize, Vm.RunInspectorArtifacts))
+		{
+			StateHasChanged();
+		}
         if (_focusExecution && Vm.ExecutionStep is not null)
         {
             _focusExecution = false;
