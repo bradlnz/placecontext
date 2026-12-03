@@ -168,7 +168,7 @@ else if (EditorDepth == 0)
                         }
                         else if (Vm.IsRunsView)
                         {
-                            <div class="dcslide-body runs-body">
+                            <div class="dcslide-body runs-body @(Vm.OpenRun is null ? null : "run-workspace-body")">
                                 @if (Vm.RunsAwaitingInput > 0 && Vm.ChainRuns?.FirstOrDefault(run => run.Status == "AwaitingInput") is { } blocked)
                                 {
                                     <div class="workflow-input-banner" role="status">
@@ -282,13 +282,13 @@ else if (EditorDepth == 0)
 										{
 											@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
 											{
-												<AuthorizeView Policy="@Permission.ArtifactsView">
+												<AuthorizeView @key="tab" Policy="@Permission.ArtifactsView">
 													<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
 												</AuthorizeView>
 											}
 											else if (Vm.HasRunTab(tab))
 											{
-												<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+												<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
 											}
 										}
 									</nav>
@@ -307,14 +307,14 @@ else if (EditorDepth == 0)
 												</div>
 												break;
 											case WorkflowRunTab.Timeline:
-												<section class="run-workspace-timeline" aria-label="Run timeline">
+												<section class="dccard run-workspace-timeline" aria-label="Run timeline">
 													<ol class="run-workspace-list">
 														@foreach (var step in Vm.OpenRun.Steps.OrderBy(step => step.StartedAt ?? DateTimeOffset.MaxValue).ThenBy(step => step.Index))
 														{
 															<li @key="step.Index">
+																<span class="run-timeline-status" style="color:@Vm.Presentation.StatusColor(step.Status); background:@Vm.Presentation.StatusBackground(step.Status)">@step.Status</span>
 																<strong>@step.JobName</strong>
-																<span>@step.Status</span>
-																<span>@(step.StartedAt is { } started ? Vm.Presentation.DateTime(started) : "Not started")
+																<span class="run-timeline-time">@(step.StartedAt is { } started ? Vm.Presentation.DateTime(started) : "Not started")
 																	@if (step.StartedAt is { } start && step.FinishedAt is { } finish)
 																	{ <text> · @Vm.Presentation.Duration(start, finish)</text> }
 																</span>
