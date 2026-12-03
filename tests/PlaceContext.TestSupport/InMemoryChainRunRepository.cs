@@ -1,5 +1,6 @@
 using PlaceContext.Domain.Entities;
 using PlaceContext.Domain.Repositories;
+using PlaceContext.Domain.ValueObjects;
 
 namespace PlaceContext.TestSupport;
 
@@ -36,6 +37,18 @@ public sealed class InMemoryChainRunRepository : IChainRunRepository
             .OrderByDescending(r => r.StartedAt)
             .Take(take)
             .ToList());
+
+	public Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default)
+	{
+		var projectRuns = _runs.Values.Where(run => run.ProjectId == projectId && run.FinishedAt is null)
+			.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
+		var activity = projectRuns.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting).Take(5)
+			.Select(run => new ChainRunActivity(run.Id, run.ChainName, run.Status, run.StartedAt, null));
+		if (includeInput)
+			activity = activity.Concat(projectRuns.Where(run => run.Status == ChainRunStatus.AwaitingInput && run.InputRequestJson is not null)
+				.Take(30).Select(run => new ChainRunActivity(run.Id, run.ChainName, run.Status, run.StartedAt, run.InputRequestJson)));
+		return Task.FromResult<IReadOnlyList<ChainRunActivity>>(activity.ToArray());
+	}
 
     public Task<IReadOnlyList<ChainRun>> ListRecentAsync(int take, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ChainRun>>(_runs.Values

@@ -118,6 +118,35 @@ public sealed class EfChainRunRepository : IChainRunRepository
         public string Revision { get; set; } = "";
     }
 
+	public async Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(
+		Guid projectId, bool includeInput, CancellationToken ct = default)
+	{
+		await _db.EnsureProjectAccessAsync(projectId, ct);
+		var projectRuns = _db.ChainRuns.AsNoTracking()
+			.Where(run => run.ProjectId == projectId && run.FinishedAt == null)
+			.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
+
+		var activity = await projectRuns
+			.Where(run => run.Status == nameof(ChainRunStatus.Running) || run.Status == nameof(ChainRunStatus.Waiting))
+			.Select(run => new ChainRunActivity(run.Id, run.ChainName,
+				run.Status == nameof(ChainRunStatus.Running) ? ChainRunStatus.Running : ChainRunStatus.Waiting,
+				run.StartedAt, null))
+			.Take(5).ToListAsync(ct);
+
+		if (includeInput)
+		{
+			// Kind is encrypted inside the request. Bound the candidate scan separately from active runs.
+			var candidates = await projectRuns.Where(run => run.InputRequest != null
+					&& (run.Status == nameof(ChainRunStatus.AwaitingInput) || run.Status == ChainRunRow.AwaitingTimedInput))
+				.Select(run => new { run.Id, run.ChainName, run.StartedAt, run.InputRequest })
+				.Take(30).ToListAsync(ct);
+			activity.AddRange(candidates.Select(run => new ChainRunActivity(
+				run.Id, run.ChainName, ChainRunStatus.AwaitingInput, run.StartedAt, DecryptNullable(run.InputRequest))));
+		}
+
+		return activity;
+	}
+
     public async Task<IReadOnlyList<ChainRun>> ListRecentAsync(int take, CancellationToken ct = default)
     {
         var rows = await _db.ChainRuns.AsNoTracking()

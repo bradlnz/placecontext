@@ -260,6 +260,7 @@ public static class DependencyInjection
         services.AddScoped<IQueryHandler<ListJobRunTelemetryQuery, IReadOnlyList<PlaceContext.Application.Observability.JobRunTelemetry>>, ListJobRunTelemetryHandler>();
         services.AddScoped<IQueryHandler<ListRecentChainRunTelemetryQuery, IReadOnlyList<PlaceContext.Application.Observability.ChainRunTelemetry>>, ListRecentChainRunTelemetryHandler>();
         services.AddScoped<IQueryHandler<ListRecentChainRunsQuery, IReadOnlyList<ChainRunReportView>>, ListRecentChainRunsHandler>();
+		services.AddScoped<IQueryHandler<ListWorkflowActivityQuery, IReadOnlyList<WorkflowActivityView>>, ListWorkflowActivityHandler>();
 
         return services;
     }

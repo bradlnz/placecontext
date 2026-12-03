@@ -19,6 +19,13 @@ the project manifests (`src/*/*.csproj`) — those files are authoritative.
 | [Cronos](https://github.com/HangfireIO/Cronos) | MIT |
 | [Microsoft.AspNetCore.Authentication.JwtBearer](https://github.com/dotnet/aspnetcore) | MIT |
 
+## Portal typography
+
+- [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), SIL Open Font
+  License 1.1. The local Latin variable font is from
+  [Fontsource 5.2.8](https://www.npmjs.com/package/@fontsource-variable/hanken-grotesk/v/5.2.8).
+  See the [bundled license](src/PlaceContext.Host/wwwroot/fonts/hanken-grotesk/OFL.txt).
+
 ## Services orchestrated at deploy time (not linked, run as separate processes)
 
 | Component | License |

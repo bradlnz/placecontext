@@ -80,6 +80,10 @@
                     <div class="chat-welcome">
                         @if (!Vm.ChatOpen)
                         {
+							@if (Vm.Conversation.ProjectId == ProjectId && Vm.WorkflowActivity is { } activity)
+							{
+								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="activity" />
+							}
                             @if (!Vm.HasSelectedModel)
                             {
                                 <div class="dashboard-model-prompt">
@@ -652,6 +656,7 @@
                 _focusComposer = Vm.ApplyTaskHint(prompt);
             }
         }
+		if (!Vm.ChatOpen) await Vm.RefreshWorkflowActivityAsync(_chartRefresh.Token);
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -678,7 +683,10 @@
             while (await timer.WaitForNextTickAsync(ct))
                 await InvokeAsync(async () =>
                 {
-                    if (!Vm.ChatOpen || Vm.ExpandedDashboardChartId is not null) await Vm.RefreshDashboardChartsAsync(ct);
+					if (!Vm.ChatOpen)
+						await Vm.RefreshWorkflowActivityAsync(ct);
+					if (!Vm.ChatOpen || Vm.ExpandedDashboardChartId is not null)
+						await Vm.RefreshDashboardChartsAsync(ct);
                 });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

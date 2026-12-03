@@ -1,3 +1,17 @@
+@font-face {
+	font-family: "Hanken Grotesk";
+	src: url("fonts/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+.chains-page,
+.runs-body {
+	--font-sans: "Hanken Grotesk", Arial, Helvetica, sans-serif;
+	font-family: var(--font-sans);
+}
+
 .chains-page { width:100%; max-width:none; margin:0; padding:20px 24px 32px }
 .chains-head { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:18px }
 .chains-head h2 { margin:0; font-size:20px; font-weight:650 }
