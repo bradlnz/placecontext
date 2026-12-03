@@ -126,13 +126,12 @@
 	border-inline-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
 	border-bottom-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
 }
-.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Succeeded"]:only-child) { --run-stage-tone:var(--success) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Failed"]:only-child) { --run-stage-tone:var(--bad) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Partial"]:only-child) { --run-stage-tone:var(--warn) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) { --run-stage-tone:var(--canvas-accent) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step:only-child) {
-	--stage-accent:var(--run-stage-tone, var(--border-2));
-	background:var(--review-fill, color-mix(in srgb, var(--stage-accent) 20%, var(--card)));
+	--stage-accent:var(--run-stage-tone, var(--review-accent, var(--border-2)));
+	background:var(--review-fill, color-mix(in srgb, var(--run-stage-tone, var(--card)) 20%, var(--card)));
 	border-color:color-mix(in srgb, var(--stage-accent) 65%, var(--border));
 	border-top-color:var(--stage-accent);
 }
