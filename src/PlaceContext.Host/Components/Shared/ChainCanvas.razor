@@ -22,7 +22,7 @@
 
     <div class="canvas-viewport" @ref="_viewport" tabindex="0" role="region" aria-label="Workflow canvas. Scroll to see all steps.">
         <div class="canvas-pipeline">
-			@if (EntryPoints is not null && RunSteps is null && !ReadOnly)
+			@if (EntryPoints is not null && RunSteps is null)
 			{
 				@EntryPoints
 			}

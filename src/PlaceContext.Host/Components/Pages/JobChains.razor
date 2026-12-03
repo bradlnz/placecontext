@@ -13,6 +13,7 @@
 @using System.Text.Json
 @using PlaceContext.Host.Components.ViewModels
 @using PlaceContext.Host.Components.ViewModels.Helpers
+@using PlaceContext.Host.Workflows
 @inject JobChainsViewModel Vm
 
 @if (EditorDepth == 0)
@@ -105,28 +106,23 @@ else if (EditorDepth == 0)
                         <div class="workflow-canvas-actions @(Vm.IsRunsView && Vm.OpenRun is not null ? "workflow-canvas-run-actions" : null)">
                             @if (Vm.EditChainId.HasValue && Vm.Chains?.FirstOrDefault(chain => chain.Id == Vm.EditChainId) is { } canvasWorkflow)
                             {
-                                <button type="button" class="dcbtn primary workflow-run" title="Run the saved workflow" disabled="@Vm.IsRunningChain(canvasWorkflow.Id)" @onclick="() => Vm.RunChainAsync(canvasWorkflow)"><AppIcon Kind="play" /> @(Vm.IsRunningChain(canvasWorkflow.Id) ? "Running…" : "Run")</button>
+                                <button type="button" class="dcbtn primary workflow-run" title="Run the saved workflow" disabled="@Vm.IsRunningChain(canvasWorkflow.Id)" @onclick="() => RunWorkflowAsync(canvasWorkflow)"><AppIcon Kind="play" /> @(Vm.IsRunningChain(canvasWorkflow.Id) ? "Running…" : "Run")</button>
                             }
 							@if (!Vm.IsRunsView || Vm.OpenRun is null)
 							{
-								<button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
+								@if (Vm.EditChainId.HasValue)
+								{
+									<button type="button" class="dcbtn" aria-pressed="@(ShowStepEditing ? "true" : "false")" @onclick="ToggleStepEditing">@(ShowStepEditing ? "Done editing steps" : "Edit steps")</button>
+								}
+								@if (ShowStepEditing)
+								{
+									<button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
+								}
 								<button type="button" class="dcbtn" disabled="@(Vm.Saving || Vm.MarkupError is not null)" @onclick="SaveWorkflowAsync"><AppIcon Kind="save" /> @(Vm.Saving ? "Saving…" : "Save workflow")</button>
 							}
                         </div>
                         <button class="dcslide-x" aria-label="Close canvas" disabled="@Vm.Saving" @onclick="CloseWorkflowAsync"><AppIcon Kind="close" /></button>
                     </div>
-                    <nav class="dctabs workflow-view-tabs" aria-label="Workflow view" inert="@(Vm.ShowWorkflowAssistant || Vm.Saving)">
-						<button type="button" class="dctab @(Vm.IsCanvasView && !_showWorkflowYaml ? "active" : null)" aria-pressed="@(Vm.IsCanvasView && !_showWorkflowYaml ? "true" : "false")" @onclick='() => SetWorkflowViewAsync("canvas")'>Canvas</button>
-						<button type="button" class="dctab @(Vm.IsCanvasView && _showWorkflowYaml ? "active" : null)" aria-pressed="@(Vm.IsCanvasView && _showWorkflowYaml ? "true" : "false")" @onclick="ShowWorkflowYamlAsync">YAML</button>
-                        <button type="button" class="dctab @(Vm.IsDetailsView ? "active" : null)" aria-pressed="@(Vm.IsDetailsView ? "true" : "false")" @onclick="ShowWorkflowDetailsAsync">Details</button>
-                        @if (Vm.EditChainId.HasValue)
-                        {
-                            <button type="button" class="dctab @(Vm.IsRunsView ? "active" : null)" aria-pressed="@(Vm.IsRunsView ? "true" : "false")" @onclick='() => SetWorkflowViewAsync("runs")'>Runs<span class="n">@(Vm.ChainRuns?.Count ?? 0)</span></button>
-                            <AuthorizeView Policy="@Permission.TriggersManage">
-                                <button type="button" class="dctab @(Vm.IsSchedulesView ? "active" : null)" aria-pressed="@(Vm.IsSchedulesView ? "true" : "false")" @onclick='() => SetWorkflowViewAsync("schedules")'>Schedules</button>
-                            </AuthorizeView>
-                        }
-                    </nav>
                     @if (Vm.AssistantWorkflow is { } assistantWorkflow)
                     {
                         <WorkflowEditorAssistant @key="assistantWorkflow.Id" Workflow="assistantWorkflow" Visible="Vm.ShowWorkflowAssistant" OnClose="Vm.CloseWorkflowAssistant" OnChanged="Vm.RefreshAssistantWorkflowAsync" />
@@ -135,89 +131,84 @@ else if (EditorDepth == 0)
                     {
                         <p class="workflow-canvas-error" role="alert">@canvasError</p>
                     }
-					@if (Vm.MarkupError is not null && !(Vm.IsCanvasView && _showWorkflowYaml) && (!Vm.IsRunsView || Vm.OpenRun is null))
-					{
-						<div class="workflow-canvas-error workflow-yaml-recovery" inert="@Vm.ShowWorkflowAssistant">
-							<span role="status">Fix or reset the YAML draft to save this workflow.</span>
-							<button type="button" class="dcbtn" @onclick="ShowWorkflowYamlAsync">Review YAML</button>
-						</div>
-					}
 					<div class="dcmodal-body workflow-workspace" inert="@Vm.ShowWorkflowAssistant">
-						@if (!Vm.IsRunsView || Vm.OpenRun is null)
+						@if (!InspectingRun)
 						{
-							<section class="workflow-definition-graph" aria-label="Workflow graph">
-								<ChainCanvas OnEditCode="OpenCodeAsync" Stages="Vm.BuildCanvasStageViews()"
-									Workflows="@(Vm.Chains ?? [])"
-									OnAddBranch="Vm.OpenStepBranches" CanAddBranch="Vm.CanBranchStep" OnAddPathways="Vm.OpenStepPathways"
-									OnEditBranch="@(pair => Vm.OpenParallelBranch(pair.StageIndex, pair.BranchIndex))"
-									OnEditBranchActions="OpenParallelBranchActions"
-									OnDeleteBranch="@(pair => Vm.DeleteWorkflowBranch(pair.StageIndex, pair.BranchIndex))"
-									Jobs="@(Vm.Jobs ?? Array.Empty<JobView>())"
-									Gates="@Vm.BuildCanvasGates()"
-									OnAddGate="@(stageIndex => Vm.OpenStageNodePicker(stageIndex))"
-									OnEditGate="@(pair => Vm.OpenGateEditor(pair.StageIndex))"
-									OnEditFalsePath="@(index => Vm.OpenGateEditor(index, falsePath: true))"
-									OnRemoveGate="Vm.RemoveGate"
-									OnEditPolicy="Vm.OpenStepPolicy"
-									OnEditEmailAction="@(stageIndex => Vm.OpenEmailActionEditor(stageIndex))"
-									OnEditSmsAction="@(stageIndex => Vm.OpenSmsActionEditor(stageIndex))"
-									OnEditLoopAction="@(stageIndex => Vm.EditLoopAction(stageIndex))" OnEditRepeatAction="@(index => Vm.OpenRepeatAction(index))" OnEditScoringAction="@(index => Vm.OpenScoringAction(index, true))" OnEditQueryDataAction="@(index => Vm.OpenQueryDataAction(index, true))" OnEditSubWorkflowAction="@(index => Vm.OpenSubWorkflowAction(index, true))" OnEditParallelWorkflowAction="@(index => Vm.OpenParallelWorkflowAction(index, true))"
-									OnEditContainerAction="Vm.EditContainerAction" OnEditQemuAction="Vm.EditQemuAction"
-									OnAddPath="@(item => Vm.AddPath(item.StageIndex, item.JobId))"
-									OnMoveStage="@(move => Vm.MoveStageTo(move.SourceIndex, move.TargetIndex))"
-									OnMovePath="@(move => Vm.MovePath(move.SourceStage, move.SourceBranch, move.TargetStage))"
-									OnRemovePath="@(item => Vm.RemoveBranch(item.StageIndex, item.BranchIndex))"
-									OnRemoveStage="@(stageIndex => Vm.RemoveStage(stageIndex))">
-								<EntryPoints>
-									<WorkflowEntryPoints @key="Vm.EditChainId"
-										Workflow="@(Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId && workflow.ProjectId == ProjectId))" />
-								</EntryPoints>
-								</ChainCanvas>
-							</section>
+							<div class="workflow-split-top">
+								<WorkflowSplit Label="Resize workflow canvas and YAML">
+									<Left>
+										<section class="workflow-definition-graph" aria-label="Workflow graph">
+											<ChainCanvas ReadOnly="@(!ShowStepEditing)" OnEditCode="OpenCodeAsync" Stages="Vm.BuildCanvasStageViews()"
+												Workflows="@(Vm.Chains ?? [])"
+												OnAddBranch="Vm.OpenStepBranches" CanAddBranch="Vm.CanBranchStep" OnAddPathways="Vm.OpenStepPathways"
+												OnEditBranch="@(pair => Vm.OpenParallelBranch(pair.StageIndex, pair.BranchIndex))"
+												OnEditBranchActions="OpenParallelBranchActions"
+												OnDeleteBranch="@(pair => Vm.DeleteWorkflowBranch(pair.StageIndex, pair.BranchIndex))"
+												Jobs="@(Vm.Jobs ?? Array.Empty<JobView>())"
+												Gates="@Vm.BuildCanvasGates()"
+												OnAddGate="@(stageIndex => Vm.OpenStageNodePicker(stageIndex))"
+												OnEditGate="@(pair => Vm.OpenGateEditor(pair.StageIndex))"
+												OnEditFalsePath="@(index => Vm.OpenGateEditor(index, falsePath: true))"
+												OnRemoveGate="Vm.RemoveGate"
+												OnEditPolicy="Vm.OpenStepPolicy"
+												OnEditEmailAction="@(stageIndex => Vm.OpenEmailActionEditor(stageIndex))"
+												OnEditSmsAction="@(stageIndex => Vm.OpenSmsActionEditor(stageIndex))"
+												OnEditLoopAction="@(stageIndex => Vm.EditLoopAction(stageIndex))" OnEditRepeatAction="@(index => Vm.OpenRepeatAction(index))" OnEditScoringAction="@(index => Vm.OpenScoringAction(index, true))" OnEditQueryDataAction="@(index => Vm.OpenQueryDataAction(index, true))" OnEditSubWorkflowAction="@(index => Vm.OpenSubWorkflowAction(index, true))" OnEditParallelWorkflowAction="@(index => Vm.OpenParallelWorkflowAction(index, true))"
+												OnEditContainerAction="Vm.EditContainerAction" OnEditQemuAction="Vm.EditQemuAction"
+												OnAddPath="@(item => Vm.AddPath(item.StageIndex, item.JobId))"
+												OnMoveStage="@(move => Vm.MoveStageTo(move.SourceIndex, move.TargetIndex))"
+												OnMovePath="@(move => Vm.MovePath(move.SourceStage, move.SourceBranch, move.TargetStage))"
+												OnRemovePath="@(item => Vm.RemoveBranch(item.StageIndex, item.BranchIndex))"
+												OnRemoveStage="@(stageIndex => Vm.RemoveStage(stageIndex))">
+											<EntryPoints>
+												<WorkflowEntryPoints @key="Vm.EditChainId"
+													Workflow="@(Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId && workflow.ProjectId == ProjectId))" />
+											</EntryPoints>
+											</ChainCanvas>
+										</section>
+									</Left>
+									<Right>
+										<section class="workflow-markup" aria-label="Workflow YAML">
+											<h2 class="workflow-pane-title">Workflow YAML</h2>
+											@if (Vm.MarkupError is not null)
+											{
+												<div class="markup-toolbar"><button type="button" class="dcbtn" @onclick="Vm.ReloadMarkup">Reset YAML</button></div>
+												<p class="markup-error" role="alert">@Vm.MarkupError</p>
+											}
+											<div class="markup-editor" inert="@Vm.Saving">
+												<WorkflowInstructionsEditor @ref="_markupEditor" Value="@Vm.MarkupText" ValueChanged="OnWorkflowMarkupChanged" Language="yaml" FileName="workflow.yaml" Label="Workflow definition in YAML" />
+											</div>
+										</section>
+									</Right>
+								</WorkflowSplit>
+							</div>
+						<nav class="dctabs workflow-view-tabs" aria-label="Workflow view" inert="@(Vm.ShowWorkflowAssistant || Vm.Saving)">
+							<button type="button" class="dctab @((Vm.IsCanvasView || Vm.IsDetailsView) ? "active" : null)" aria-pressed="@((Vm.IsCanvasView || Vm.IsDetailsView) ? "true" : "false")" @onclick="ShowWorkflowDetailsAsync">Details</button>
+							@if (Vm.EditChainId.HasValue)
+							{
+								<button type="button" class="dctab @(Vm.IsRunsView ? "active" : null)" aria-pressed="@(Vm.IsRunsView ? "true" : "false")" @onclick='() => SetWorkflowViewAsync("runs")'>Runs<span class="n">@(Vm.ChainRuns?.Count ?? 0)</span></button>
+								<AuthorizeView Policy="@Permission.TriggersManage">
+									<button type="button" class="dctab @(Vm.IsSchedulesView ? "active" : null)" aria-pressed="@(Vm.IsSchedulesView ? "true" : "false")" @onclick='() => SetWorkflowViewAsync("schedules")'>Schedules</button>
+								</AuthorizeView>
+							}
+						</nav>
 						}
-						@if (Vm.IsCanvasView && _showWorkflowYaml)
-						{
-							<section class="workflow-markup" aria-label="Workflow YAML">
-								@if (Vm.MarkupError is not null)
-								{
-									<div class="markup-toolbar"><button type="button" class="dcbtn" @onclick="Vm.ReloadMarkup">Reset YAML</button></div>
-									<p class="markup-error" role="alert">@Vm.MarkupError</p>
-								}
-								<div class="markup-editor" inert="@Vm.Saving">
-									<WorkflowInstructionsEditor @ref="_markupEditor" Value="@Vm.MarkupText" ValueChanged="OnWorkflowMarkupChanged" Language="yaml" FileName="workflow.yaml" Label="Workflow definition in YAML" />
+						<div class="workflow-view-panel @(InspectingRun ? "workflow-execution-panel" : null)" role="region" aria-label="Workflow view details" tabindex="0">
+                        @if (Vm.IsCanvasView || Vm.IsDetailsView)
+                        {
+							<section class="workflow-details" aria-label="Workflow details">
+								<div class="workflow-details-grid">
+									<div class="dcfield">
+										<label for="workflow-name-@EditorDepth">Name <span class="req">*</span></label>
+										<input id="workflow-name-@EditorDepth" class="dcinput" @bind="Vm.EdName" aria-required="true" placeholder="Name your workflow" />
+									</div>
+									<div class="dcfield">
+										<label for="workflow-description-@EditorDepth">Description <span class="workflow-field-optional">Optional</span></label>
+										<textarea id="workflow-description-@EditorDepth" class="dcinput" rows="3" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
+									</div>
 								</div>
 							</section>
 						}
-						else if (!Vm.IsCanvasView)
-						{
-						<div class="workflow-view-panel @(Vm.IsRunsView && Vm.OpenRun is not null ? "workflow-execution-panel" : null)" role="region" aria-label="Workflow view details" tabindex="0">
-                        @if (Vm.IsDetailsView)
-                        {
-                            <div class="workflow-details">
-                                <header class="workflow-details-heading">
-                                    <span class="workflow-eyebrow">Overview</span>
-                                    <h2>Workflow details</h2>
-                                    <p>Give the workflow a name and description.</p>
-                                </header>
-                                <div class="workflow-details-grid">
-                                    <section class="workflow-details-card" aria-labelledby="workflow-general-@EditorDepth">
-                                        <div class="workflow-details-card-heading">
-                                            <h3 id="workflow-general-@EditorDepth">General</h3>
-                                            <p>A clear name and description help your team find and understand this workflow.</p>
-                                        </div>
-                                        <div class="dcfield">
-                                            <label for="workflow-name-@EditorDepth">Name <span class="req">*</span></label>
-                                            <input id="workflow-name-@EditorDepth" class="dcinput" @bind="Vm.EdName" aria-required="true" placeholder="Name your workflow" />
-                                        </div>
-                                        <div class="dcfield">
-                                            <label for="workflow-description-@EditorDepth">Description <span class="workflow-field-optional">Optional</span></label>
-                                            <textarea id="workflow-description-@EditorDepth" class="dcinput" rows="6" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
-                                        </div>
-                                        <p class="workflow-details-save-note">Changes are applied with Save workflow.</p>
-                                    </section>
-                                </div>
-                            </div>
-                        }
                         else if (Vm.IsSchedulesView && Vm.EditChainId is { } scheduledWorkflowId)
                         {
                             <AuthorizeView Policy="@Permission.TriggersManage">
@@ -335,14 +326,33 @@ else if (EditorDepth == 0)
                                     }
 
 									<div class="run-workspace">
-										<section class="running-steps-panel run-workspace-graph" aria-label="Workflow run graph">
-											<div class="running-steps-head">
-												<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
-												<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
-											</div>
-											<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
-													   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
-										</section>
+										<div class="workflow-split-top">
+											<WorkflowSplit Label="Resize run canvas and YAML">
+												<Left>
+												<section class="running-steps-panel run-workspace-graph" aria-label="Workflow run graph">
+													<div class="running-steps-head">
+														<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
+														<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
+													</div>
+													<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
+															   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
+												</section>
+												</Left>
+												<Right>
+													<section class="workflow-markup workflow-saved-markup" aria-label="Saved workflow YAML">
+														<h2 class="workflow-pane-title">Current definition <span>Read-only</span></h2>
+														@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
+														{
+															<RunOutput Value="@WorkflowMarkup.Write(savedWorkflow)" Language="yaml" Label="Current workflow definition in YAML" />
+														}
+														else
+														{
+															<p class="no-runs">The current definition is unavailable.</p>
+														}
+													</section>
+												</Right>
+											</WorkflowSplit>
+										</div>
 										<section class="run-workspace-inspector" aria-label="Run inspector">
 											<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
 												@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
@@ -592,7 +602,6 @@ else if (EditorDepth == 0)
                             </section>
                         }
 						</div>
-						}
                     </div>
                     @if (_codeJob is { } codeJob)
                     {
@@ -2006,26 +2015,34 @@ else if (EditorDepth == 0)
     [Parameter] public string? WorkflowRouteView { get; set; }
     [Parameter] public Guid? WorkflowRouteRunId { get; set; }
 
-	private bool _showWorkflowYaml;
-    private WorkflowInstructionsEditor? _markupEditor;
+	private bool _editWorkflowSteps;
+	private bool InspectingRun => Vm.IsRunsView && Vm.OpenRun is not null;
+	private bool ShowStepEditing => _editWorkflowSteps || Vm.EditChainId is null;
 
-	private async Task ShowWorkflowYamlAsync()
+	private async Task ToggleStepEditing()
 	{
-		if (!Vm.IsCanvasView) await SetWorkflowViewAsync("canvas");
-		_showWorkflowYaml = true;
+		await ReadWorkflowMarkupAsync();
+		_editWorkflowSteps = !_editWorkflowSteps;
 	}
+
+	private async Task RunWorkflowAsync(JobChainView workflow)
+	{
+		await ReadWorkflowMarkupAsync();
+		await Vm.RunChainAsync(workflow);
+	}
+
+    private WorkflowInstructionsEditor? _markupEditor;
 
     private async Task SetWorkflowViewAsync(string view)
     {
         await ReadWorkflowMarkupAsync();
-		_showWorkflowYaml = false;
         if (view == "runs") await Vm.ShowWorkflowRunsAsync();
         else Vm.SetEditorView(view);
     }
     private void OnWorkflowMarkupChanged(string yaml) => Vm.ApplyMarkup(yaml);
     private async Task ReadWorkflowMarkupAsync()
     {
-        if (Vm.IsCanvasView && _showWorkflowYaml && _markupEditor is not null) await _markupEditor.FlushChangesAsync();
+        if (Vm.ShowEditor && !InspectingRun && _markupEditor is not null) await _markupEditor.FlushChangesAsync();
     }
 
     private ElementReference _executionClose;
@@ -2214,7 +2231,7 @@ else if (EditorDepth == 0)
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Vm.ShowEditor && Vm.IsCanvasView) Vm.SyncMarkupFromCanvas();
+        if (Vm.ShowEditor && !InspectingRun) Vm.SyncMarkupFromCanvas();
         if (_focusExecution && Vm.ExecutionStep is not null)
         {
             _focusExecution = false;
@@ -2254,7 +2271,7 @@ else if (EditorDepth == 0)
     {
         if (await CloseCodeAsync())
         {
-			_showWorkflowYaml = false;
+			_editWorkflowSteps = false;
             Vm.CloseEditor();
             await OnClose.InvokeAsync();
         }
@@ -2265,7 +2282,6 @@ else if (EditorDepth == 0)
         if (await CloseCodeAsync())
         {
             await ReadWorkflowMarkupAsync();
-			_showWorkflowYaml = false;
             Vm.ShowWorkflowDetails();
         }
     }
@@ -2288,7 +2304,6 @@ else if (EditorDepth == 0)
     private async Task CompleteWorkflowSaveAsync()
     {
         if (Vm.ShowEditor) return;
-		_showWorkflowYaml = false;
         if (Vm.EditChainId is { } id) await OnSaved.InvokeAsync(id);
         await OnClose.InvokeAsync();
     }
@@ -2299,7 +2314,9 @@ else if (EditorDepth == 0)
         if (Vm.Embedded && _embeddedLoaded && _loadedEmbeddedWorkflowId == WorkflowRouteId) return;
         _embeddedLoaded = true;
 		if (_loadedEmbeddedWorkflowId != WorkflowRouteId || Vm.ProjectId != ProjectId)
-			_showWorkflowYaml = false;
+		{
+			_editWorkflowSteps = false;
+		}
         _loadedEmbeddedWorkflowId = WorkflowRouteId;
         await Vm.LoadPageAsync(ProjectId, WorkflowRouteId, WorkflowRouteRunId, WorkflowRouteView);
         if (Vm.Embedded && WorkflowRouteId is null) Vm.NewChain(InitialName, InitialStages);

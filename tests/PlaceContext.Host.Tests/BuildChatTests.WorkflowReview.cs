@@ -62,9 +62,10 @@ public sealed partial class BuildChatTests
             var rendered = await renderer.RenderComponentAsync<CascadingValue<Task<AuthenticationState>>>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Value"] = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity("test")))), ["ChildContent"] = content }));
             var workspace = rendered.ToHtmlString();
             Assert.Contains("aria-label=\"Workflow canvas\"", workspace);
-            Assert.Contains("aria-label=\"Workflow graph\"", workspace);
-            Assert.Contains(">YAML</button>", workspace);
-            Assert.DoesNotContain("aria-label=\"Workflow YAML\"", workspace);
+            var graph = workspace.IndexOf("aria-label=\"Workflow graph\"", StringComparison.Ordinal);
+            var yaml = workspace.IndexOf("aria-label=\"Workflow YAML\"", StringComparison.Ordinal);
+            var tabs = workspace.IndexOf("aria-label=\"Workflow view\"", StringComparison.Ordinal);
+            Assert.True(graph >= 0 && graph < yaml && yaml < tabs);
             Assert.Contains("aria-label=\"Workflow entry points\"", workspace);
             Assert.Contains("Use Run to start", workspace);
             Assert.True(editor.Embedded);
