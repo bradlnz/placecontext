@@ -41,9 +41,8 @@ public sealed class WorkflowRunArtifactTabGateTests
 		var next = renderer.Dispatcher.InvokeAsync(() => renderer.Render(root, Guid.NewGuid(), Authentication(), "denied"));
 		var latest = await policy.NextCheck();
 		latest.SetResult(AuthorizationResult.Failed());
-		await next.WaitAsync(TimeSpan.FromSeconds(5));
 		stale.SetResult(AuthorizationResult.Success());
-		await pending.WaitAsync(TimeSpan.FromSeconds(5));
+		await Task.WhenAll(pending, next).WaitAsync(TimeSpan.FromSeconds(5));
 		Assert.Null(await renderer.Dispatcher.InvokeAsync(() => renderer.TabContent));
 	}
 
