@@ -3023,6 +3023,7 @@ public sealed partial class BuildChatTests
         public string? DataError;
         public int Commands;
         public ChainRunView? Run;
+		public IReadOnlyList<WorkflowActivityView> Activity = [];
         public JobChainView? Workflow;
         public JobRunDetailView? JobRun;
         public IReadOnlyList<JobView> Jobs = [];
@@ -3062,6 +3063,7 @@ public sealed partial class BuildChatTests
                 ListJobChainsQuery => Workflow is null ? Array.Empty<JobChainView>() : new[] { Workflow },
                 ListTriggersQuery => Array.Empty<TriggerView>(),
                 ListChainRunsQuery => Array.Empty<ChainRunView>(),
+				ListWorkflowActivityQuery activity when activity.ProjectId == projectId => Activity,
                 GetChainRunQuery => Run!,
                 GetJobRunQuery => JobRun!,
                 ListRunArtifactsQuery artifactQuery => Artifacts.Where(a => a.RunId == artifactQuery.RunId).ToArray(),

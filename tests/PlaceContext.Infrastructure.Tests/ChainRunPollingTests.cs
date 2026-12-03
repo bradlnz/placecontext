@@ -86,6 +86,36 @@ public sealed class ChainRunPollingTests
             var paused = Assert.Single(await runs.PollForChainAsync(chain.Id, 1, Revisions(evidence)));
             Assert.Equal(ChainRunStatus.AwaitingInput, paused.Run!.Status);
             Assert.Equal("{}", paused.Run.InputRequestJson);
+
+			commands.Sql.Clear();
+			var active = Assert.Single(await runs.ListProjectActivityAsync(chain.ProjectId, includeInput: false));
+			Assert.Equal(older.Id, active.RunId);
+			Assert.DoesNotContain("InputRequest", Assert.Single(commands.Sql));
+			var activity = await runs.ListProjectActivityAsync(chain.ProjectId, includeInput: true);
+			Assert.Equal(new[] { older.Id, recent.Id }, activity.Select(row => row.RunId));
+			Assert.Equal("{}", activity.Single(row => row.RunId == recent.Id).InputRequestJson);
+			Assert.Empty(await runs.ListProjectActivityAsync(Guid.NewGuid(), includeInput: true));
+			Assert.Equal(foreign.Id, Assert.Single(await otherRuns.ListProjectActivityAsync(chain.ProjectId, includeInput: true)).RunId);
+
+			var user = new AgentWorkflows.AgentTestUser();
+			await using var member = new AppDbContext(options, tenant, user);
+			var memberRuns = new EfChainRunRepository(member, new FakeDataEncryptor());
+			await owner.Database.ExecuteSqlInterpolatedAsync($"""
+				INSERT INTO projects ("Id", "TenantId") VALUES ({chain.ProjectId}, {tenant.TenantId});
+				INSERT INTO users ("Id", "TenantId", "Role", "AssignedProjectIds")
+				VALUES ({user.UserId}, {tenant.TenantId}, 'Member', {new[] { Guid.NewGuid() }});
+				""");
+			await Assert.ThrowsAsync<UnauthorizedAccessException>(() => memberRuns.ListProjectActivityAsync(chain.ProjectId, includeInput: true));
+			await owner.Database.ExecuteSqlInterpolatedAsync($"""
+				UPDATE users SET "AssignedProjectIds" = {new[] { chain.ProjectId }} WHERE "Id" = {user.UserId};
+				""");
+			Assert.Equal(2, (await memberRuns.ListProjectActivityAsync(chain.ProjectId, includeInput: true)).Count);
+			Assert.All(commands.Sql, sql =>
+			{
+				Assert.DoesNotContain("StepsJson", sql);
+				Assert.DoesNotContain("FinalOutput", sql);
+				Assert.DoesNotContain("ContinuationOverrides", sql);
+			});
             await worker.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE chain_runs SET "Status" = 'Cancelled', "InputRequest" = NULL WHERE "Id" = {recent.Id}
                 """);

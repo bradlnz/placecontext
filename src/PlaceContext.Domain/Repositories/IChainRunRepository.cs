@@ -1,4 +1,5 @@
 using PlaceContext.Domain.Entities;
+using PlaceContext.Domain.ValueObjects;
 
 namespace PlaceContext.Domain.Repositories;
 
@@ -17,6 +18,9 @@ public interface IChainRunRepository
         Guid chainId, int take, IReadOnlyDictionary<Guid, string> knownRevisions, CancellationToken ct = default)
         => (await ListForChainAsync(chainId, take, ct))
             .Select(run => new ChainRunPollSnapshot(run.Id, null, run)).ToArray();
+
+	/// <summary>Bounded metadata for active runs and, when authorized, pending input candidates.</summary>
+	Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default);
 
     /// <summary>The most recent chain runs across every chain and project (tenant-scoped), newest
     /// first — the cross-project Observability/Cluster chain lens.</summary>

@@ -1,0 +1,51 @@
+@using PlaceContext.Application.Dtos
+@using PlaceContext.Domain.ValueObjects
+
+<div class="dashboard-workflow-activity" aria-label="Workflow activity">
+	<section aria-label="Needs your attention">
+		<h2>Needs your attention</h2>
+		@if (!Runs.Any(run => run.Status == ChainRunStatus.AwaitingInput))
+		{
+			<p>No pending responses in the recent runs checked.</p>
+		}
+		else
+		{
+			<ul>
+				@foreach (var run in Runs.Where(run => run.Status == ChainRunStatus.AwaitingInput))
+				{
+					<li @key="run.RunId">
+						<div><strong>@run.WorkflowName</strong><p>@run.Question</p></div>
+						<a class="dcbtn primary" href="@RunHref(run)" aria-label="@($"Review and respond: {run.WorkflowName}")">Review and respond</a>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+
+	<section aria-label="In progress">
+		<h2>In progress</h2>
+		@if (!Runs.Any(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting))
+		{
+			<p>No workflow runs in progress.</p>
+		}
+		else
+		{
+			<ul>
+				@foreach (var run in Runs.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting))
+				{
+					<li @key="run.RunId">
+						<div><strong>@run.WorkflowName</strong><p>@run.Status</p></div>
+						<a class="dcbtn" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run</a>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+</div>
+
+@code {
+	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
+	[Parameter, EditorRequired] public IReadOnlyList<WorkflowActivityView> Runs { get; set; } = [];
+
+	private string RunHref(WorkflowActivityView run) => $"/project/{ProjectId}/dashboard/runs/{run.RunId}";
+}
