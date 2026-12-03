@@ -37,8 +37,8 @@
 	{ <p role="alert">@previewError</p> }
 	else if (Vm.SelectedRunArtifact is { } selected)
 	{
-		<div class="run-artifact-selection" tabindex="-1" @ref="_preview" @key="selected.Id">
-			<header><h4>@selected.Title</h4><button class="dcbtn" @onclick="Vm.CloseRunArtifactPreview">Close preview</button></header>
+		<div class="run-artifact-selection" @key="selected.Id">
+			<header><h4 tabindex="-1" @ref="_previewHeading">@selected.Title</h4><button class="dcbtn" @onclick="Vm.CloseRunArtifactPreview">Close preview</button></header>
 			<ArtifactPreview Artifact="selected" Json="@Vm.RunArtifactJson" JsonError="@Vm.RunArtifactJsonError" JsonTruncated="@Vm.RunArtifactJsonTruncated" />
 		</div>
 	}
@@ -48,7 +48,7 @@
 	[Parameter, EditorRequired] public JobChainsViewModel Vm { get; set; } = null!;
 	[Parameter] public EventCallback OnPreviewRequested { get; set; }
 
-	private ElementReference _preview;
+	private ElementReference _previewHeading;
 	private Guid? _focusPreviewId;
 
 	private async Task OpenPreviewAsync(Guid id)
@@ -63,7 +63,7 @@
 		if (_focusPreviewId is { } target && !Vm.RunArtifactPreviewLoading && Vm.SelectedRunArtifact?.Id == target)
 		{
 			_focusPreviewId = null;
-			await _preview.FocusAsync();
+			await _previewHeading.FocusAsync();
 		}
 	}
 }
