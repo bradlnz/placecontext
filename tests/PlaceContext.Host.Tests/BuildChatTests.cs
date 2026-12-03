@@ -37,6 +37,36 @@ namespace PlaceContext.Host.Tests;
 
 public sealed partial class BuildChatTests
 {
+	[Fact]
+	public async Task Dashboard_can_be_removed_while_its_initial_load_is_pending()
+	{
+		await using var fixture = new Fixture();
+		await fixture.SeedAsync();
+		var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var allowShare = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		fixture.Permissions.CheckOverride = permission =>
+		{
+			if (permission != Permission.ArtifactsShare) return null;
+			lookupStarted.TrySetResult();
+			return allowShare.Task;
+		};
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(), fixture.Service, fixture.Permissions);
+		await using var services = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+		var loading = renderer.Dispatcher.InvokeAsync(async () =>
+		{
+			var page = renderer.BeginRenderingComponent<PlaceContext.Host.Components.Pages.BuildChat>(
+				ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }));
+			await page.QuiescenceTask;
+		});
+		await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+		await renderer.DisposeAsync();
+		allowShare.SetResult(true);
+		await loading.WaitAsync(TimeSpan.FromSeconds(5));
+		Assert.Equal(Guid.Empty, vm.Conversation.ProjectId);
+	}
+
     private static IServiceCollection PageServices(BuildChatViewModel vm) =>
         new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton<IJSRuntime, NoJs>()
             .AddTransient<ChainPipelineViewModel>().AddTransient<ChainCanvasViewModel>()
@@ -3153,7 +3183,8 @@ public sealed partial class BuildChatTests
     {
         public bool Allowed = true;
         public string? Denied;
-        public Task<bool> HasAsync(string permission, CancellationToken ct = default) => Task.FromResult(Allowed && permission != Denied);
+		public Func<string, Task<bool>?>? CheckOverride;
+        public Task<bool> HasAsync(string permission, CancellationToken ct = default) => CheckOverride?.Invoke(permission) ?? Task.FromResult(Allowed && permission != Denied);
         public Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(Allowed ? Permission.All.ToHashSet() : new HashSet<string>());
         public Task<IReadOnlySet<string>> GetEffectivePermissionsForUserAsync(Guid userId, string roleName, CancellationToken ct = default) => GetEffectivePermissionsAsync(ct);
     }

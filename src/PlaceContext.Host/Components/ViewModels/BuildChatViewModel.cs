@@ -177,6 +177,7 @@ public sealed partial class BuildChatViewModel(IBuildChatStore store, IModelConn
             Dashboard = await store.GetSettingsAsync(projectId);
             ProjectAgents = projectAgents is null ? [] : (await projectAgents.GetAsync(projectId)).Agents;
             CanShareDemo = await permissions.HasAsync(PlaceContext.Application.Access.Models.Permission.ArtifactsShare);
+			if (_disposed) return;
             SelectDefaultModel();
             var active = Conversations.FirstOrDefault(x => x.Status is BuildRunStatus.Queued or BuildRunStatus.Running);
             async Task LoadConversationAsync()
@@ -214,6 +215,7 @@ public sealed partial class BuildChatViewModel(IBuildChatStore store, IModelConn
             Loading = false;
             NotifyStateChanged();
         }
+		if (_disposed) return;
         // Live chart queries must not hold the session behind the loading screen.
         _ = RefreshDashboardChartsAsync();
         SubscribeToConversation();
