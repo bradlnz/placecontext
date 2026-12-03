@@ -633,7 +633,6 @@
 .query-title h3 { margin: 0; color: var(--text); font-size: 16px; }
 .query-title p { margin: 4px 0 0; color: var(--text-3); font-size: 12px; }
 .log-query-panel label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
-.log-query-panel label span { color: var(--text-3); font-weight: 400; }
 .query-editor { width: 100%; resize: vertical; font: 13px/1.65 var(--font-mono); background: var(--bg); }
 .query-actions, .query-examples { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .query-actions { justify-content: space-between; }

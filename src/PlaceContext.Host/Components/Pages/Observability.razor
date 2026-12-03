@@ -64,7 +64,7 @@ else
             <section class="dccard log-query-panel" aria-label="Log query">
                 <div class="query-title"><AppIcon Kind="logs" /><div><h3>Explore logs</h3><p>Explore events, analyze JSON fields, and summarize patterns across jobs and services.</p></div></div>
                 <form @onsubmit="Vm.QueryLogsAsync" @onsubmit:preventDefault>
-                    <label id="log-query-label">Query <span>Log analytics pipeline · Monaco editor</span></label>
+                    <label id="log-query-label">Query</label>
                     <div id="@ObservabilityViewModel.LogEditorId" class="query-editor" aria-labelledby="log-query-label" aria-describedby="log-query-help"></div>
                     <div class="query-actions">
                         <span>Latest 100 runs · up to 2,000 events per run · displays 500 matches</span>
