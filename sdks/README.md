@@ -140,7 +140,8 @@ Jev and automatic agent execution do not wait for an external response and canno
 Apps declaring response deadlines send manifest version 4. Upgrade all API replicas and workflow executors before syncing these apps; drain timed runs before rolling back. Apps without deadlines still send versions 1–3 as appropriate.
 ## Define workflow queues in code
 
-All six SDKs emit the same queue contract. Target a workflow by its stable code key and
+All six SDKs emit the same queue contract. Use the versions listed in [Packages](#packages)
+for these examples. Target a workflow by its stable code key and
 sync the package with a server supporting manifest v5 or later and a credential that can
 manage workflow queues. Queues start disabled unless explicitly enabled. Message TTL is
 the time the message may wait for dispatch, not the workflow's run deadline.
@@ -236,11 +237,20 @@ Connected jobs can read [approved named queries in the current project](../docs/
 
 ## Packages
 
-Install [.NET 0.4.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.4.0),
-[Ruby 0.4.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.4.0),
-[Python 0.3.0 from PyPI](https://pypi.org/project/placecontext/0.3.0/), or
-[Rust 0.2.0 from crates.io](https://crates.io/crates/placecontext-sdk/0.2.0).
-The remaining SDKs can be built and installed locally.
+Install [.NET 0.5.0 from NuGet.org](https://www.nuget.org/packages/PlaceContext.Sdk/0.5.0),
+[Ruby 0.5.0 from RubyGems](https://rubygems.org/gems/placecontext/versions/0.5.0),
+[Python 0.4.0 from PyPI](https://pypi.org/project/placecontext/0.4.0/), or
+[Rust 0.3.0 from crates.io](https://crates.io/crates/placecontext-sdk/0.3.0).
+For Node.js and Java, use the local build and install instructions below.
+
+```sh
+# Published packages (choose your language)
+dotnet add package PlaceContext.Sdk --version 0.5.0 --source https://api.nuget.org/v3/index.json
+python -m pip install placecontext==0.4.0
+gem install placecontext --version 0.5.0
+cargo add 'placecontext-sdk@=0.3.0'
+```
+
 Maintainers: see the dedicated release guides for [.NET / NuGet](dotnet/RELEASING.md), [Python / PyPI](python/RELEASING.md) and [Ruby / RubyGems](ruby/RELEASING.md). SDK release tags are separate from server release tags.
 
 | Runtime | Package manager / package | Configuration |
@@ -264,28 +274,23 @@ python3 sdks/pack.py
 Artifacts and SHA-256 checksums appear under `sdks/dist`. The script never publishes. Java includes binary, sources, Javadoc and a POM in Maven repository layout.
 
 ```sh
-# .NET: install the published package from NuGet.org
-dotnet add package PlaceContext.Sdk --version 0.4.0 --source https://api.nuget.org/v3/index.json
-```
-
-```sh
 # Local package installation examples
-pip install sdks/dist/pypi/placecontext-0.3.0-py3-none-any.whl
-npm install ./sdks/dist/npm/placecontext-sdk-0.3.0.tgz
-gem install --local sdks/dist/rubygems/placecontext-0.4.0.gem
-dotnet add package PlaceContext.Sdk --version 0.4.0 --source /absolute/path/to/sdks/dist/nuget
+pip install sdks/dist/pypi/placecontext-0.4.0-py3-none-any.whl
+npm install ./sdks/dist/npm/placecontext-sdk-0.4.0.tgz
+gem install --local sdks/dist/rubygems/placecontext-0.5.0.gem
+dotnet add package PlaceContext.Sdk --version 0.5.0 --source /absolute/path/to/sdks/dist/nuget
 ```
 
 For Java, add the `file:///absolute/path/to/sdks/dist/maven` repository alongside Maven Central (for Gson), then use the dependency in Maven or Gradle:
 
 ```xml
 <dependency>
-  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.3.0</version>
+  <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.4.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.placecontext:placecontext-sdk:0.3.0'
+implementation 'io.placecontext:placecontext-sdk:0.4.0'
 ```
 
 ## Invoke paths and cancel runs
