@@ -4,6 +4,7 @@ using PlaceContext.Application.Access;
 using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
+using PlaceContext.Host.Components.Models;
 using PlaceContext.Host.Components.ViewModels;
 
 namespace PlaceContext.Host.Tests;
@@ -106,6 +107,33 @@ public sealed class WorkflowRouteTests
         Assert.Equal(0, vm.RunsAwaitingInput);
     }
 
+	[Fact]
+	public async Task Run_workspace_keeps_its_tab_through_refresh_and_only_navigates_when_a_history_run_is_opened()
+	{
+		var chain = Chain();
+		var run = Run(chain) with { FinalOutput = "{}" };
+		var older = Run(chain) with { StartedAt = run.StartedAt.AddMinutes(-1) };
+		var store = new Dispatcher(chain, run) { OlderRun = older };
+		var navigation = new Navigation($"{Path(chain)}/runs/{run.Id}");
+		var vm = new JobChainsViewModel(new PlaceContextService(store, null!, null!, null!), null!, new Permissions(), navigation);
+
+		await vm.LoadPageAsync(chain.ProjectId, chain.Id, run.Id, "runs");
+		await vm.SelectRunTabAsync(WorkflowRunTab.Outputs);
+		store.Run = run with { FinalOutput = """{"changed":true}""" };
+		store.Revision = "2";
+		await vm.SwitchToRunsTabAsync();
+		Assert.Equal(WorkflowRunTab.Outputs, vm.RunTab);
+		Assert.Equal(run.Id, vm.OpenRun?.Id);
+		Assert.Empty(navigation.Visits);
+
+		await vm.SelectRunTabAsync(WorkflowRunTab.History);
+		Assert.Equal(new[] { run.Id, older.Id }, vm.RecentWorkflowRuns.Select(item => item.Id));
+		Assert.Equal(run.Id, vm.OpenRun?.Id);
+		await vm.OpenChainRunAsync(older);
+		Assert.Equal(WorkflowRunTab.Overview, vm.RunTab);
+		Assert.Equal($"{Path(chain)}/runs/{older.Id}", Assert.Single(navigation.Visits));
+	}
+
     private static string Path(JobChainView chain) => $"/project/{chain.ProjectId}/workflows/{chain.Id}";
 
     [Fact]
@@ -182,6 +210,7 @@ public sealed class WorkflowRouteTests
     private sealed class Dispatcher(JobChainView chain, ChainRunView? run) : IDispatcher
     {
         public ChainRunView? Run { get; set; } = run;
+		public ChainRunView? OlderRun { get; init; }
         public string Revision { get; set; } = "1";
         public int DetailReads { get; private set; }
 
@@ -191,12 +220,16 @@ public sealed class WorkflowRouteTests
             {
                 return [];
             }
-            if (query.KnownRevisions.TryGetValue(snapshot.Id, out var known) && known == Revision)
-            {
-                return [new(snapshot.Id, Revision, null)];
-            }
-            DetailReads++;
-            return [new(snapshot.Id, Revision, snapshot)];
+			ChainRunPollView Materialize(ChainRunView item, string revision)
+			{
+				if (query.KnownRevisions.TryGetValue(item.Id, out var known) && known == revision)
+					return new(item.Id, revision, null);
+				DetailReads++;
+				return new(item.Id, revision, item);
+			}
+
+			var recent = Materialize(snapshot, Revision);
+			return OlderRun is { } older ? [recent, Materialize(older, "older")] : [recent];
         }
 
         public Task<T> Send<T>(ICommand<T> command, CancellationToken ct = default) => throw new NotSupportedException();

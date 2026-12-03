@@ -79,6 +79,9 @@ public sealed class WorkflowAgentActivityTests
         {
             await vm.OpenChainRunAsync(run);
             Assert.Equal("Running", Assert.Single(vm.LogSteps).Status);
+			Assert.Null(vm.SelectedStepRunId);
+			Assert.Null(vm.StepRunDetail);
+			await vm.SelectRunTabAsync(PlaceContext.Host.Components.Models.WorkflowRunTab.Logs);
             Assert.Equal(child.Id, vm.SelectedStepRunId);
             Assert.Equal(child, vm.StepRunDetail);
         }
@@ -104,7 +107,7 @@ public sealed class WorkflowAgentActivityTests
         Assert.Empty(vm.ExecutionLogSteps);
         Assert.Null(vm.StepRunDetail);
         Assert.Null(vm.SelectedStepRunId);
-        vm.CloseExecutionStep();
+        await vm.CloseExecutionStepAsync();
         Assert.Null(vm.ExecutionStep);
         Assert.Equal(run, vm.OpenRun);
     }

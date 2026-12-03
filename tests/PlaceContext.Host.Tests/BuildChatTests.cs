@@ -3027,6 +3027,7 @@ public sealed partial class BuildChatTests
         public JobRunDetailView? JobRun;
         public IReadOnlyList<JobView> Jobs = [];
         public IReadOnlyList<RunArtifactLinkView> Artifacts = [];
+		public int ArtifactReads;
         public IReadOnlyList<ArtifactFileView> ProjectArtifacts = [];
         public TaskCompletionSource<ChainRunView?>? PendingRun;
         public TaskCompletionSource<IReadOnlyList<JobChainView>>? PendingWorkflows;
@@ -3049,6 +3050,8 @@ public sealed partial class BuildChatTests
             {
                 return (TResult)(object)await PendingWorkflows.Task;
             }
+			if (query is ListRunArtifactsQuery)
+				ArtifactReads++;
             if (query is GetChainRunQuery && PendingRun is not null)
             {
                 return (TResult)(object)(await PendingRun.Task)!;

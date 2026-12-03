@@ -260,10 +260,6 @@ else if (EditorDepth == 0)
                                         }
                                     </div>
 
-                                    <div class="workflow-run-split">
-                                    <WorkflowSplit Label="Resize run pipeline and output">
-                                    <Left>
-                                    <div class="run-pipeline-pane">
                                     <ExecutionApprovalPanel @key="Vm.OpenRun.Id" ProjectId="Vm.ProjectId" RunIds="@(new[] { Vm.OpenRun.Id }.Concat(Vm.OpenRun.Steps.Select(s => s.RunId).OfType<Guid>()).ToArray())" />
 
                                     @if (Vm.OpenRun.InputRequest is { } inputRequest)
@@ -281,74 +277,137 @@ else if (EditorDepth == 0)
                                         }
                                     }
 
-                                    <div class="running-steps-panel">
-                                        <div class="running-steps-head">
-                                            <span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
-                                            <span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
-                                        </div>
-                                    <ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
-                                                   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
-                                    </div>
+									<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
+										@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
+										{
+											@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
+											{
+												<AuthorizeView Policy="@Permission.ArtifactsView">
+													<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+												</AuthorizeView>
+											}
+											else if (Vm.HasRunTab(tab))
+											{
+												<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+											}
+										}
+									</nav>
 
-                                    </div>
-                                    </Left>
-                                    <Right>
-                                    <section class="run-output-pane" aria-label="Pipeline output">
-                                    @if (Vm.ContextRows.Count > 0)
-                                    {
-                                        <details class="chain-context-panel run-detail-fold">
-                                            <summary>Accumulated workflow context</summary>
-                                            <div class="chain-context-scroll">
-                                                <table class="chain-context-table">
-                                                    <thead>
-                                                        <tr>
-                                                            <th class="chain-context-cell chain-context-path">Field</th>
-                                                            <th class="chain-context-cell">Value</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach (var row in Vm.ContextRows)
-                                                        {
-                                                            var isJson = IsJsonLike(row.Value);
-                                                            <tr>
-                                                                <td class="chain-context-cell chain-context-path"><code>@row.Path</code></td>
-                                                                <td class="chain-context-cell">
-                                                                    @if (isJson)
-                                                                    {
-                                                                        <button class="dcbtn btn-2-8 json-view-button"
-                                                                                @onclick="@(() => OpenChainContextJson(row.Path, row.Value))">
-                                                                            View JSON
-                                                                        </button>
-                                                                        <span class="chain-context-preview">@GetJsonPreview(row.Value)</span>
-                                                                    }
-                                                                    else
-                                                                    {
-                                                                        <code class="chain-context-value">@row.Value</code>
-                                                                    }
-                                                                </td>
-                                                            </tr>
-                                                        }
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </details>
-                                    }
+									<div class="run-workspace-panel" @key="(Vm.OpenRun.Id, Vm.RunTab)">
+										@switch (Vm.RunTab)
+										{
+											case WorkflowRunTab.Overview:
+												<div class="running-steps-panel">
+													<div class="running-steps-head">
+														<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
+														<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
+													</div>
+													<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
+															   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
+												</div>
+												break;
+											case WorkflowRunTab.Timeline:
+												<section class="run-workspace-timeline" aria-label="Run timeline">
+													<ol class="run-workspace-list">
+														@foreach (var step in Vm.OpenRun.Steps.OrderBy(step => step.StartedAt ?? DateTimeOffset.MaxValue).ThenBy(step => step.Index))
+														{
+															<li @key="step.Index">
+																<strong>@step.JobName</strong>
+																<span>@step.Status</span>
+																<span>@(step.StartedAt is { } started ? Vm.Presentation.DateTime(started) : "Not started")
+																	@if (step.StartedAt is { } start && step.FinishedAt is { } finish)
+																	{ <text> · @Vm.Presentation.Duration(start, finish)</text> }
+																</span>
+															</li>
+														}
+													</ol>
+												</section>
+												break;
+											case WorkflowRunTab.Logs:
+												<WorkflowRunLogPanel Vm="Vm" Steps="Vm.LogSteps" />
+												break;
+											case WorkflowRunTab.Outputs:
+												<section class="run-output-pane" aria-label="Run outputs">
+												@if (Vm.ContextRows.Count > 0)
+												{
+													<details class="chain-context-panel run-detail-fold">
+														<summary>Accumulated workflow context</summary>
+														<div class="chain-context-scroll">
+															<table class="chain-context-table">
+																<thead>
+																	<tr>
+																		<th class="chain-context-cell chain-context-path">Field</th>
+																		<th class="chain-context-cell">Value</th>
+																	</tr>
+																</thead>
+																<tbody>
+																	@foreach (var row in Vm.ContextRows)
+																	{
+																		var isJson = IsJsonLike(row.Value);
+																		<tr>
+																			<td class="chain-context-cell chain-context-path"><code>@row.Path</code></td>
+																			<td class="chain-context-cell">
+																				@if (isJson)
+																				{
+																					<button class="dcbtn btn-2-8 json-view-button"
+																							@onclick="@(() => OpenChainContextJson(row.Path, row.Value))">
+																						View JSON
+																					</button>
+																					<span class="chain-context-preview">@GetJsonPreview(row.Value)</span>
+																				}
+																				else
+																				{
+																					<code class="chain-context-value">@row.Value</code>
+																				}
+																			</td>
+																		</tr>
+																	}
+																</tbody>
+															</table>
+														</div>
+													</details>
+												}
 
-                                    @if (Vm.OpenRun.FinalOutput is { Length: > 0 })
-                                    {
-                                        <div class="pipeline-output-editor">
-                                            <div class="out-label">Pipeline output</div>
-                                            <RunOutput Value="@(Vm.Presentation.Json(Vm.OpenRun.FinalOutput))" />
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <p class="output-waiting">No pipeline output yet.</p>
-                                    }
-                                    </section>
-                                    </Right>
-                                    </WorkflowSplit>
-                                    </div>
+												@if (Vm.OpenRun.FinalOutput is { Length: > 0 })
+												{
+													<div class="pipeline-output-editor">
+														<div class="out-label">Pipeline output</div>
+														<RunOutput Value="@(Vm.Presentation.Json(Vm.OpenRun.FinalOutput))" />
+													</div>
+												}
+													@foreach (var outputStep in Vm.OpenRun.Steps.Where(step => !string.IsNullOrEmpty(step.Output)))
+													{
+														<RunOutputDisclosure @key="outputStep.Index" CssClass="chain-context-panel run-detail-fold">
+															<Summary>@outputStep.JobName</Summary>
+															<ChildContent><RunOutput Value="@(Vm.Presentation.Json(outputStep.Output!))" Label="Step output" /></ChildContent>
+														</RunOutputDisclosure>
+													}
+												</section>
+												break;
+											case WorkflowRunTab.Artifacts:
+												<AuthorizeView Policy="@Permission.ArtifactsView">
+													<WorkflowRunArtifacts Vm="Vm" />
+												</AuthorizeView>
+												break;
+											case WorkflowRunTab.History:
+												<section aria-label="Recent workflow runs">
+													<ol class="run-workspace-list">
+														@foreach (var item in Vm.RecentWorkflowRuns)
+														{
+															<li @key="item.Id">
+																<strong>@Vm.Presentation.DateTime(item.StartedAt)</strong>
+																<span>@item.Status</span>
+																@if (item.Id == Vm.OpenRun.Id)
+																{ <span>Current run</span> }
+																else
+																{ <button class="dcbtn" @onclick="() => Vm.OpenChainRunAsync(item)">Open run</button> }
+															</li>
+														}
+													</ol>
+												</section>
+												break;
+										}
+									</div>
                                 }
                             </div>
                         }
@@ -516,8 +575,8 @@ else if (EditorDepth == 0)
         @if (Vm.ShowEditor && Vm.IsRunsView && Vm.ExecutionStep is { } executionStep)
         {
             <AssistantPageContext @key="(Vm.OpenRun?.Id, executionStep.Index)" Kind="observability" ReadContext="Vm.ExecutionAssistantContextAsync" />
-            <div class="dcmodal-overlay workflow-dialog-overlay execution-overlay" @onclick="Vm.CloseExecutionStep"
-                 @onkeydown="@(e => { if (e.Key == "Escape") Vm.CloseExecutionStep(); })">
+            <div class="dcmodal-overlay workflow-dialog-overlay execution-overlay" @onclick="Vm.CloseExecutionStepAsync"
+                 @onkeydown="@(async e => { if (e.Key == "Escape") await Vm.CloseExecutionStepAsync(); })">
                 <div class="dcmodal execution-modal" role="dialog" aria-modal="true" aria-labelledby="execution-title" @onclick:stopPropagation="true">
                     <div class="dcmodal-head">
                         <div class="execution-heading">
@@ -529,14 +588,14 @@ else if (EditorDepth == 0)
                                 @if (executionStep.StartedAt is { } started) { <span>@Vm.Presentation.DateTime(started)</span> }
                             </div>
                         </div>
-                        <button @ref="_executionClose" type="button" aria-label="Close execution details" class="dcslide-x" @onclick="Vm.CloseExecutionStep"><AppIcon Kind="close" /></button>
+                        <button @ref="_executionClose" type="button" aria-label="Close execution details" class="dcslide-x" @onclick="Vm.CloseExecutionStepAsync"><AppIcon Kind="close" /></button>
                     </div>
                     <nav class="execution-tabs" aria-label="Execution output">
                         @if (executionStep.ActionType is LoopChainAction.TaskType or LoopChainAction.AgentType || executionStep.AgentActivity is { Count: > 0 })
                         {
-                            <button type="button" aria-pressed="@(_executionTab == "activity" ? "true" : "false")" @onclick='() => _executionTab = "activity"'>Agent activity <span>@(executionStep.AgentActivity?.Count ?? 0)</span></button>
+                            <button type="button" aria-pressed="@(_executionTab == "activity" ? "true" : "false")" @onclick="ShowExecutionActivity">Agent activity <span>@(executionStep.AgentActivity?.Count ?? 0)</span></button>
                         }
-                        <button type="button" aria-pressed="@(_executionTab == "logs" ? "true" : "false")" @onclick='() => _executionTab = "logs"'>Job logs <span>@Vm.ExecutionLogSteps.Count</span></button>
+                        <button type="button" aria-pressed="@(_executionTab == "logs" ? "true" : "false")" @onclick="ShowExecutionLogsAsync">Job logs <span>@Vm.ExecutionLogSteps.Count</span></button>
                     </nav>
                     <div class="dcmodal-body execution-body">
                         <SubWorkflowRunLink ProjectId="Vm.ProjectId" Step="executionStep" />
@@ -553,34 +612,7 @@ else if (EditorDepth == 0)
                         {
                             <p class="execution-error" role="alert">@executionStep.Error</p>
                         }
-                        <section class="workflow-job-logs" aria-label="Step job logs">
-                            <div class="job-log-selector">
-                                <div><span class="console-stream">stdout / stderr</span></div>
-                                @if (Vm.ExecutionLogSteps.Count > 1)
-                                {
-                                    <label for="chain-log-job">Job run</label>
-                                    <select id="chain-log-job" class="dcinput" value="@Vm.SelectedStepRunId" @onchange="@(e => Vm.SelectLogStepAsync(e.Value?.ToString()))">
-                                        @foreach (var step in Vm.ExecutionLogSteps)
-                                        {
-                                            <option value="@step.RunId">@step.RunId?.ToString()[..8] · @step.Status</option>
-                                        }
-                                    </select>
-                                }
-                            </div>
-                            @if (Vm.StepOutputError is not null) { <p class="execution-error" role="alert">@Vm.StepOutputError</p> }
-                            @if (Vm.StepRunDetail is { } loggedRun && Vm.ExecutionLogSteps.Any(step => step.RunId == loggedRun.Id))
-                            {
-                                <JobRunLogs @key="loggedRun.Id" Run="loggedRun" />
-                            }
-                            else
-                            {
-                                <div class="execution-empty">
-                                    <AppIcon Kind="code" />
-                                    <strong>@(Vm.SelectedStepRunId.HasValue ? "Waiting for job output" : "No job logs yet")</strong>
-                                    <p>@(executionStep.Status == "Running" ? "Activity and job output update here automatically while this step runs." : "This step has no recorded job output. Check the Agent activity tab for recorded agent messages, when available.")</p>
-                                </div>
-                            }
-                        </section>
+						<WorkflowRunLogPanel Vm="Vm" Steps="Vm.ExecutionLogSteps" />
                         }
                     </div>
                     <div class="dcmodal-foot execution-footer">
@@ -1960,6 +1992,16 @@ else if (EditorDepth == 0)
     private ElementReference _executionClose;
     private bool _focusExecution;
     private string _executionTab = "activity";
+	private void ShowExecutionActivity()
+	{
+		_executionTab = "activity";
+		Vm.HideExecutionLogs();
+	}
+	private async Task ShowExecutionLogsAsync()
+	{
+		_executionTab = "logs";
+		await Vm.ShowExecutionLogsAsync();
+	}
     private async Task OpenExecutionLogsAsync(Guid runId)
     {
         _executionTab = "logs";
@@ -1974,7 +2016,7 @@ else if (EditorDepth == 0)
         _focusExecution = true;
         _executionTab = step.ActionType is LoopChainAction.TaskType or LoopChainAction.AgentType
             || step.AgentActivity is { Count: > 0 } ? "activity" : "logs";
-        await Vm.OpenExecutionStepAsync(step);
+        await Vm.OpenExecutionStepAsync(step, showLogs: _executionTab == "logs");
     }
 
     private WorkflowInstructionsEditor? _scoreEditor;

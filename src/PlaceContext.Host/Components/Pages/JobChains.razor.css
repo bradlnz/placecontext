@@ -65,10 +65,7 @@
 .editor-tabs { margin:0; padding:0 18px; border-bottom:1px solid var(--border) }
 .runs-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:12px }
 .runs-body ::deep > * { flex-shrink:0 }
-.runs-body:has(.workflow-run-split) { overflow:hidden }
-.runs-body .workflow-run-split { display:flex; flex:1; min-width:0; min-height:0 }
-.run-pipeline-pane, .run-output-pane { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; gap:12px; overflow:auto; overscroll-behavior:contain }
-.run-pipeline-pane > *, .run-output-pane > * { flex-shrink:0 }
+.run-output-pane { display:flex; flex-direction:column; min-width:0; gap:12px }
 .pipeline-output-editor { display:flex; flex-direction:column; flex:1; min-height:180px; min-width:0 }
 .pipeline-output-editor ::deep .run-output { flex:1; height:0; min-height:160px; max-height:none }
 .no-runs { color:var(--text-3); font-size:13px; padding:14px 0 }
@@ -127,12 +124,6 @@
 .workflow-input { padding:22px; border:1px solid color-mix(in srgb, var(--brand-2) 45%, var(--border)); border-radius:12px; background:var(--card) }
 .workflow-input h3 { margin:8px 0 14px; font-size:18px }
 .workflow-input .dcfield { margin:14px 0 }
-.workflow-job-logs { min-width:0 }
-.job-log-selector { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px }
-.job-log-selector > div { margin-right:auto }
-.job-log-selector h3 { font-size:16px; margin:5px 0 0 }
-.job-log-selector label { color:var(--text-3); font-size:12px }
-.job-log-selector select { width:auto; max-width:100%; min-width:220px }
 .loop-instructions { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.7; color:var(--text-2) }
 .loop-chip { color:var(--brand-2); border:1px solid var(--border) }
 .loop-modal h3 { margin:6px 0 0; font-size:19px }
@@ -496,22 +487,16 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .execution-body ::deep .log-events th { background:var(--panel); font:10px var(--font-mono, monospace) }
 .execution-body ::deep .log-events td, .execution-body ::deep .log-events th { padding:6px 9px; border-bottom:0; line-height:1.65 }
 .execution-body ::deep .log-footer { padding:12px 0 0; border-top:1px solid var(--border); font-size:9px }
-.execution-body .job-log-selector { margin-bottom:12px; gap:8px }
-.console-stream { font-size:10px; color:var(--text-3) }
 .execution-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-top:1px solid var(--border); background:var(--panel) }
 .execution-footer > span { color:var(--text-3); font-size:10px }
-.execution-empty { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; min-height:140px; gap:10px; padding:16px 0; color:var(--text-3) }
-.execution-empty ::deep svg { width:20px; height:20px; color:var(--brand-2) }
-.execution-empty strong { color:var(--text-2); font-size:12px; font-weight:400 }
-.execution-empty p { max-width:520px; margin:0; font-size:11px; line-height:1.7 }
 .execution-error { margin:0; padding:10px; border-left:2px solid var(--bad); background:var(--bad-bg); color:var(--bad); font-size:12px; overflow-wrap:anywhere }
 @media (max-width:640px) {
     .execution-modal .dcmodal-head, .execution-modal .execution-body { padding:14px }
     .execution-meta { gap:6px }
     .execution-footer { flex-wrap:wrap; padding:10px 12px }
 }
-.run-detail-fold { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--card) }
-.run-detail-fold > summary { cursor:pointer; color:var(--text-2); font-size:12px; font-weight:600 }
+.run-detail-fold, .run-output-pane ::deep .run-detail-fold { border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--card) }
+.run-detail-fold > summary, .run-output-pane ::deep .run-detail-fold > summary { cursor:pointer; color:var(--text-2); font-size:12px; font-weight:600 }
 .run-detail-fold[open] > summary { margin-bottom:12px }
 
 /* Keep close controls in a full-width header above the editor and chat. */
@@ -653,3 +638,16 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .branch-editor-actions { display:flex; flex-wrap:wrap; gap:8px; }
 
 .branch-editor-fields { border:0; margin:0; min-width:0; }
+
+.run-workspace-tabs { flex-wrap: wrap; }
+.run-workspace-panel { min-width: 0; }
+.run-workspace-list { margin: 0; padding: 0; list-style: none; }
+.run-workspace-list li {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--border);
+}
+.run-workspace-list li strong { margin-right: auto; }
