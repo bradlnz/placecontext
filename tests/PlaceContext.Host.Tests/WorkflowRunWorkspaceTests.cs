@@ -1,0 +1,92 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using PlaceContext.Application.Access.Models;
+using PlaceContext.Application.Dtos;
+using PlaceContext.Application.Jobs;
+using PlaceContext.Domain.ValueObjects;
+using PlaceContext.Host.Components.Models;
+using PlaceContext.Host.Components.Shared;
+using PlaceContext.Host.Components.ViewModels;
+using PlaceContext.Infrastructure.Persistence;
+
+namespace PlaceContext.Host.Tests;
+
+public sealed partial class BuildChatTests
+{
+	[Fact]
+	public async Task WorkflowRunWorkspace_only_reads_artifacts_on_demand_and_preserves_selected_run()
+	{
+		await using var f = new Fixture();
+		await f.SeedAsync();
+		using var scope = f.Provider.CreateScope();
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		var now = DateTimeOffset.UtcNow;
+		var file = new RunArtifactLinkRow
+		{
+			Id = Guid.NewGuid(), ProjectId = f.ProjectId, JobId = Guid.NewGuid(), RunId = Guid.NewGuid(),
+			Kind = "RawBundle", Title = "Report.pdf", ContentType = "application/pdf", SizeBytes = 321, CreatedAt = now
+		};
+		db.RunArtifacts.Add(file);
+		await db.SaveChangesAsync();
+		var step = new ChainStepRunView(0, 0, 0, file.JobId, "Prepare", file.RunId, "Succeeded", now, now, Output: """{"status":"ready"}""");
+		var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Quarterly report", "Succeeded", [step], "{}", now, now)
+			{ ProjectId = f.ProjectId };
+		var dispatch = new ToolDispatcher(f.ProjectId)
+		{
+			Artifacts = [new(file.Id, file.RunId, PostJobActionKind.RawBundle, file.Title, file.ContentType, file.SizeBytes, now)]
+		};
+		var reader = new ArtifactReader(new EfRunArtifactLinkRepository(db), null!);
+		var vm = new JobChainsViewModel(new(dispatch, null!, null!, null!), null!, f.Permissions, new WorkflowTestNavigation(), artifactReader: reader);
+		await vm.LoadPageAsync(f.ProjectId, chainId: null);
+		await vm.OpenChainRunAsync(run);
+		Assert.Equal(WorkflowRunTab.Overview, vm.RunTab);
+		Assert.Empty(vm.RunArtifacts);
+		Assert.Equal(0, dispatch.ArtifactReads);
+		Assert.Null(vm.StepRunDetail);
+		Assert.True(vm.HasRunTab(WorkflowRunTab.Outputs));
+		Assert.True(vm.HasRunTab(WorkflowRunTab.Logs));
+		Assert.False(vm.HasRunTab(WorkflowRunTab.History));
+
+		await vm.SelectRunTabAsync(WorkflowRunTab.Artifacts);
+		Assert.Equal(1, dispatch.ArtifactReads);
+		Assert.Equal(file.Id, Assert.Single(vm.RunArtifacts).Id);
+		Assert.Null(vm.SelectedRunArtifact);
+		await vm.PreviewRunArtifactAsync(Guid.NewGuid());
+		Assert.Null(vm.SelectedRunArtifact);
+		await vm.PreviewRunArtifactAsync(file.Id);
+		Assert.Equal(file.Id, vm.SelectedRunArtifact?.Id);
+		Assert.Equal(run.Id, vm.OpenRun?.Id);
+
+		await using var provider = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () =>
+			(await renderer.RenderComponentAsync<WorkflowRunArtifacts>(ParameterView.FromDictionary(
+				new Dictionary<string, object?> { ["Vm"] = vm }))).ToHtmlString());
+		Assert.Contains("321 bytes", html);
+		Assert.Contains($"/runs/{file.RunId}/artifacts/{file.Id}", html);
+		Assert.Contains("data-pc-pdf", html);
+
+		await vm.SelectRunTabAsync(WorkflowRunTab.Timeline);
+		Assert.Equal(run.Id, vm.OpenRun?.Id);
+		Assert.Empty(vm.RunArtifacts);
+		Assert.Null(vm.SelectedRunArtifact);
+
+		f.Permissions.Denied = Permission.ArtifactsView;
+		await vm.SelectRunTabAsync(WorkflowRunTab.Artifacts);
+		Assert.Equal(1, dispatch.ArtifactReads);
+		Assert.Empty(vm.RunArtifacts);
+		Assert.Null(vm.SelectedRunArtifact);
+		f.Permissions.Denied = null;
+		await vm.LoadRunArtifactsAsync();
+		file.ProjectId = Guid.NewGuid();
+		await db.SaveChangesAsync();
+		await vm.PreviewRunArtifactAsync(file.Id);
+		Assert.Null(vm.SelectedRunArtifact);
+		Assert.NotNull(vm.RunArtifactPreviewError);
+		vm.CloseChainRun();
+		Assert.Equal(WorkflowRunTab.Overview, vm.RunTab);
+	}
+}

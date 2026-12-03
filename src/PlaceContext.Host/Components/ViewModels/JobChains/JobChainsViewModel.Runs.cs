@@ -4,6 +4,7 @@ using PlaceContext.Application.Features;
 using PlaceContext.Application;
 using PlaceContext.Application.Workload.VirtualMachines;
 using PlaceContext.Domain.ValueObjects;
+using PlaceContext.Host.Components.Models;
 using PlaceContext.Host.Components.ViewModels.Helpers;
 
 namespace PlaceContext.Host.Components.ViewModels;
@@ -27,7 +28,7 @@ public sealed partial class JobChainsViewModel
     public ChainStepRunView? ExecutionStep => OpenRun?.Steps.FirstOrDefault(step => step.Index == _executionStepIndex);
     public IReadOnlyList<ChainStepRunView> ExecutionLogSteps => LogSteps.Where(step => step.Index == _executionStepIndex).ToArray();
 
-    public async Task OpenExecutionStepAsync(ChainStepRunView step)
+    public async Task OpenExecutionStepAsync(ChainStepRunView step, bool showLogs = true)
     {
         if (OpenRun?.Steps.Any(candidate => candidate.Index == step.Index) != true) return;
         _executionStepIndex = step.Index;
@@ -39,11 +40,15 @@ public sealed partial class JobChainsViewModel
         NotifyStateChanged();
     }
 
-    public void CloseExecutionStep()
-    {
-        _executionStepIndex = null;
-        NotifyStateChanged();
-    }
+	public async Task CloseExecutionStepAsync()
+	{
+		_executionStepIndex = null;
+		_executionLogsVisible = false;
+		ClearStepRunOutput();
+		if (RunTab == WorkflowRunTab.Logs && OpenRun is { } run)
+			await RefreshStepOutputAsync(run);
+		NotifyStateChanged();
+	}
 
     public Guid? SelectedStepRunId
     {
@@ -461,12 +466,13 @@ public sealed partial class JobChainsViewModel
         StepOutputError = null;
         ClearHumanConfirmation();
         _executionStepIndex = null;
+		if (OpenRun?.Id != run.Id) ResetRunWorkspace();
         OpenRun = run;
         EditorTab = "runs";
         EditorView = "runs";
         StepRunDetail = null;
         SelectedStepRunId = null;
-        await RefreshStepOutputAsync(run);
+		if (RunTabHasLogs) await RefreshStepOutputAsync(run);
         if (!IsTerminal(run.Status))
         {
             StartPolling(run.ChainId);
@@ -482,6 +488,7 @@ public sealed partial class JobChainsViewModel
         StopPolling();
         StepOutputError = null;
         _executionStepIndex = null;
+		ResetRunWorkspace();
         OpenRun = null;
         StepRunDetail = null;
         SelectedStepRunId = null;
@@ -528,12 +535,16 @@ public sealed partial class JobChainsViewModel
                 activity.At, activity.Kind == "job_started" ? null : activity.At))))
         .DistinctBy(step => step.RunId).ToArray();
 
-    public Task OpenAgentJobRunAsync(Guid runId) => SelectLogStepAsync(runId.ToString());
+	public Task OpenAgentJobRunAsync(Guid runId)
+	{
+		if (ExecutionStep is not null) _executionLogsVisible = true;
+		return SelectLogStepAsync(runId.ToString());
+	}
 
     public Task SelectLogStepAsync(string? runId)
     {
         var step = Guid.TryParse(runId, out var id)
-            ? LogSteps.FirstOrDefault(step => step.RunId == id) : null;
+            ? (ExecutionStep is null ? LogSteps : ExecutionLogSteps).FirstOrDefault(step => step.RunId == id) : null;
         if (step is not null)
         {
             return OpenStepRunAsync(step);
@@ -655,6 +666,7 @@ public sealed partial class JobChainsViewModel
                 var runChanged = !ReferenceEquals(previous, latest);
                 if (runChanged)
                 {
+                    if (previous?.Id != latest.Id) ResetRunWorkspace();
                     OpenRun = latest;
                 }
 
@@ -662,7 +674,7 @@ public sealed partial class JobChainsViewModel
                 // Keep them live, but do not repeatedly reload terminal output during an idle poll.
                 var liveJob = StepRunDetail is { Status: "Queued" or "Running" };
                 var retry = StepOutputError is not null || SelectedStepRunId.HasValue && StepRunDetail is null;
-                if (runChanged || liveJob || retry)
+                if (RunTabHasLogs && (runChanged || liveJob || retry))
                 {
                     await RefreshStepOutputAsync(latest, ct);
                 }
@@ -670,7 +682,7 @@ public sealed partial class JobChainsViewModel
                 {
                     NavigateToWorkflow(latest.ChainId, latest.Id, "runs");
                 }
-                return runChanged || liveJob || retry;
+                return runChanged || RunTabHasLogs && (liveJob || retry);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

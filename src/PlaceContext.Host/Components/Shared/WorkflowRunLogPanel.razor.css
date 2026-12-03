@@ -1,0 +1,22 @@
+.workflow-job-logs { min-width: 0; }
+.job-log-selector {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	margin-bottom: 12px;
+}
+.console-stream {
+	font-family: var(--font-mono);
+	color: var(--text-2);
+	margin-right: auto;
+}
+.job-log-selector label, .execution-empty {
+	color: var(--text-3);
+	font-size: 12px;
+}
+.job-log-selector select {
+	width: auto;
+	max-width: 100%;
+}
+.execution-error { color: var(--bad); }

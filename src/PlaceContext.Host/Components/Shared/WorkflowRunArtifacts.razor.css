@@ -1,0 +1,25 @@
+.workflow-run-artifacts, .run-artifact-selection {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+header, li {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+h3, h4, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+li {
+	padding-block: 8px;
+	border-bottom: 1px solid var(--border);
+}
+li > div { min-width: 0; overflow-wrap: anywhere; }
+small { display: block; color: var(--text-3); }
+.run-artifact-selection {
+	padding: 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+}

@@ -30,6 +30,7 @@ public sealed partial class JobChainsViewModel : PageViewModel, IComponentViewMo
     private readonly IBuildChatStore? _dashboardStore;
     private IDisposable? _operationSubscription;
     private readonly IModelCredentialsResolver? _reviewCredentials;
+	private readonly ArtifactReader? _artifactReader;
     public bool JevAvailable { get; private set; }
     public const string JevSetupMessage = "Connect Jev by adding TYPESAFE_API_KEY to this project’s vault or the server configuration.";
 
@@ -42,11 +43,13 @@ public sealed partial class JobChainsViewModel : PageViewModel, IComponentViewMo
         IVirtualMachineEnvironmentCatalog? qemuCatalog = null,
         ICurrentTenant? tenant = null,
         IVirtualMachineLoginStore? qemuLogins = null,
-        IOptions<RunBillingDeploymentOptions>? hosting = null, IModelConnections? modelConnections = null, IProjectAgentStore? projectAgents = null, IBuildChatStore? dashboardStore = null, IModelCredentialsResolver? reviewCredentials = null
+        IOptions<RunBillingDeploymentOptions>? hosting = null, IModelConnections? modelConnections = null, IProjectAgentStore? projectAgents = null, IBuildChatStore? dashboardStore = null, IModelCredentialsResolver? reviewCredentials = null,
+		ArtifactReader? artifactReader = null
     )
     {
         _svc = svc;
         _reviewCredentials = reviewCredentials;
+		_artifactReader = artifactReader;
         _modelConnections = modelConnections;
         _projectAgents = projectAgents;
         _dashboardStore = dashboardStore;
@@ -159,6 +162,7 @@ public sealed partial class JobChainsViewModel : PageViewModel, IComponentViewMo
 
     public void Initialize(Guid projectId)
     {
+		if (ProjectId != projectId) ResetRunWorkspace();
         ProjectId = projectId;
         _operationSubscription?.Dispose();
         if (_tenant is { IsResolved: true })
@@ -170,6 +174,7 @@ public sealed partial class JobChainsViewModel : PageViewModel, IComponentViewMo
     public void DetachEvents()
     {
         _pageVersion++;
+		ResetRunWorkspace();
         ShowEditor = false;
         _operationSubscription?.Dispose();
         StopPolling();

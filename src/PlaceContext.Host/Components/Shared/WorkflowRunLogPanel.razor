@@ -1,0 +1,32 @@
+<section class="workflow-job-logs" aria-label="Job logs">
+	<div class="job-log-selector">
+		<span class="console-stream">stdout / stderr</span>
+		@if (Steps.Count > 0)
+		{
+			<label for="@_selectionId">Job run</label>
+			<select id="@_selectionId" class="dcinput" value="@Vm.SelectedStepRunId" @onchange="@(e => Vm.SelectLogStepAsync(e.Value?.ToString()))">
+				<option value="">Select a job</option>
+				@foreach (var step in Steps)
+				{
+					<option value="@step.RunId">@step.JobName · @step.Status</option>
+				}
+			</select>
+		}
+	</div>
+	@if (Vm.StepOutputError is { } error)
+	{ <p class="execution-error" role="alert">@error</p> }
+	@if (Vm.StepRunDetail is { } loggedRun && Steps.Any(step => step.RunId == loggedRun.Id))
+	{
+		<JobRunLogs @key="loggedRun.Id" Run="loggedRun" />
+	}
+	else
+	{
+		<p class="execution-empty">@(Vm.SelectedStepRunId.HasValue ? "Waiting for job output…" : "No job logs are selected.")</p>
+	}
+</section>
+
+@code {
+	[Parameter, EditorRequired] public JobChainsViewModel Vm { get; set; } = null!;
+	[Parameter, EditorRequired] public IReadOnlyList<ChainStepRunView> Steps { get; set; } = [];
+	private readonly string _selectionId = $"run-log-job-{Guid.NewGuid():N}";
+}

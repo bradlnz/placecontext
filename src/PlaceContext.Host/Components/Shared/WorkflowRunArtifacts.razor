@@ -1,0 +1,41 @@
+<section class="workflow-run-artifacts" aria-label="Run artifacts">
+	<header>
+		<h3>Run artifacts</h3>
+		<button class="dcbtn" disabled="@Vm.RunArtifactsLoading" @onclick="Vm.LoadRunArtifactsAsync">Refresh files</button>
+	</header>
+	@if (Vm.RunArtifactsLoading)
+	{ <p role="status">Loading artifacts…</p> }
+	else if (Vm.RunArtifactsError is { } error)
+	{ <p role="alert">@error</p> }
+	else if (Vm.RunArtifacts.Count == 0)
+	{ <p>No artifacts have been recorded for the jobs checked.</p> }
+	else
+	{
+		<ul>
+			@foreach (var file in Vm.RunArtifacts)
+			{
+				<li @key="file.Id">
+					<div><strong>@file.Title</strong><small>@file.ContentType · @file.SizeBytes.ToString("N0") bytes · @Vm.Presentation.DateTime(file.CreatedAt)</small></div>
+					<button class="dcbtn" @onclick="() => Vm.PreviewRunArtifactAsync(file.Id)" aria-label="@($"Preview {file.Title}")">Preview</button>
+				</li>
+			}
+		</ul>
+		@if (Vm.RunArtifactsLimited)
+		{ <p>Showing the most recent job files. Open the project’s Artifacts page for more.</p> }
+	}
+	@if (Vm.RunArtifactPreviewLoading)
+	{ <p role="status">Loading preview…</p> }
+	else if (Vm.RunArtifactPreviewError is { } previewError)
+	{ <p role="alert">@previewError</p> }
+	else if (Vm.SelectedRunArtifact is { } selected)
+	{
+		<div class="run-artifact-selection" @key="selected.Id">
+			<header><h4>@selected.Title</h4><button class="dcbtn" @onclick="Vm.CloseRunArtifactPreview">Close preview</button></header>
+			<ArtifactPreview Artifact="selected" Json="@Vm.RunArtifactJson" JsonError="@Vm.RunArtifactJsonError" JsonTruncated="@Vm.RunArtifactJsonTruncated" />
+		</div>
+	}
+</section>
+
+@code {
+	[Parameter, EditorRequired] public JobChainsViewModel Vm { get; set; } = null!;
+}
