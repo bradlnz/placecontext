@@ -140,7 +140,7 @@
 }
 .run-canvas .stage-paths ::deep > .run-step:only-child {
 	--run-step-foreground:var(--text);
-	--run-step-caption:var(--text-2);
+	--run-step-caption:var(--review-caption, var(--text-2));
 	background:transparent;
 	border-color:transparent;
 	box-shadow:none;
@@ -152,6 +152,7 @@
 }
 .chain-canvas .canvas-stage[data-review-kind] {
 	--review-fill:color-mix(in srgb, var(--review-accent) 48%, var(--card));
+	--review-caption:var(--text);
 	background:var(--review-fill);
 	--run-step-success-ink:color-mix(in srgb, var(--success) 25%, var(--text));
 }
