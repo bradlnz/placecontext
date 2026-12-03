@@ -3067,6 +3067,7 @@ public sealed partial class BuildChatTests
                 ListProjectTableSchemasQuery => Array.Empty<PlaceContext.Application.ProjectData.ProjectTableSchema>(),
                 ListJobChainsQuery => Workflow is null ? Array.Empty<JobChainView>() : new[] { Workflow },
                 ListTriggersQuery => Array.Empty<TriggerView>(),
+                ListSourceQueuesQuery queues when queues.ProjectId == projectId => Array.Empty<ChainQueueDefinition>(),
                 ListChainRunsQuery => Array.Empty<ChainRunView>(),
 				ListWorkflowActivityQuery activity when activity.ProjectId == projectId => Activity,
                 GetChainRunQuery => Run!,

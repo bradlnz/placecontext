@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PlaceContext.Application;
+using PlaceContext.Application.Access;
 using PlaceContext.Application.Access.Models;
+using PlaceContext.Application.Cqrs;
 using PlaceContext.Application.Build;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Host.Components.ViewModels;
@@ -46,7 +48,7 @@ public sealed partial class BuildChatTests
         Assert.Empty(navigation.Visits);
         var editor = new JobChainsViewModel(service, null!, fixture.Permissions, navigation);
         var resolvedChats = 0;
-        var services = PageServices(vm).AddTransient(_ => ++resolvedChats == 1 ? vm : CreateChat()).AddSingleton(editor).AddSingleton<NavigationManager>(navigation).AddSingleton(new AssistantPageViewModel(new PortalUiState())).AddTransient<RunOutputViewModel>().AddAuthorizationCore(options => options.AddPolicy(Permission.TriggersManage, policy => policy.RequireAuthenticatedUser()));
+        var services = PageServices(vm).AddTransient(_ => ++resolvedChats == 1 ? vm : CreateChat()).AddSingleton(editor).AddSingleton(service).AddSingleton<IPermissionService>(fixture.Permissions).AddSingleton<IDispatcher>(dispatcher).AddSingleton<NavigationManager>(navigation).AddSingleton(new AssistantPageViewModel(new PortalUiState())).AddTransient<RunOutputViewModel>().AddAuthorizationCore(options => options.AddPolicy(Permission.TriggersManage, policy => policy.RequireAuthenticatedUser()));
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         await renderer.Dispatcher.InvokeAsync(async () =>
@@ -60,6 +62,8 @@ public sealed partial class BuildChatTests
             var rendered = await renderer.RenderComponentAsync<CascadingValue<Task<AuthenticationState>>>(ParameterView.FromDictionary(new Dictionary<string, object?> { ["Value"] = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity("test")))), ["ChildContent"] = content }));
             Assert.Contains("aria-label=\"Workflow canvas\"", rendered.ToHtmlString());
             Assert.Contains("aria-label=\"Workflow YAML\"", rendered.ToHtmlString());
+            Assert.Contains("aria-label=\"Workflow entry points\"", rendered.ToHtmlString());
+            Assert.Contains("Use Run to start", rendered.ToHtmlString());
             Assert.True(editor.Embedded);
             Assert.Equal(workflow.Id, editor.EditChainId);
             Assert.Equal("Keep my question", vm.Draft);
