@@ -3,6 +3,10 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
+if [[ -n "${DOTNET_ROOT:-}" && -x "$DOTNET_ROOT/dotnet" ]]; then
+  export PATH="$DOTNET_ROOT:$PATH"
+fi
+
 if [[ "$(curl --fail --silent --max-time 2 --noproxy '*' http://localhost:7700/healthz)" == '"ok"' ]]; then
   echo "The application is already running."
   exit 0
