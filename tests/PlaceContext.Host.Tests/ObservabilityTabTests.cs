@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using PlaceContext.Application;
+using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Operations;
 using PlaceContext.Host.Components.ViewModels;
 
@@ -73,6 +75,34 @@ public sealed class ObservabilityTabTests
         Assert.DoesNotContain("workflowRun=", navigation.Uri);
         Assert.DoesNotContain("chainRun=", navigation.Uri);
     }
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task Opening_workflow_history_uses_the_tabbed_run_when_available(bool workflowExists)
+	{
+		var projectId = Guid.NewGuid();
+		var workflowId = Guid.NewGuid();
+		var runId = Guid.NewGuid();
+		var now = DateTimeOffset.UtcNow;
+		var report = new ChainRunReportView(projectId, "Demo", new(runId, workflowId, "Invoices", "Succeeded", [], null, now, now));
+		var dispatcher = new ObservabilityWorkflowTestDispatcher(workflowExists ? new(workflowId, projectId, "Invoices", null, [], now) : null);
+		var navigation = new Navigation();
+		var originalUri = navigation.Uri;
+		var vm = new ObservabilityViewModel(new PlaceContextService(dispatcher, null!, null!, null!), null!, navigation, null!, null!, null!, null!);
+		await vm.NavigateToChainRunAsync(report);
+		Assert.Equal(workflowId, dispatcher.RequestedWorkflowId);
+		if (workflowExists)
+		{
+			Assert.Equal($"http://localhost/project/{projectId}/workflows/{workflowId}/runs/{runId}", navigation.Uri);
+			Assert.Null(vm.OpenChain);
+		}
+		else
+		{
+			Assert.Equal(originalUri, navigation.Uri);
+			Assert.Same(report, vm.OpenChain);
+		}
+	}
 
     private sealed class EditorJs : IJSRuntime
     {
