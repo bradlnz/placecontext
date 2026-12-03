@@ -11,26 +11,26 @@
 
 <PageTitle>PlaceContext — Data map</PageTitle>
 
-@if (Vm.Loading)
-{
-    <Skeleton Kind="list" Rows="6" Padded />
-}
-else
-{
-    <div class="data-map-page">
-        <DataTabs ProjectId="ProjectId" Active="@DataSection.DataMap" />
+<div class="data-map-page">
+    <DataTabs ProjectId="ProjectId" Active="@DataSection.DataMap" />
 
-        <header class="data-map-head">
-            <div>
-                <h2>Data map</h2>
-                <p>Choose which job results become queryable project tables after a completed run.</p>
-            </div>
-            <button class="dcbtn primary" @onclick="@(() => Vm.OpenEditor(null))">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                New mapping
-            </button>
-        </header>
+    <header class="data-map-head">
+        <div>
+            <h2>Data map</h2>
+            <p>Choose which job results become queryable project tables after a completed run.</p>
+        </div>
+        <button class="dcbtn primary" disabled="@Vm.Loading" @onclick="@(() => Vm.OpenEditor(null))">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            New mapping
+        </button>
+    </header>
 
+    @if (Vm.Loading)
+    {
+        <Skeleton Kind="list" Rows="6" />
+    }
+    else
+    {
         @if (Vm.Message is not null)
         {
             <div class="status-message">@Vm.Message</div>
@@ -123,8 +123,8 @@ else
                 </div>
             }
         </section>
-    </div>
-}
+    }
+</div>
 
 @if (Vm.ShowEditor)
 {

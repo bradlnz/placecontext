@@ -139,7 +139,13 @@
         </aside>
 
         <section class="studio-main">
-            @if (_openTabs.Count == 0)
+            @if (!_studioReady)
+            {
+                <div role="status" aria-label="Loading SQL Studio">
+                    <Skeleton Kind="detail" Rows="6" Padded />
+                </div>
+            }
+            else if (_openTabs.Count == 0)
             {
                 <div class="studio-empty">
                     <div class="studio-empty-title">SQL Studio</div>
@@ -652,6 +658,7 @@
     private Guid? _loadedProjectId;
     private bool _restoreTabsPending;
     private bool _pageDataReady;
+    private bool _studioReady;
     private string? _openedTableHint;
 
     private TableTab? ActiveTableTab =>
@@ -772,6 +779,7 @@
             _openTabs.Clear();
             _activeTableName = null;
             _restoreTabsPending = true;
+            _studioReady = false;
             _openedTableHint = null;
         }
 
@@ -797,6 +805,7 @@
     {
         var sb = new StringBuilder();
         sb.Append(ApplicationDatabase).Append(Vm.Error).Append('|');
+        sb.Append(_studioReady).Append('|');
         sb.Append(_activeTableName ?? "\0").Append('|');
         sb.Append(_tableFilter).Append('|');
         sb.Append(_resultFilter).Append('|');
@@ -846,14 +855,18 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_restoreTabsPending && _pageDataReady)
+        if (!_studioReady)
         {
-            _restoreTabsPending = false;
-            if (await RestoreTabsAsync())
-            {
-                StateHasChanged();
+            if (!_restoreTabsPending || !_pageDataReady)
                 return;
-            }
+            _restoreTabsPending = false;
+            await RestoreTabsAsync();
+            _openedTableHint = Table;
+            if (Vm.Tables.Any(table => table.Name == Table))
+                await OpenTableTabAsync(Table!);
+            _studioReady = true;
+            StateHasChanged();
+            return;
         }
 
         if (_pageDataReady && Table != _openedTableHint)
