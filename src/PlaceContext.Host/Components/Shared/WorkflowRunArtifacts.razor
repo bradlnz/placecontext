@@ -24,7 +24,7 @@
 			{
 				<li @key="file.Id">
 					<div><strong>@file.Title</strong><small>@file.ContentType · @file.SizeBytes.ToString("N0") bytes · @Vm.Presentation.DateTime(file.CreatedAt)</small></div>
-					<button class="dcbtn" @onclick="() => Vm.PreviewRunArtifactAsync(file.Id)" aria-label="@($"Preview {file.Title}")">Preview</button>
+					<button class="dcbtn" @onclick="() => OpenPreviewAsync(file.Id)" aria-label="@($"Preview {file.Title}")">Preview</button>
 				</li>
 			}
 		</ul>
@@ -37,7 +37,7 @@
 	{ <p role="alert">@previewError</p> }
 	else if (Vm.SelectedRunArtifact is { } selected)
 	{
-		<div class="run-artifact-selection" @key="selected.Id">
+		<div class="run-artifact-selection" tabindex="-1" @ref="_preview" @key="selected.Id">
 			<header><h4>@selected.Title</h4><button class="dcbtn" @onclick="Vm.CloseRunArtifactPreview">Close preview</button></header>
 			<ArtifactPreview Artifact="selected" Json="@Vm.RunArtifactJson" JsonError="@Vm.RunArtifactJsonError" JsonTruncated="@Vm.RunArtifactJsonTruncated" />
 		</div>
@@ -46,4 +46,24 @@
 
 @code {
 	[Parameter, EditorRequired] public JobChainsViewModel Vm { get; set; } = null!;
+	[Parameter] public EventCallback OnPreviewRequested { get; set; }
+
+	private ElementReference _preview;
+	private Guid? _focusPreviewId;
+
+	private async Task OpenPreviewAsync(Guid id)
+	{
+		_focusPreviewId = id;
+		await OnPreviewRequested.InvokeAsync();
+		await Vm.PreviewRunArtifactAsync(id);
+	}
+
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (_focusPreviewId is { } target && !Vm.RunArtifactPreviewLoading && Vm.SelectedRunArtifact?.Id == target)
+		{
+			_focusPreviewId = null;
+			await _preview.FocusAsync();
+		}
+	}
 }

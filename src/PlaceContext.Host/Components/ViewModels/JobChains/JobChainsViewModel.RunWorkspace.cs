@@ -45,6 +45,18 @@ public sealed partial class JobChainsViewModel
 		_ => false
 	});
 
+	public long? RunInspectorContentSize => OpenRun is { } run ? RunTab switch
+	{
+		WorkflowRunTab.Timeline => run.Steps.Count,
+		WorkflowRunTab.Logs => StepRunDetail is { } detail
+			? detail.ShardResults.Sum(shard => (long)(shard.Log?.Length ?? 0)) + (detail.ReduceResult?.Log?.Length ?? 0)
+			: 0,
+		WorkflowRunTab.Outputs => run.Steps.Sum(step => (long)(step.Output?.Length ?? 0)) + (run.FinalOutput?.Length ?? 0),
+		WorkflowRunTab.Artifacts => RunArtifactsLoading || RunArtifactsError is not null ? null : RunArtifacts.Count,
+		WorkflowRunTab.History => RecentWorkflowRuns.Count,
+		_ => null
+	} : null;
+
 	public async Task SelectRunTabAsync(WorkflowRunTab tab)
 	{
 		if (OpenRun is not { } run || !HasRunTab(tab) || tab == RunTab) return;
