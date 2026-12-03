@@ -806,8 +806,10 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .run-workspace-graph ::deep .connector {
 	position: relative;
-	height: 56px;
+	height: 36px;
 }
+
+.run-workspace-graph ::deep .connector:has(.gate-node) { height:56px }
 
 .run-workspace-graph ::deep .connector::after {
 	content: "";
@@ -819,27 +821,10 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	border-top: 6px solid var(--brand-2);
 }
 
-.run-workspace-graph ::deep .stage-caption {
-	padding: 6px 10px;
-}
-
-.run-workspace-graph ::deep .stage-caption p {
-	margin-top: 2px;
-	-webkit-line-clamp: 1;
-}
-
-.run-workspace-graph ::deep .stage-head {
-	min-height: 32px;
-}
-
-.run-workspace-graph ::deep .finish-connector {
-	height: 40px;
-}
-
-.run-workspace-graph ::deep .stage-paths {
-	gap: 6px;
-	padding: 9px;
-}
+.run-workspace-graph ::deep .stage-caption { display:none }
+.run-workspace-graph ::deep .stage-head { min-height:28px; padding-inline:8px }
+.run-workspace-graph ::deep .finish-connector { height:24px }
+.run-workspace-graph ::deep .stage-paths { padding:6px; gap:4px }
 
 @media (max-width: 700px) {
 	.workflow-canvas-dialog:has(.workflow-canvas-run-actions) .dcmodal-head {
@@ -895,11 +880,26 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .workflow-definition-graph ::deep .start-node,
 .workflow-definition-graph ::deep .finish-node { padding:5px 9px }
 .workflow-definition-graph ::deep .canvas-stage:not(.pathways-stage),
-.workflow-canvas-dialog .run-workspace-graph ::deep .canvas-stage:not(.pathways-stage),
-.workflow-canvas-dialog .run-workspace-graph ::deep .stage-caption { width:240px; border-radius:8px }
+.workflow-canvas-dialog .run-workspace-graph ::deep .canvas-stage:not(.pathways-stage) { width:240px; border-radius:8px }
 .workflow-definition-graph ::deep .stage-head { min-height:36px; padding-inline:8px }
 .workflow-definition-graph ::deep .stage-paths { padding:8px; gap:6px }
 .workflow-definition-graph ::deep .stage-paths button.job-path { padding:8px }
 .workflow-definition-graph ::deep .stage-menu,
 .workflow-definition-graph ::deep .path-remove { min-width:28px; min-height:28px }
 .workflow-view-panel:not(.workflow-execution-panel) .runs-body { overflow:visible }
+
+
+/* Keep the overview graph readable when it shares the workspace with an inspector. */
+.workflow-definition-graph ::deep .preview-canvas .stage-caption { display:none }
+.workflow-definition-graph ::deep .preview-canvas .stage-head { min-height:28px; padding-inline:8px }
+.workflow-definition-graph ::deep .preview-canvas .stage-paths { padding:6px; gap:4px }
+.workflow-definition-graph ::deep .preview-canvas .node-copy small {
+	-webkit-line-clamp:1;
+	margin-top:2px;
+}
+.workflow-definition-graph ::deep .preview-canvas .job-path { min-height:28px }
+.workflow-definition-graph ::deep .preview-canvas .connector { height:26px }
+.workflow-definition-graph ::deep .preview-canvas .connector:has(.gate-node) { height:60px }
+.workflow-definition-graph ::deep .preview-canvas .finish-connector { height:24px }
+.workflow-definition-graph ::deep .preview-canvas .conditional-routes { margin-bottom:28px }
+.workflow-definition-graph ::deep .preview-canvas .conditional-routes::after { height:28px }

@@ -109,7 +109,14 @@ else if (EditorDepth == 0)
                             }
 							@if (!Vm.IsRunsView || Vm.OpenRun is null)
 							{
-								<button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
+								@if (Vm.EditChainId.HasValue)
+								{
+									<button type="button" class="dcbtn" aria-pressed="@(ShowStepEditing ? "true" : "false")" @onclick="ToggleStepEditing">@(ShowStepEditing ? "Done editing steps" : "Edit steps")</button>
+								}
+								@if (ShowStepEditing)
+								{
+									<button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
+								}
 								<button type="button" class="dcbtn" disabled="@(Vm.Saving || Vm.MarkupError is not null)" @onclick="SaveWorkflowAsync"><AppIcon Kind="save" /> @(Vm.Saving ? "Saving…" : "Save workflow")</button>
 							}
                         </div>
@@ -146,7 +153,7 @@ else if (EditorDepth == 0)
 						@if (!Vm.IsRunsView || Vm.OpenRun is null)
 						{
 							<section class="workflow-definition-graph" aria-label="Workflow graph">
-								<ChainCanvas OnEditCode="OpenCodeAsync" Stages="Vm.BuildCanvasStageViews()"
+								<ChainCanvas ReadOnly="@(!ShowStepEditing)" OnEditCode="OpenCodeAsync" Stages="Vm.BuildCanvasStageViews()"
 									Workflows="@(Vm.Chains ?? [])"
 									OnAddBranch="Vm.OpenStepBranches" CanAddBranch="Vm.CanBranchStep" OnAddPathways="Vm.OpenStepPathways"
 									OnEditBranch="@(pair => Vm.OpenParallelBranch(pair.StageIndex, pair.BranchIndex))"
@@ -2007,6 +2014,11 @@ else if (EditorDepth == 0)
     [Parameter] public Guid? WorkflowRouteRunId { get; set; }
 
 	private bool _showWorkflowYaml;
+	private bool _editWorkflowSteps;
+	private bool ShowStepEditing => _editWorkflowSteps || Vm.EditChainId is null;
+
+	private void ToggleStepEditing() => _editWorkflowSteps = !_editWorkflowSteps;
+
     private WorkflowInstructionsEditor? _markupEditor;
 
 	private async Task ShowWorkflowYamlAsync()
@@ -2255,6 +2267,7 @@ else if (EditorDepth == 0)
         if (await CloseCodeAsync())
         {
 			_showWorkflowYaml = false;
+			_editWorkflowSteps = false;
             Vm.CloseEditor();
             await OnClose.InvokeAsync();
         }
@@ -2299,7 +2312,10 @@ else if (EditorDepth == 0)
         if (Vm.Embedded && _embeddedLoaded && _loadedEmbeddedWorkflowId == WorkflowRouteId) return;
         _embeddedLoaded = true;
 		if (_loadedEmbeddedWorkflowId != WorkflowRouteId || Vm.ProjectId != ProjectId)
+		{
 			_showWorkflowYaml = false;
+			_editWorkflowSteps = false;
+		}
         _loadedEmbeddedWorkflowId = WorkflowRouteId;
         await Vm.LoadPageAsync(ProjectId, WorkflowRouteId, WorkflowRouteRunId, WorkflowRouteView);
         if (Vm.Embedded && WorkflowRouteId is null) Vm.NewChain(InitialName, InitialStages);
