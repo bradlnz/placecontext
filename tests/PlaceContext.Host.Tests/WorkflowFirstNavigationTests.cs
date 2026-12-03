@@ -19,7 +19,7 @@ public sealed class WorkflowFirstNavigationTests
         Assert.DoesNotContain("about", ids);
         Assert.DoesNotContain(layout.Workspace, item => item.Section == "Help");
         Assert.True(Array.IndexOf(ids, "chains") < Array.IndexOf(ids, "jobs"));
-        Assert.Null(Assert.Single(layout.Workspace, item => item.Id == "chains").Section);
+        Assert.Equal("Build", Assert.Single(layout.Workspace, item => item.Id == "chains").Section);
         Assert.DoesNotContain(layout.Workspace, item => item.Section == "Automation");
     }
 

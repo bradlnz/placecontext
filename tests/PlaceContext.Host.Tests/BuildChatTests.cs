@@ -1589,7 +1589,9 @@ public sealed partial class BuildChatTests
         }
         Assert.DoesNotContain(items, x => x.Kind == "group" && x.Label == "Build");
         Assert.DoesNotContain(items, x => x.Label is "Automation" or "Platform" || x.Section is "Automation" or "Platform");
-        Assert.Equal("section:Infrastructure", Assert.Single(items, x => x.Id == "jobs").Parent);
+		var jobs = Assert.Single(items, x => x.Id == "jobs");
+		Assert.Equal("Build", jobs.Section);
+		Assert.Null(jobs.Parent);
     }
 
     [Fact]
