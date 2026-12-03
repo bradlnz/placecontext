@@ -1,33 +1,37 @@
+using PlaceContext.Application.Features;
+
 namespace PlaceContext.Host.Components.Models;
 
 internal sealed class RunInspectorExpansion
 {
 	private (Guid RunId, WorkflowRunTab Tab)? _selection;
 	private long _peakContent;
+	private IReadOnlyList<RunArtifactLinkView>? _artifacts;
 
 	public bool IsExpanded { get; private set; }
 
 	public bool IsExpandedFor(Guid? runId, WorkflowRunTab tab)
 		=> IsExpanded && runId is { } id && _selection == (id, tab);
 
-
-	public bool Observe(Guid? runId, WorkflowRunTab tab, long? content)
+	public bool Observe(Guid? runId, WorkflowRunTab tab, long? content,
+		IReadOnlyList<RunArtifactLinkView>? artifacts = null)
 	{
 		if (runId is not { } id || _selection != (id, tab))
 		{
 			var changed = IsExpanded;
 			_selection = runId is { } selected ? (selected, tab) : null;
 			_peakContent = content ?? 0;
+			_artifacts = artifacts;
 			IsExpanded = false;
 			return changed;
 		}
 
-		if (content is not { } size || size <= _peakContent)
+		var added = tab == WorkflowRunTab.Artifacts ? ObserveArtifacts(artifacts) : ObserveContentSize(content);
+		if (!added)
 		{
 			return false;
 		}
 
-		_peakContent = size;
 		if (IsExpanded)
 		{
 			return false;
@@ -35,6 +39,35 @@ internal sealed class RunInspectorExpansion
 
 		Expand();
 		return true;
+	}
+
+	private bool ObserveContentSize(long? content)
+	{
+		if (content is not { } size || size <= _peakContent)
+		{
+			return false;
+		}
+
+		_peakContent = size;
+		return true;
+	}
+
+	private bool ObserveArtifacts(IReadOnlyList<RunArtifactLinkView>? artifacts)
+	{
+		if (artifacts is null || ReferenceEquals(artifacts, _artifacts))
+		{
+			return false;
+		}
+
+		var previous = _artifacts;
+		_artifacts = artifacts;
+		if (artifacts.Count == 0)
+		{
+			return false;
+		}
+
+		var previousIds = previous?.Select(file => file.Id).ToHashSet();
+		return previousIds is null || artifacts.Any(file => !previousIds.Contains(file.Id));
 	}
 
 	public void Expand() => IsExpanded = true;

@@ -2260,7 +2260,7 @@ else if (EditorDepth == 0)
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (Vm.ShowEditor && !InspectingRun) Vm.SyncMarkupFromCanvas();
-		if (_runInspectorExpansion.Observe(InspectingRun ? Vm.OpenRun?.Id : null, Vm.RunTab, Vm.RunInspectorContentSize))
+		if (_runInspectorExpansion.Observe(InspectingRun ? Vm.OpenRun?.Id : null, Vm.RunTab, Vm.RunInspectorContentSize, Vm.RunInspectorArtifacts))
 		{
 			StateHasChanged();
 		}
