@@ -282,9 +282,9 @@ else if (EditorDepth == 0)
 										{
 											@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
 											{
-												<AuthorizeView @key="tab" Policy="@Permission.ArtifactsView">
+												<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
 													<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
-												</AuthorizeView>
+												</WorkflowRunArtifactTabGate>
 											}
 											else if (Vm.HasRunTab(tab))
 											{
