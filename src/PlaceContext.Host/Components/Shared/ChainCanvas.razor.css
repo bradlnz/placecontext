@@ -132,7 +132,7 @@
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) { --run-stage-tone:var(--canvas-accent) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step:only-child) {
 	--stage-accent:var(--run-stage-tone, var(--border-2));
-	background:color-mix(in srgb, var(--stage-accent) 20%, var(--card));
+	background:var(--review-fill, color-mix(in srgb, var(--stage-accent) 20%, var(--card)));
 	border-color:color-mix(in srgb, var(--stage-accent) 65%, var(--border));
 	border-top-color:var(--stage-accent);
 }
@@ -150,10 +150,19 @@
 .canvas-stage[data-review-kind]:not([data-review-kind="humanInput"]) { --review-accent:#9677e0 }
 .chain-canvas:not(.run-canvas) .canvas-stage[data-review-kind] {
 	--stage-accent:var(--review-accent);
-	background:color-mix(in srgb, var(--review-accent) 9%, var(--card));
 }
-.canvas-stage[data-review-kind] > .stage-head {
-	background:color-mix(in srgb, var(--review-accent) 16%, var(--card));
+.chain-canvas .canvas-stage[data-review-kind] {
+	--review-fill:color-mix(in srgb, var(--review-accent) 28%, var(--card));
+	background:var(--review-fill);
+}
+.canvas-stage[data-review-kind] > .stage-head,
+.canvas-stage[data-review-kind] > .step-policy,
+.canvas-stage[data-review-kind] .loop-path {
+	background:color-mix(in srgb, var(--review-accent) 21%, var(--card));
+}
+.canvas-stage[data-review-kind] > .step-policy:hover,
+.canvas-stage[data-review-kind] .loop-path:not(:disabled):hover {
+	background:color-mix(in srgb, var(--review-accent) 33%, var(--card));
 }
 .canvas-stage[data-review-kind] .loop-path .job-icon { color:var(--review-accent) }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
