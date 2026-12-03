@@ -126,6 +126,26 @@
 	border-inline-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
 	border-bottom-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
 }
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Succeeded"]:only-child) { --run-stage-tone:var(--success) }
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Failed"]:only-child) { --run-stage-tone:var(--bad) }
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Partial"]:only-child) { --run-stage-tone:var(--warn) }
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) { --run-stage-tone:var(--canvas-accent) }
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step:only-child) {
+	--stage-accent:var(--run-stage-tone, var(--border-2));
+	background:color-mix(in srgb, var(--stage-accent) 20%, var(--card));
+	border-color:color-mix(in srgb, var(--stage-accent) 65%, var(--border));
+	border-top-color:var(--stage-accent);
+}
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step:is([data-status="Skipped"], [data-status="Not run"]):only-child) {
+	border-style:dashed;
+}
+.run-canvas .stage-paths ::deep > .run-step:only-child {
+	--run-step-foreground:var(--text);
+	--run-step-caption:var(--text-2);
+	background:transparent;
+	border-color:transparent;
+	box-shadow:none;
+}
 .canvas-stage:has(.human-path) { --stage-accent:var(--warn) }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
 .canvas-stage.drag-over { transform:translateY(-3px); border-color:var(--brand-2); box-shadow:0 0 0 3px var(--brand-bg), 0 16px 34px rgba(0,0,0,.16) }

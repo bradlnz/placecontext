@@ -447,6 +447,20 @@
 
 .workflow-canvas-actions { display:flex; align-items:center; gap:6px }
 .workflow-canvas-actions > .dcbtn { min-height:32px; padding:5px 9px; white-space:nowrap }
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-head, .workflow-input-banner, .markup-toolbar) > .dcbtn {
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	gap:6px;
+	border-radius:8px;
+	font-weight:650;
+	letter-spacing:normal;
+	text-transform:none;
+}
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-head, .workflow-input-banner, .markup-toolbar) > .dcbtn:not(.primary) {
+	border-color:var(--border-2);
+}
+.workflow-canvas-dialog .dcmodal-head > .dcslide-x { border-radius:8px }
 .workflow-canvas-error { flex:none; margin:0; padding:10px 18px; color:var(--bad); border-bottom:1px solid var(--border) }
 
 .workflow-list { min-width:0 }
