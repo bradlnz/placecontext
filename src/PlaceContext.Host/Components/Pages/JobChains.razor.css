@@ -447,7 +447,7 @@
 
 .workflow-canvas-actions { display:flex; align-items:center; gap:6px }
 .workflow-canvas-actions > .dcbtn { min-height:32px; padding:5px 9px; white-space:nowrap }
-.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-head, .workflow-input-banner, .markup-toolbar) > .dcbtn {
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-actions, .workflow-input-banner, .markup-toolbar) > .dcbtn {
 	display:inline-flex;
 	align-items:center;
 	justify-content:center;
@@ -457,7 +457,7 @@
 	letter-spacing:normal;
 	text-transform:none;
 }
-.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-head, .workflow-input-banner, .markup-toolbar) > .dcbtn:not(.primary) {
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .workflow-panel-bar, .run-workspace-status, .run-workspace-inspector-actions, .workflow-input-banner, .markup-toolbar) > .dcbtn:not(.primary) {
 	border-color:var(--border-2);
 }
 .workflow-canvas-dialog .dcmodal-head > .dcslide-x { border-radius:8px }
@@ -714,14 +714,20 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	border-bottom:1px solid var(--border);
 }
 .run-workspace-inspector-head .run-workspace-tabs { flex:1; min-width:0; border-bottom:0 }
-.run-workspace-resize { flex:none; min-height:30px; margin-inline-end:6px; white-space:nowrap }
+.run-workspace-inspector-actions { display:flex; align-items:center; gap:4px; padding-inline-end:6px }
+.run-workspace-resize, .run-workspace-collapse { flex:none; min-height:30px; white-space:nowrap }
+.run-workspace-collapse { min-width:32px }
+.run-workspace-collapsed .run-workspace-inspector { flex-basis:auto }
+.run-workspace-collapsed .run-workspace-inspector-head { border-bottom:0 }
+.run-workspace-panel[hidden] { display:none }
 .run-workspace-expanded .run-workspace-inspector { flex-basis:clamp(224px, 47dvh, 520px) }
 
 @media (min-width:801px) {
 	.run-workspace-expanded .workflow-split-top { flex-basis:clamp(220px, 34dvh, 400px) }
 }
 @media (max-width:800px) {
-	.run-workspace-resize { min-height:44px }
+	.run-workspace-resize, .run-workspace-collapse { min-height:44px }
+	.run-workspace-collapse { min-width:44px }
 }
 
 .run-workspace-tabs {
@@ -818,7 +824,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 }
 
 .run-workspace-inspector {
-	flex:0 0 clamp(170px, 27dvh, 320px);
+	flex:0 0 clamp(144px, 21dvh, 240px);
 	display: flex;
 	flex-direction: column;
 	min-width: 0;

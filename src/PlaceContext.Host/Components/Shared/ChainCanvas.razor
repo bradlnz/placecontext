@@ -97,6 +97,7 @@
                         <p title="@Vm.StageDescription(stage)">@Vm.StageDescription(stage)</p>
                     </div>
                     <div class="canvas-stage @(stage.Action is ParallelWorkflowsChainActionView ? "pathways-stage" : "") @(Vm.DragOverStage == stageIndex ? "drag-over" : "")"
+                         data-review-kind="@(stage.Action is LoopChainActionView review ? review.Kind : null)"
                          @ondragover="@(e => DragOver(stageIndex))"
                          @ondragover:preventDefault="true"
                          @ondragleave="@(() => DragLeave(stageIndex))"

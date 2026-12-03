@@ -146,7 +146,16 @@
 	border-color:transparent;
 	box-shadow:none;
 }
-.canvas-stage:has(.human-path) { --stage-accent:var(--warn) }
+.canvas-stage[data-review-kind="humanInput"] { --review-accent:var(--warn) }
+.canvas-stage[data-review-kind]:not([data-review-kind="humanInput"]) { --review-accent:#9677e0 }
+.chain-canvas:not(.run-canvas) .canvas-stage[data-review-kind] {
+	--stage-accent:var(--review-accent);
+	background:color-mix(in srgb, var(--review-accent) 9%, var(--card));
+}
+.canvas-stage[data-review-kind] > .stage-head {
+	background:color-mix(in srgb, var(--review-accent) 16%, var(--card));
+}
+.canvas-stage[data-review-kind] .loop-path .job-icon { color:var(--review-accent) }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
 .canvas-stage.drag-over { transform:translateY(-3px); border-color:var(--brand-2); box-shadow:0 0 0 3px var(--brand-bg), 0 16px 34px rgba(0,0,0,.16) }
 .stage-head { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 12px; border-bottom:1px solid var(--border); background:color-mix(in srgb, var(--stage-accent) 9%, var(--card)); cursor:grab; user-select:none }
