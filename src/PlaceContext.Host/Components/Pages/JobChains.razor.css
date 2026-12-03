@@ -416,6 +416,7 @@
 .workflow-definition-graph {
 	display:flex;
 	flex:1 0 clamp(180px, 43dvh, 480px);
+	min-height:0;
 	min-width:0;
 }
 .workflow-definition-graph ::deep .chain-canvas { display:flex; flex-direction:column; flex:1; min-height:0; border-radius:8px }
@@ -428,6 +429,11 @@
 .workflow-canvas-actions { display:flex; align-items:center; gap:6px }
 .workflow-canvas-actions > .dcbtn { min-height:32px; padding:5px 9px; white-space:nowrap }
 .workflow-canvas-error { flex:none; margin:0; padding:10px 18px; color:var(--bad); border-bottom:1px solid var(--border) }
+.workflow-yaml-recovery { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; padding:4px 12px; font-size:13px }
+.workflow-yaml-recovery .dcbtn { min-height:32px; padding:4px 8px }
+@media (pointer:coarse) {
+	.workflow-yaml-recovery .dcbtn { min-height:44px }
+}
 
 .workflow-list { min-width:0 }
 .step-list { display:flex; flex-direction:column; gap:14px; list-style:none; margin:0; padding:0 }
@@ -644,7 +650,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .workflow-canvas-dialog.assistant-open { position:relative; }
 
-.workflow-markup { flex:1 0 clamp(210px, 43dvh, 480px); min-width:0; display:flex; flex-direction:column; gap:6px; }
+.workflow-markup { flex:1 0 clamp(210px, 43dvh, 480px); min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px; }
 .markup-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .markup-editor { flex:1; min-width:0; min-height:0; border:1px solid var(--border); overflow:hidden; border-radius:8px; }
 .markup-error { margin:0; font-size:12px; color:var(--bad); max-height:120px; overflow:auto; }
