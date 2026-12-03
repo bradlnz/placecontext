@@ -562,6 +562,31 @@ public sealed partial class ObservabilityViewModel(
 
     public void CloseLiveTrace() => CloseDetails();
 
+	public async Task NavigateToChainRunAsync(ChainRunReportView report)
+	{
+		var version = ++_detailVersion;
+		try
+		{
+			var workflow = await service.GetJobChainAsync(report.Run.ChainId);
+			if (version != _detailVersion) return;
+
+			if (workflow?.ProjectId == report.ProjectId)
+			{
+				navigation.NavigateTo($"{PageRoutes.ProjectWorkflows(report.ProjectId)}/{report.Run.ChainId}/runs/{report.Run.Id}");
+				return;
+			}
+
+			// Retained runs are still inspectable after the workflow has been deleted.
+			await OpenChainRun(report);
+		}
+		catch (Exception)
+		{
+			if (version != _detailVersion) return;
+			Message = "The workflow run could not be opened.";
+			NotifyStateChanged();
+		}
+	}
+
     public async Task OpenChainRun(ChainRunReportView report)
     {
         ClearDetails();
@@ -743,6 +768,7 @@ public sealed partial class ObservabilityViewModel(
 
     public void Dispose()
     {
+		_detailVersion++;
         _operationSubscription?.Dispose();
         _disposed = true;
         Detach();

@@ -106,6 +106,20 @@
 .run-row:last-child { border-bottom: 0; }
 .run-row:hover { background: color-mix(in srgb, var(--card-2) 45%, transparent); }
 
+.workflow-run-row {
+	border: 0;
+	border-bottom: 1px solid var(--border);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.workflow-run-row:focus-visible {
+	outline: 2px solid var(--brand-2);
+	outline-offset: -2px;
+}
+
 .run-row-inner {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;

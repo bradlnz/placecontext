@@ -251,27 +251,27 @@ else
                         @foreach (var rep in Vm.ChainReports)
                         {
                             var run = rep.Run;
-                            <article class="run-row" @onclick="@(() => Vm.OpenChainRun(rep))">
-                                <div class="run-row-inner">
-                                    <span class="status-pill" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
-                                    <div class="flex-fill">
-                                        <span class="job-name">@run.ChainName</span>
-                                        <span class="project-name">@rep.ProjectName</span>
-                                    </div>
-                                    <span class="note-sm">
-                                        @Vm.SucceededStepCount(run)/@run.Steps.Count step(s)
-                                    </span>
-                                    <span class="run-time">
-                                        @Vm.Presentation.DateTime(run.StartedAt)
-                                    </span>
-                                    @if (run.FinishedAt.HasValue)
-                                    {
-                                        <span class="run-duration">
-                                            @Vm.Presentation.Duration(run.StartedAt, run.FinishedAt.Value)
-                                        </span>
-                                    }
-                                </div>
-                            </article>
+							<button type="button" class="run-row workflow-run-row" @onclick="() => Vm.NavigateToChainRunAsync(rep)">
+								<span class="run-row-inner">
+									<span class="status-pill" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
+									<span class="flex-fill">
+										<span class="job-name">@run.ChainName</span>
+										<span class="project-name">@rep.ProjectName</span>
+									</span>
+									<span class="note-sm">
+										@Vm.SucceededStepCount(run)/@run.Steps.Count step(s)
+									</span>
+									<span class="run-time">
+										@Vm.Presentation.DateTime(run.StartedAt)
+									</span>
+									@if (run.FinishedAt.HasValue)
+									{
+										<span class="run-duration">
+											@Vm.Presentation.Duration(run.StartedAt, run.FinishedAt.Value)
+										</span>
+									}
+								</span>
+							</button>
                         }
                     </div>
                 </section>
