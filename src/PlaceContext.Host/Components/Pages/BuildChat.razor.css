@@ -77,6 +77,7 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 .preview-step-output > [role="alert"] { color:var(--bad); font-size:12px; overflow-wrap:anywhere; }
 .preview-run-notice { border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12px; }
 .preview-run-notice p { margin:8px 0; }
+.workflow-setup-actions { flex:none; padding:10px 18px; border-bottom:1px solid var(--border); }
 .preview-workflow { display: flex; flex-direction: column; overflow: hidden; }
 .preview-workflow > .preview-description { flex: none; max-height: 20%; overflow-y: auto; }
 .preview-workflow ::deep .chain-canvas { display: flex; flex-direction: column; flex: 1; min-height: 0; }

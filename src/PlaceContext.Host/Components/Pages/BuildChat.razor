@@ -313,7 +313,17 @@
                 }
                 else if (Vm.PreviewItem is { } preview)
                 {
-                    <div class="preview-content @(Vm.PreviewWorkflow is not null || Vm.PreviewRunActive ? "preview-workflow" : "")">
+					var workflowSetup = preview.Kind == "workflow" && Vm.PreviewWorkflow is not null && !Vm.PreviewLoading && Vm.PreviewError is null;
+					@if (workflowSetup)
+					{
+						<div class="preview-run-summary workflow-setup-actions">
+							<button type="button" class="dcbtn" disabled="@Vm.NavigationLocked" @onclick="Vm.StartWorkflowChatAsync">Choose another workflow</button>
+							@if (!Vm.PreparingWorkflowRun)
+							{ <button type="button" class="dcbtn primary" disabled="@Vm.NavigationLocked" @onclick="Vm.PrepareWorkflowRunAsync"><AppIcon Kind="play" /> Run workflow</button> }
+						</div>
+					}
+                    <div class="preview-content @(Vm.PreviewRunActive ? "preview-workflow" : "")"
+                         role="@(workflowSetup ? "region" : null)" aria-label="@(workflowSetup ? "Workflow preview" : null)" tabindex="@(workflowSetup ? 0 : (int?)null)">
                         @if (Vm.PreviewLoading) { <Skeleton Kind="list" Rows="3" /> }
                         else if (Vm.PreviewError is not null) { <p role="alert">@Vm.PreviewError</p><button class="dcbtn" @onclick="() => Vm.OpenPreviewAsync(preview)">Try again</button> }
                         else if (preview.Kind == "workflow-run")
@@ -393,11 +403,6 @@
                         }
                         else if (Vm.PreviewWorkflow is { } workflow)
                         {
-                            <div class="preview-run-summary">
-                                <button type="button" class="dcbtn" disabled="@Vm.NavigationLocked" @onclick="Vm.StartWorkflowChatAsync">Choose another workflow</button>
-                                @if (!Vm.PreparingWorkflowRun)
-                                { <button type="button" class="dcbtn primary" disabled="@Vm.NavigationLocked" @onclick="Vm.PrepareWorkflowRunAsync"><AppIcon Kind="play" /> Run workflow</button> }
-                            </div>
                             @if (Vm.PreparingWorkflowRun)
                             { <p class="preview-run-notice" role="status">Loading workflow input fields…</p> }
                             else

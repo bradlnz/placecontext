@@ -22,7 +22,7 @@
                 </div>
                 <button aria-label="Close" class="dcslide-x" @onclick="() => Vm.CancelRunPrompt()"><AppIcon Kind="close" /></button>
             </div>
-            <div class="dcmodal-body modal-body-scroll">
+            <div class="dcmodal-body" role="region" aria-label="Workflow inputs" tabindex="0">
                 @foreach (var step in Vm.RunPromptSteps)
                 {
                     <div class="prompt-step">
