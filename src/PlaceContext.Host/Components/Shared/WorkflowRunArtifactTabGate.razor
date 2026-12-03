@@ -1,0 +1,38 @@
+@using PlaceContext.Application.Access.Models
+@inject IAuthorizationService Authorization
+
+@if (_allowed)
+{
+	@ChildContent
+}
+
+@code {
+	[Parameter] public Guid ProjectId { get; set; }
+	[Parameter] public RenderFragment? ChildContent { get; set; }
+	[CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+	private (Guid ProjectId, Task<AuthenticationState>? Authentication) _scope;
+	private bool _allowed;
+	private int _checkVersion;
+
+	protected override async Task OnParametersSetAsync()
+	{
+		var scope = (ProjectId, AuthenticationStateTask);
+		if (_scope == scope) return;
+
+		// Refresh only when the authorization context changes, not with each new tab render fragment.
+		_scope = scope;
+		_allowed = false;
+		var version = ++_checkVersion;
+		if (AuthenticationStateTask is not { } authentication) return;
+
+		var user = (await authentication).User;
+		if (version != _checkVersion) return;
+
+		var result = await Authorization.AuthorizeAsync(user, Permission.ArtifactsView);
+		if (version == _checkVersion)
+		{
+			_allowed = result.Succeeded;
+		}
+	}
+}
