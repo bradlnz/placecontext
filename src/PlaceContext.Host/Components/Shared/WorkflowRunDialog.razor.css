@@ -16,6 +16,7 @@
 .workflow-run-overlay > .dcmodal { height:100dvh; max-height:100dvh; max-width:none; border:0; border-radius:0; box-shadow:none }
 .workflow-run-overlay .dcmodal-head { align-items:flex-start; gap:12px; padding:18px 20px }
 .workflow-run-overlay .dcmodal-head .sub-115 { line-height:1.5; margin-top:6px }
-.workflow-run-overlay .dcmodal-body { overflow:auto; padding:20px }
+.workflow-run-overlay .dcmodal-body { overflow-y:auto; padding:20px; }
+.workflow-run-overlay .dcmodal-body > * { flex:none; }
 
 @media (max-width:700px) { .workflow-run-overlay { padding-inline:0; } .workflow-run-overlay > .dcmodal { width:100vw; max-width:100vw; border-radius:0; } }

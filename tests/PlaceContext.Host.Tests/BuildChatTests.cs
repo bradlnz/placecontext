@@ -1059,7 +1059,18 @@ public sealed partial class BuildChatTests
         await vm.LoadAsync(fixture.ProjectId);
         await vm.StartWorkflowChatAsync();
         await vm.SelectWorkflowAsync(workflow.Id);
+		await using var services = PageServices(vm).AddTransient(_ => new ParamInputViewModel(null!)).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+		Task<string> RenderAsync() => renderer.Dispatcher.InvokeAsync(async () =>
+			(await renderer.RenderComponentAsync<PlaceContext.Host.Components.Pages.BuildChat>(ParameterView.FromDictionary(
+				new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }))).ToHtmlString());
+		var preview = await RenderAsync();
+		Assert.Contains("preview-run-summary workflow-setup-actions", preview);
+		Assert.Contains("role=\"region\" aria-label=\"Workflow preview\" tabindex=\"0\"", preview);
         await vm.PrepareWorkflowRunAsync();
+		var popup = await RenderAsync();
+		Assert.Contains("role=\"dialog\" aria-modal=\"true\" aria-label=\"Run workflow\"", popup);
+		Assert.Contains("role=\"region\" aria-label=\"Workflow inputs\" tabindex=\"0\"", popup);
 
         Assert.Null(vm.WorkflowRunError);
         var form = Assert.IsType<JobChainsViewModel>(vm.WorkflowRunPrompt);
