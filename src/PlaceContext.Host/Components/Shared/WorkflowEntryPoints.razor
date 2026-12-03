@@ -1,0 +1,125 @@
+@using Microsoft.Extensions.Logging
+@using PlaceContext.Application.Access
+@using PlaceContext.Application.Access.Models
+@using PlaceContext.Application.Cqrs
+@using PlaceContext.Application.Jobs
+@using PlaceContext.Domain.ValueObjects
+@implements IDisposable
+@inject PlaceContextService Service
+@inject IPermissionService Permissions
+@inject IDispatcher Dispatcher
+@inject ILogger<WorkflowEntryPoints> Logger
+
+@if (_manual || _triggers.Count > 0 || _queues.Count > 0)
+{
+	<section class="workflow-entry-points" aria-label="Workflow entry points">
+		<ul>
+			@if (_manual)
+			{
+				<li><strong>Manual</strong><small>Use Run to start</small></li>
+			}
+			@foreach (var trigger in _triggers)
+			{
+				<li @key="trigger.Id">
+					<strong>@trigger.Kind</strong>
+					<span title="@trigger.Name">@trigger.Name</span>
+					@if (trigger.Kind == nameof(TriggerKind.Schedule) && !string.IsNullOrWhiteSpace(trigger.CronExpression))
+					{
+						<code title="@trigger.CronExpression">@trigger.CronExpression</code>
+					}
+					else if (trigger.Kind == nameof(TriggerKind.Event) && !string.IsNullOrWhiteSpace(trigger.EventName))
+					{
+						<code title="@trigger.EventName">@trigger.EventName</code>
+					}
+					<small>@(trigger.Enabled ? "Enabled" : "Disabled")</small>
+				</li>
+			}
+			@foreach (var queue in _queues)
+			{
+				<li @key="queue.Id">
+					<strong>Queue</strong>
+					<span title="@queue.Name">@queue.Name</span>
+					<small>@(queue.Enabled ? "Enabled" : "Disabled")</small>
+				</li>
+			}
+		</ul>
+	</section>
+}
+else
+{
+	<div class="entry-start"><AppIcon Kind="play" /> Start</div>
+}
+
+@code {
+	[Parameter] public JobChainView? Workflow { get; set; }
+
+	private readonly CancellationTokenSource _lifetime = new();
+	private (Guid ProjectId, Guid WorkflowId)? _loaded;
+	private IReadOnlyList<TriggerView> _triggers = [];
+	private IReadOnlyList<ChainQueueDefinition> _queues = [];
+	private bool _manual;
+
+	protected override async Task OnParametersSetAsync()
+	{
+		if (Workflow is not { } workflow)
+		{
+			_loaded = null;
+			_manual = false;
+			_triggers = [];
+			_queues = [];
+			return;
+		}
+
+		var selection = (workflow.ProjectId, workflow.Id);
+		if (_loaded == selection)
+			return;
+
+		_loaded = selection;
+		_manual = false;
+		_triggers = [];
+		_queues = [];
+		var token = _lifetime.Token;
+		try
+		{
+			var canRun = workflow.Stages.Count > 0 && await Permissions.HasAsync(Permission.JobsRun, token);
+			if (_loaded != selection || token.IsCancellationRequested)
+				return;
+
+			_manual = canRun;
+			var canViewSchedules = await Permissions.HasAsync(Permission.TriggersManage, token);
+			var canViewQueues = await Permissions.HasAsync(Permission.ChainsManage, token);
+			if ((!canViewSchedules && !canViewQueues)
+				|| await Service.GetProjectByIdAsync(workflow.ProjectId, token) is not { } project
+				|| project.Id != workflow.ProjectId || token.IsCancellationRequested || _loaded != selection)
+				return;
+
+			if (canViewSchedules)
+			{
+				var triggers = await Service.ListTriggersAsync(workflow.ProjectId, token);
+				if (_loaded == selection && !token.IsCancellationRequested)
+					_triggers = triggers.Where(trigger => trigger.ProjectId == workflow.ProjectId
+						&& trigger.WorkflowId == workflow.Id
+						&& trigger.Kind is nameof(TriggerKind.Schedule) or nameof(TriggerKind.Event)).ToArray();
+			}
+
+			if (!canViewQueues || _loaded != selection || token.IsCancellationRequested)
+				return;
+
+			var queues = await Dispatcher.Query(new ListSourceQueuesQuery(workflow.ProjectId), token);
+			if (_loaded == selection && !token.IsCancellationRequested)
+				_queues = queues.Where(queue => queue.ProjectId == workflow.ProjectId
+					&& queue.ChainId == workflow.Id).ToArray();
+		}
+		catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+		catch (Exception ex)
+		{
+			Logger.LogDebug(ex, "Workflow entry points could not be loaded.");
+		}
+	}
+
+	public void Dispose()
+	{
+		_lifetime.Cancel();
+		_lifetime.Dispose();
+	}
+}

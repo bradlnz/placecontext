@@ -22,10 +22,17 @@
 
     <div class="canvas-viewport" @ref="_viewport" tabindex="0" role="region" aria-label="Workflow canvas. Scroll to see all steps.">
         <div class="canvas-pipeline">
-            <div class="start-node">
-                <AppIcon Kind="play" />
-                <span>Start</span>
-            </div>
+			@if (EntryPoints is not null && RunSteps is null && !ReadOnly)
+			{
+				@EntryPoints
+			}
+			else
+			{
+				<div class="start-node">
+					<AppIcon Kind="play" />
+					<span>Start</span>
+				</div>
+			}
 
             @if (Vm.Stages.Count == 0 && RunSteps is null)
             {
@@ -327,6 +334,7 @@
 
 @code {
     [Parameter] public bool ReadOnly { get; set; }
+	[Parameter] public RenderFragment? EntryPoints { get; set; }
     [Parameter] public EventCallback<Guid> OnOpenJob { get; set; }
     [Parameter] public EventCallback<JobView> OnEditCode { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<JobChainStageView> Stages { get; set; } = Array.Empty<JobChainStageView>();

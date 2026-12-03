@@ -389,7 +389,12 @@ else if (EditorDepth == 0)
                                      OnMoveStage="@(move => Vm.MoveStageTo(move.SourceIndex, move.TargetIndex))"
                                      OnMovePath="@(move => Vm.MovePath(move.SourceStage, move.SourceBranch, move.TargetStage))"
                                      OnRemovePath="@(item => Vm.RemoveBranch(item.StageIndex, item.BranchIndex))"
-                                     OnRemoveStage="@(stageIndex => Vm.RemoveStage(stageIndex))" />
+                                     OnRemoveStage="@(stageIndex => Vm.RemoveStage(stageIndex))">
+							<EntryPoints>
+								<WorkflowEntryPoints @key="Vm.EditChainId"
+									Workflow="@(Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId && workflow.ProjectId == ProjectId))" />
+							</EntryPoints>
+                        </ChainCanvas>
                         </Left>
                         </WorkflowSplit>
                         }

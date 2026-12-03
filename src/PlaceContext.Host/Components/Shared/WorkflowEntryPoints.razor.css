@@ -1,0 +1,42 @@
+.workflow-entry-points {
+	max-width: min(42rem, 72vw);
+}
+.workflow-entry-points ul {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.workflow-entry-points li,
+.entry-start {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--card);
+	color: var(--text-2);
+	font-size: 11px;
+}
+.workflow-entry-points strong {
+	color: var(--text);
+}
+.workflow-entry-points li > span,
+.workflow-entry-points code {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.workflow-entry-points code {
+	font-family: var(--font-mono);
+}
+.workflow-entry-points small {
+	flex: none;
+	color: var(--text-2);
+}
