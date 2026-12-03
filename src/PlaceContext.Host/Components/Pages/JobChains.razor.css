@@ -706,3 +706,162 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	color: var(--text-3);
 	font-size: 11px;
 }
+
+.run-workspace-status {
+	flex-wrap: wrap;
+}
+
+.run-workspace-back {
+	margin-inline-end: 4px;
+}
+
+.run-workspace {
+	display: grid;
+	min-width: 0;
+	gap: 12px;
+}
+
+.run-workspace-graph {
+	min-width: 0;
+	overflow: hidden;
+}
+
+.run-workspace-graph ::deep .chain-canvas {
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.run-workspace-graph ::deep .run-canvas .canvas-viewport {
+	overflow-y: auto;
+	min-height: 0;
+	height: clamp(170px, 34dvh, 320px);
+}
+
+.run-workspace-graph ::deep .canvas-pipeline {
+	min-height: 100%;
+	padding-block: 20px;
+}
+
+.run-workspace-inspector {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--card);
+}
+
+.run-workspace-panel {
+	padding: 12px;
+}
+
+.run-workspace-panel:focus-visible {
+	outline: 2px solid var(--brand-2);
+	outline-offset: -2px;
+}
+
+.run-workspace-overview {
+	padding: 12px;
+}
+
+.run-workspace-overview h3, .run-workspace-overview p {
+	margin: 0;
+}
+
+.run-workspace-overview dl {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+	margin: 12px 0;
+}
+
+.run-workspace-overview dt, .run-workspace-overview p {
+	color: var(--text-3);
+}
+
+.run-workspace-overview dd {
+	margin: 4px 0 0;
+	overflow-wrap: anywhere;
+}
+
+.run-workspace-graph ::deep .connector {
+	position: relative;
+	height: 72px;
+}
+
+.run-workspace-graph ::deep .connector::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	transform: translateX(-50%);
+	border-inline: 4px solid transparent;
+	border-top: 6px solid var(--brand-2);
+}
+
+.run-workspace-graph ::deep .stage-caption {
+	padding: 6px 10px;
+}
+
+.run-workspace-graph ::deep .stage-caption p {
+	margin-top: 2px;
+	-webkit-line-clamp: 1;
+}
+
+.run-workspace-graph ::deep .stage-head {
+	min-height: 32px;
+}
+
+.run-workspace-graph ::deep .finish-connector {
+	height: 40px;
+}
+
+.run-workspace-graph ::deep .stage-paths {
+	gap: 6px;
+	padding: 9px;
+}
+
+@media (max-width: 700px) {
+	.workflow-canvas-dialog:has(.workflow-canvas-run-actions) .dcmodal-head {
+		grid-template-columns: minmax(0, 1fr) auto 44px;
+	}
+
+	.workflow-canvas-dialog .dcmodal-head:has(.workflow-canvas-run-actions) > .dcslide-x {
+		grid-column: 3;
+	}
+
+	.workflow-canvas-run-actions {
+		display: flex;
+		grid-column: 2;
+		grid-row: 1;
+	}
+}
+
+@media (min-width: 900px) and (min-height: 720px) {
+	.run-workspace {
+		flex: 1 0 24rem;
+		grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+	}
+
+	.run-workspace-graph, .run-workspace-graph ::deep .chain-canvas {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.run-workspace-graph ::deep .chain-canvas, .run-workspace-graph ::deep .run-canvas .canvas-viewport {
+		flex: 1 1 0;
+		min-height: 0;
+		height: auto;
+	}
+
+	.run-workspace-panel {
+		flex: 1 1 0;
+		min-height: 0;
+		overflow: auto;
+		scrollbar-gutter: stable;
+	}
+}

@@ -103,13 +103,16 @@ else if (EditorDepth == 0)
                             <div class="title-14">@(string.IsNullOrWhiteSpace(Vm.EdName) ? "New workflow" : Vm.EdName) <span class="workflow-step-count">@Vm.EdStages.Count steps</span></div>
                             <div class="sub-115">@(Vm.IsDetailsView ? "Edit the workflow name and description." : Vm.IsCanvasView ? "Edit YAML or configure steps on the canvas. Save workflow to keep your changes." : Vm.IsSchedulesView ? "Choose when this workflow runs." : Vm.IsRunsView ? "Execution history, inputs, and job logs." : "Steps run in order. Jobs within a parallel stage run together.")</div>
                         </div>
-                        <div class="workflow-canvas-actions">
+                        <div class="workflow-canvas-actions @(Vm.IsRunsView && Vm.OpenRun is not null ? "workflow-canvas-run-actions" : null)">
                             @if (Vm.EditChainId.HasValue && Vm.Chains?.FirstOrDefault(chain => chain.Id == Vm.EditChainId) is { } canvasWorkflow)
                             {
                                 <button type="button" class="dcbtn primary workflow-run" title="Run the saved workflow" disabled="@Vm.IsRunningChain(canvasWorkflow.Id)" @onclick="() => Vm.RunChainAsync(canvasWorkflow)"><AppIcon Kind="play" /> @(Vm.IsRunningChain(canvasWorkflow.Id) ? "Running…" : "Run")</button>
                             }
-                            <button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
-                            <button type="button" class="dcbtn" disabled="@(Vm.Saving || Vm.MarkupError is not null)" @onclick="SaveWorkflowAsync"><AppIcon Kind="save" /> @(Vm.Saving ? "Saving…" : "Save workflow")</button>
+							@if (!Vm.IsRunsView || Vm.OpenRun is null)
+							{
+								<button type="button" class="dcbtn" @onclick="() => Vm.OpenStageNodePicker(Vm.EdStages.Count)"><AppIcon Kind="plus" /> Add step</button>
+								<button type="button" class="dcbtn" disabled="@(Vm.Saving || Vm.MarkupError is not null)" @onclick="SaveWorkflowAsync"><AppIcon Kind="save" /> @(Vm.Saving ? "Saving…" : "Save workflow")</button>
+							}
                         </div>
                         <button class="dcslide-x" aria-label="Close canvas" disabled="@Vm.Saving" @onclick="CloseWorkflowAsync"><AppIcon Kind="close" /></button>
                     </div>
@@ -180,7 +183,7 @@ else if (EditorDepth == 0)
                                         <button class="dcbtn primary" @onclick="() => Vm.OpenChainRunAsync(blocked)">Review input</button>
                                     </div>
                                 }
-                                @if (Vm.ChainRuns is { Count: > 0 })
+                                @if (Vm.OpenRun is null && Vm.ChainRuns is { Count: > 0 })
                                 {
                                     <div class="run-health-strip" aria-label="Workflow execution status in recent runs">
                                         <span><strong>@Vm.RunsSucceeded</strong> succeeded</span>
@@ -246,19 +249,18 @@ else if (EditorDepth == 0)
                                 }
                                 else
                                 {
-                                    <button class="dcbtn btn-start" @onclick="@(() => Vm.CloseChainRun())"><AppIcon Kind="arrow-left" /> All runs</button>
-
-                                    <div class="status-row">
-                                        <span class="status-chip-lg" style="color:@Vm.Presentation.StatusColor(Vm.OpenRun.Status); background:@Vm.Presentation.StatusBackground(Vm.OpenRun.Status)">@Vm.OpenRun.Status</span>
-                                        <span class="dur-meta">
-                                            @Vm.Presentation.DateTime(Vm.OpenRun.StartedAt)
-                                            @(Vm.OpenRun.FinishedAt.HasValue ? " · took " + Vm.Presentation.Duration(Vm.OpenRun.StartedAt, Vm.OpenRun.FinishedAt.Value) : " · live")
-                                        </span>
-                                        @if (Vm.IsChainRunActive(Vm.OpenRun.Status))
-                                        {
-                                            <button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(Vm.OpenRun.Id))">Cancel run</button>
-                                        }
-                                    </div>
+									<div class="status-row run-workspace-status">
+										<button type="button" class="dcbtn run-workspace-back" @onclick="Vm.CloseChainRun"><AppIcon Kind="arrow-left" /> All runs</button>
+										<span class="status-chip-lg" style="color:@Vm.Presentation.StatusColor(Vm.OpenRun.Status); background:@Vm.Presentation.StatusBackground(Vm.OpenRun.Status)">@Vm.OpenRun.Status</span>
+										<span class="dur-meta">
+											@Vm.Presentation.DateTime(Vm.OpenRun.StartedAt)
+											@(Vm.OpenRun.FinishedAt.HasValue ? " · took " + Vm.Presentation.Duration(Vm.OpenRun.StartedAt, Vm.OpenRun.FinishedAt.Value) : " · live")
+										</span>
+										@if (Vm.IsChainRunActive(Vm.OpenRun.Status))
+										{
+											<button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(Vm.OpenRun.Id))">Cancel run</button>
+										}
+									</div>
 
                                     <ExecutionApprovalPanel @key="Vm.OpenRun.Id" ProjectId="Vm.ProjectId" RunIds="@(new[] { Vm.OpenRun.Id }.Concat(Vm.OpenRun.Steps.Select(s => s.RunId).OfType<Guid>()).ToArray())" />
 
@@ -277,136 +279,148 @@ else if (EditorDepth == 0)
                                         }
                                     }
 
-									<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
-										@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
-										{
-											@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
-											{
-												<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
-													<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
-												</WorkflowRunArtifactTabGate>
-											}
-											else if (Vm.HasRunTab(tab))
-											{
-												<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
-											}
-										}
-									</nav>
-
-									<div class="run-workspace-panel" @key="(Vm.OpenRun.Id, Vm.RunTab)">
-										@switch (Vm.RunTab)
-										{
-											case WorkflowRunTab.Overview:
-												<div class="running-steps-panel">
-													<div class="running-steps-head">
-														<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
-														<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
-													</div>
-													<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
-															   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
-												</div>
-												break;
-											case WorkflowRunTab.Timeline:
-												<section class="dccard run-workspace-timeline" aria-label="Run timeline">
-													<ol class="run-workspace-list">
-														@foreach (var step in Vm.OpenRun.Steps.OrderBy(step => step.StartedAt ?? DateTimeOffset.MaxValue).ThenBy(step => step.Index))
-														{
-															<li @key="step.Index">
-																<span class="run-timeline-status" style="color:@Vm.Presentation.StatusColor(step.Status); background:@Vm.Presentation.StatusBackground(step.Status)">@step.Status</span>
-																<strong>@step.JobName</strong>
-																<span class="run-timeline-time">@(step.StartedAt is { } started ? Vm.Presentation.DateTime(started) : "Not started")
-																	@if (step.StartedAt is { } start && step.FinishedAt is { } finish)
-																	{ <text> · @Vm.Presentation.Duration(start, finish)</text> }
-																</span>
-															</li>
-														}
-													</ol>
-												</section>
-												break;
-											case WorkflowRunTab.Logs:
-												<WorkflowRunLogPanel Vm="Vm" Steps="Vm.LogSteps" />
-												break;
-											case WorkflowRunTab.Outputs:
-												<section class="run-output-pane" aria-label="Run outputs">
-												@if (Vm.ContextRows.Count > 0)
+									<div class="run-workspace">
+										<section class="running-steps-panel run-workspace-graph" aria-label="Workflow run graph">
+											<div class="running-steps-head">
+												<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
+												<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
+											</div>
+											<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
+													   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
+										</section>
+										<section class="run-workspace-inspector" aria-label="Run inspector">
+											<nav class="execution-tabs run-workspace-tabs" aria-label="Run workspace">
+												@foreach (var tab in Enum.GetValues<WorkflowRunTab>())
 												{
-													<details class="chain-context-panel run-detail-fold">
-														<summary>Accumulated workflow context</summary>
-														<div class="chain-context-scroll">
-															<table class="chain-context-table">
-																<thead>
-																	<tr>
-																		<th class="chain-context-cell chain-context-path">Field</th>
-																		<th class="chain-context-cell">Value</th>
-																	</tr>
-																</thead>
-																<tbody>
-																	@foreach (var row in Vm.ContextRows)
-																	{
-																		var isJson = IsJsonLike(row.Value);
-																		<tr>
-																			<td class="chain-context-cell chain-context-path"><code>@row.Path</code></td>
-																			<td class="chain-context-cell">
-																				@if (isJson)
-																				{
-																					<button class="dcbtn btn-2-8 json-view-button"
-																							@onclick="@(() => OpenChainContextJson(row.Path, row.Value))">
-																						View JSON
-																					</button>
-																					<span class="chain-context-preview">@GetJsonPreview(row.Value)</span>
-																				}
-																				else
-																				{
-																					<code class="chain-context-value">@row.Value</code>
-																				}
-																			</td>
-																		</tr>
-																	}
-																</tbody>
-															</table>
-														</div>
-													</details>
-												}
-
-												@if (Vm.OpenRun.FinalOutput is { Length: > 0 })
-												{
-													<div class="pipeline-output-editor">
-														<div class="out-label">Pipeline output</div>
-														<RunOutput Value="@(Vm.Presentation.Json(Vm.OpenRun.FinalOutput))" />
-													</div>
-												}
-													@foreach (var outputStep in Vm.OpenRun.Steps.Where(step => !string.IsNullOrEmpty(step.Output)))
+													@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
 													{
-														<RunOutputDisclosure @key="outputStep.Index" CssClass="chain-context-panel run-detail-fold">
-															<Summary>@outputStep.JobName</Summary>
-															<ChildContent><RunOutput Value="@(Vm.Presentation.Json(outputStep.Output!))" Label="Step output" /></ChildContent>
-														</RunOutputDisclosure>
+														<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
+															<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+														</WorkflowRunArtifactTabGate>
 													}
-												</section>
-												break;
-											case WorkflowRunTab.Artifacts:
-												<AuthorizeView Policy="@Permission.ArtifactsView">
-													<WorkflowRunArtifacts Vm="Vm" />
-												</AuthorizeView>
-												break;
-											case WorkflowRunTab.History:
-												<section aria-label="Recent workflow runs">
-													<ol class="run-workspace-list">
-														@foreach (var item in Vm.RecentWorkflowRuns)
+													else if (Vm.HasRunTab(tab))
+													{
+														<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+													}
+												}
+											</nav>
+
+											<div class="run-workspace-panel" role="region" aria-label="Run details" tabindex="0" @key="(Vm.OpenRun.Id, Vm.RunTab)">
+												@switch (Vm.RunTab)
+												{
+													case WorkflowRunTab.Overview:
+														<section class="dccard run-workspace-overview" aria-label="Run summary">
+															<h3>Run summary</h3>
+															<dl>
+																<div><dt>Run ID</dt><dd><code>@Vm.OpenRun.Id</code></dd></div>
+																<div><dt>Steps complete</dt><dd>@Vm.SucceededSteps(Vm.OpenRun) of @Vm.OpenRun.Steps.Count</dd></div>
+															</dl>
+															<p>Select a step on the canvas to inspect its activity.</p>
+														</section>
+														break;
+													case WorkflowRunTab.Timeline:
+														<section class="dccard run-workspace-timeline" aria-label="Run timeline">
+															<ol class="run-workspace-list">
+																@foreach (var step in Vm.OpenRun.Steps.OrderBy(step => step.StartedAt ?? DateTimeOffset.MaxValue).ThenBy(step => step.Index))
+																{
+																	<li @key="step.Index">
+																		<span class="run-timeline-status" style="color:@Vm.Presentation.StatusColor(step.Status); background:@Vm.Presentation.StatusBackground(step.Status)">@step.Status</span>
+																		<strong>@step.JobName</strong>
+																		<span class="run-timeline-time">@(step.StartedAt is { } started ? Vm.Presentation.DateTime(started) : "Not started")
+																			@if (step.StartedAt is { } start && step.FinishedAt is { } finish)
+																			{ <text> · @Vm.Presentation.Duration(start, finish)</text> }
+																		</span>
+																	</li>
+																}
+															</ol>
+														</section>
+														break;
+													case WorkflowRunTab.Logs:
+														<WorkflowRunLogPanel Vm="Vm" Steps="Vm.LogSteps" />
+														break;
+													case WorkflowRunTab.Outputs:
+														<section class="run-output-pane" aria-label="Run outputs">
+														@if (Vm.ContextRows.Count > 0)
 														{
-															<li @key="item.Id">
-																<strong>@Vm.Presentation.DateTime(item.StartedAt)</strong>
-																<span>@item.Status</span>
-																@if (item.Id == Vm.OpenRun.Id)
-																{ <span>Current run</span> }
-																else
-																{ <button class="dcbtn" @onclick="() => Vm.OpenChainRunAsync(item)">Open run</button> }
-															</li>
+															<details class="chain-context-panel run-detail-fold">
+																<summary>Accumulated workflow context</summary>
+																<div class="chain-context-scroll">
+																	<table class="chain-context-table">
+																		<thead>
+																			<tr>
+																				<th class="chain-context-cell chain-context-path">Field</th>
+																				<th class="chain-context-cell">Value</th>
+																			</tr>
+																		</thead>
+																		<tbody>
+																			@foreach (var row in Vm.ContextRows)
+																			{
+																				var isJson = IsJsonLike(row.Value);
+																				<tr>
+																					<td class="chain-context-cell chain-context-path"><code>@row.Path</code></td>
+																					<td class="chain-context-cell">
+																						@if (isJson)
+																						{
+																							<button class="dcbtn btn-2-8 json-view-button"
+																									@onclick="@(() => OpenChainContextJson(row.Path, row.Value))">
+																								View JSON
+																							</button>
+																							<span class="chain-context-preview">@GetJsonPreview(row.Value)</span>
+																						}
+																						else
+																						{
+																							<code class="chain-context-value">@row.Value</code>
+																						}
+																					</td>
+																				</tr>
+																			}
+																		</tbody>
+																	</table>
+																</div>
+															</details>
 														}
-													</ol>
-												</section>
-												break;
-										}
+
+														@if (Vm.OpenRun.FinalOutput is { Length: > 0 })
+														{
+															<div class="pipeline-output-editor">
+																<div class="out-label">Pipeline output</div>
+																<RunOutput Value="@(Vm.Presentation.Json(Vm.OpenRun.FinalOutput))" />
+															</div>
+														}
+															@foreach (var outputStep in Vm.OpenRun.Steps.Where(step => !string.IsNullOrEmpty(step.Output)))
+															{
+																<RunOutputDisclosure @key="outputStep.Index" CssClass="chain-context-panel run-detail-fold">
+																	<Summary>@outputStep.JobName</Summary>
+																	<ChildContent><RunOutput Value="@(Vm.Presentation.Json(outputStep.Output!))" Label="Step output" /></ChildContent>
+																</RunOutputDisclosure>
+															}
+														</section>
+														break;
+													case WorkflowRunTab.Artifacts:
+														<AuthorizeView Policy="@Permission.ArtifactsView">
+															<WorkflowRunArtifacts Vm="Vm" />
+														</AuthorizeView>
+														break;
+													case WorkflowRunTab.History:
+														<section aria-label="Recent workflow runs">
+															<ol class="run-workspace-list">
+																@foreach (var item in Vm.RecentWorkflowRuns)
+																{
+																	<li @key="item.Id">
+																		<strong>@Vm.Presentation.DateTime(item.StartedAt)</strong>
+																		<span>@item.Status</span>
+																		@if (item.Id == Vm.OpenRun.Id)
+																		{ <span>Current run</span> }
+																		else
+																		{ <button class="dcbtn" @onclick="() => Vm.OpenChainRunAsync(item)">Open run</button> }
+																	</li>
+																}
+															</ol>
+														</section>
+														break;
+												}
+											</div>
+										</section>
 									</div>
                                 }
                             </div>
