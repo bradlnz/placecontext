@@ -464,7 +464,7 @@ window.pcmonaco = (function () {
     return model;
   }
 
-  async function init(id, value, language, theme, path, readOnly = false, ariaLabel = null) {
+  async function init(id, value, language, theme, path, readOnly = false, ariaLabel = null, requireHost = false) {
     const label =
       ariaLabel || (readOnly ? 'Run output' : language === 'logquery' ? 'Log query' : 'Code editor');
     // Serialize concurrent inits for the same element: a rapid file switch during initial load
@@ -480,7 +480,7 @@ window.pcmonaco = (function () {
     const lock = (async () => {
       const el = document.getElementById(id);
       if (!el) {
-        return true;
+        return !requireHost;
       }
       destroy(id);
       el.innerHTML = '';

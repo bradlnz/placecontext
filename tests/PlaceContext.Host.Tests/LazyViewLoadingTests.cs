@@ -281,6 +281,78 @@ public sealed class LazyViewLoadingTests
         Assert.DoesNotContain(dispatcher.Queries, query => query is ListSearchIndicesQuery);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task First_sql_editor_mount_failure_requests_a_fallback_render(bool interopUnavailable)
+    {
+        var js = new EditorJs { InitSucceeds = false };
+        if (interopUnavailable)
+        {
+            js.InitError = new InvalidOperationException("JavaScript interop calls cannot be issued at this time.");
+        }
+        var vm = new ProjectDataViewModel(Service(new Dispatcher()), new PortalUiState(), js);
+        vm.Initialize(Guid.NewGuid());
+        var fallbackRenders = 0;
+        vm.Attach(() =>
+        {
+            if (!vm.SqlEditorMonaco)
+            {
+                fallbackRenders++;
+            }
+            return Task.CompletedTask;
+        });
+
+        await vm.AfterRenderAsync();
+        Assert.DoesNotContain("pcmonaco.init", js.Calls);
+        await vm.ShowSqlTabAsync("records", "SELECT name FROM records");
+        await vm.AfterRenderAsync();
+        await vm.AfterRenderAsync();
+
+        Assert.False(vm.SqlEditorMonaco);
+        Assert.False(vm.SqlEditorReady);
+        Assert.Equal(1, fallbackRenders);
+        Assert.Single(js.Calls, call => call == "pcmonaco.init");
+    }
+
+    [Fact]
+    public async Task Sql_editor_can_mount_on_the_next_render_after_disconnect()
+    {
+        var js = new EditorJs { InitError = new Microsoft.JSInterop.JSDisconnectedException("disconnected") };
+        var vm = new ProjectDataViewModel(Service(new Dispatcher()), new PortalUiState(), js);
+        vm.Initialize(Guid.NewGuid());
+        await vm.ShowSqlTabAsync("records", "SELECT name FROM records");
+        await vm.AfterRenderAsync();
+        Assert.True(vm.SqlEditorMonaco);
+        Assert.False(vm.SqlEditorReady);
+
+        js.InitError = null;
+        await vm.AfterRenderAsync();
+        Assert.True(vm.SqlEditorReady);
+        Assert.Equal(2, js.Calls.Count(call => call == "pcmonaco.init"));
+    }
+
+    [Fact]
+    public async Task Sql_editor_switches_models_without_remounting_in_the_same_database()
+    {
+        var js = new EditorJs();
+        var vm = new ProjectDataViewModel(Service(new Dispatcher()), new PortalUiState(), js);
+        var project = Guid.NewGuid();
+        vm.Initialize(project);
+        await vm.ShowSqlTabAsync("records", "SELECT name FROM records");
+        await vm.AfterRenderAsync();
+        vm.Initialize(project);
+        await vm.ShowSqlTabAsync("invoices", "SELECT id FROM invoices");
+        await vm.AfterRenderAsync();
+        await vm.ShowSqlTabAsync("records", "SELECT name FROM records");
+        await vm.AfterRenderAsync();
+
+        Assert.Single(js.Calls, call => call == "pcmonaco.init");
+        Assert.Collection(js.OpenedModels,
+            args => Assert.Equal(("invoices", "SELECT id FROM invoices"), args),
+            args => Assert.Equal(("records", "SELECT name FROM records"), args));
+    }
+
     [Fact]
     public async Task Table_preview_projects_named_columns_with_a_small_row_limit()
     {
@@ -295,6 +367,9 @@ public sealed class LazyViewLoadingTests
     private sealed class EditorJs : Microsoft.JSInterop.IJSRuntime
     {
         public List<string> Calls { get; } = [];
+        public List<(string Path, string Sql)> OpenedModels { get; } = [];
+        public bool InitSucceeds { get; init; } = true;
+        public Exception? InitError { get; set; }
         public TaskCompletionSource SchemaPushed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args)
         {
@@ -302,6 +377,14 @@ public sealed class LazyViewLoadingTests
             if (identifier == "pcmonaco.setSqlSchema")
             {
                 SchemaPushed.TrySetResult();
+            }
+            if (identifier == "pcmonaco.openFile")
+            {
+                OpenedModels.Add(((string)args![1]!, (string)args[2]!));
+            }
+            if (identifier == "pcmonaco.init")
+            {
+                return InitError is { } error ? ValueTask.FromException<T>(error) : ValueTask.FromResult((T)(object)InitSucceeds);
             }
             return ValueTask.FromResult(typeof(T) == typeof(bool) ? (T)(object)true : default!);
         }
