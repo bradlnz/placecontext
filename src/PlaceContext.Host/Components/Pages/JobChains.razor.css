@@ -852,22 +852,8 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	overflow-wrap: anywhere;
 }
 
-.run-workspace-graph ::deep .connector {
-	position: relative;
-	height: 36px;
-}
-
+.run-workspace-graph ::deep .connector { height:36px }
 .run-workspace-graph ::deep .connector:has(.gate-node) { height:56px }
-
-.run-workspace-graph ::deep .connector::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	bottom: 0;
-	transform: translateX(-50%);
-	border-inline: 4px solid transparent;
-	border-top: 6px solid var(--brand-2);
-}
 
 .run-workspace-graph ::deep .stage-caption { display:none }
 .run-workspace-graph ::deep .stage-head { min-height:28px; padding-inline:8px }

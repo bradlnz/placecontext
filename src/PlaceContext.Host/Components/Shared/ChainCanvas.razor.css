@@ -1,5 +1,9 @@
 .chain-canvas {
-    --canvas-accent:#6b91d6;
+	--canvas-accent:#6b91d6;
+	--canvas-surface:color-mix(in srgb, var(--canvas-accent) 5%, var(--bg));
+	--canvas-dot:color-mix(in srgb, var(--text-3) 32%, var(--canvas-surface));
+	--canvas-guide:color-mix(in srgb, var(--text-3) 53%, var(--canvas-surface));
+	--canvas-wire:color-mix(in srgb, var(--brand-2) 75%, var(--canvas-accent));
     border:1px solid color-mix(in srgb, var(--border) 84%, var(--brand-2));
     border-radius:14px;
     background:var(--card);
@@ -24,13 +28,30 @@
     overflow-x:auto;
     overflow-y:auto;
     height:min(480px, 50dvh);
-    background-color:color-mix(in srgb, var(--canvas-accent) 3%, var(--bg));
-    background-image:radial-gradient(color-mix(in srgb, var(--canvas-accent) 30%, transparent) .7px, transparent .7px);
-    background-size:18px 18px;
+	background-color:var(--canvas-surface);
+	background-image:
+		radial-gradient(circle at 10px 10px, var(--canvas-guide) 1.35px, transparent 1.7px),
+		radial-gradient(circle at 10px 10px, var(--canvas-dot) .9px, transparent 1.2px);
+	background-size:80px 80px, 20px 20px;
+	background-attachment:local;
     overscroll-behavior:contain;
 }
 .canvas-pipeline { display:flex; flex-direction:column; align-items:center; width:max-content; min-width:100%; min-height:480px; padding:32px; box-sizing:border-box }
-.start-node, .finish-node { display:flex; align-items:center; gap:7px; padding:8px 12px; border-radius:999px; background:var(--card); border:1px solid var(--border); color:var(--text-2); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 5px 18px rgba(0,0,0,.1) }
+.start-node, .finish-node {
+	display:flex;
+	align-items:center;
+	gap:7px;
+	padding:8px 12px;
+	border:1px solid color-mix(in srgb, var(--canvas-wire) 42%, var(--border));
+	border-radius:999px;
+	background:color-mix(in srgb, var(--canvas-accent) 8%, var(--card));
+	color:var(--text-2);
+	font-size:10px;
+	font-weight:700;
+	letter-spacing:.04em;
+	text-transform:uppercase;
+	box-shadow:0 5px 18px rgba(0,0,0,.1);
+}
 .flow-group { display:flex; flex-direction:column; align-items:center }
 .stage-routes { display:grid; grid-template-columns:minmax(0, 1fr); gap:22px; position:relative }
 .stage-route { min-width:0; display:flex; flex-direction:column; align-items:center }
@@ -39,14 +60,14 @@
 .run-canvas .canvas-viewport { height:auto; overflow-y:hidden; overscroll-behavior-y:auto }
 .run-canvas .canvas-pipeline { min-height:360px }
 .conditional-routes { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:max-content; gap:32px; padding:24px 16px; margin-bottom:40px }
-.conditional-routes::after { content:""; position:absolute; top:100%; left:50%; height:40px; width:2px; background:var(--brand-2) }
+.conditional-routes::after { content:""; position:absolute; top:100%; left:50%; height:40px; width:2px; background:var(--canvas-wire) }
 .conditional-routes .stage-route { position:relative }
-.conditional-routes .stage-route::before, .conditional-routes .route-return { content:""; position:absolute; left:-16px; right:-16px; height:2px; background:var(--brand-2) }
+.conditional-routes .stage-route::before, .conditional-routes .route-return { content:""; position:absolute; left:-16px; right:-16px; height:2px; background:var(--canvas-wire) }
 .conditional-routes .stage-route::before { top:-24px }
 .conditional-routes .route-return { bottom:-24px }
 .conditional-routes .stage-route:first-child::before, .conditional-routes .stage-route:first-child > .route-return { left:50% }
 .conditional-routes .stage-route:nth-child(2)::before, .conditional-routes .stage-route:nth-child(2) > .route-return { right:50% }
-.conditional-routes .stage-route::after { content:""; position:absolute; left:50%; width:2px; top:-24px; bottom:-24px; background:var(--brand-2) }
+.conditional-routes .stage-route::after { content:""; position:absolute; left:50%; width:2px; top:-24px; bottom:-24px; background:var(--canvas-wire) }
 .conditional-routes .stage-route > :not(.route-return) { position:relative; z-index:1; background-color:var(--card) }
 .conditional-routes .stage-route > .canvas-stage { margin-bottom:16px }
 .route-label { margin:0 0 5px; color:var(--brand-2); font-size:11px; font-weight:700 }
@@ -59,7 +80,31 @@
 .pathways-stage > .step-policy { background:transparent; }
 .pathways-stage > .stage-paths { padding:0; }
 .route-join { position:absolute; left:calc(50% + 12px); top:100%; white-space:nowrap; display:flex; align-items:center; gap:4px; color:var(--text-3); font-size:10px; margin-top:5px }
-.connector { display:flex; flex-direction:column; align-items:center; width:56px; height:140px; flex:none; background:linear-gradient(var(--brand-2),var(--brand-2)) center / 2px 100% no-repeat }
+.connector { display:flex; flex-direction:column; align-items:center; width:56px; height:140px; flex:none; background:linear-gradient(var(--canvas-wire),var(--canvas-wire)) center / 2px 100% no-repeat }
+.connector, .finish-connector { position:relative }
+.connector::before, .finish-connector::before {
+	content:"";
+	position:absolute;
+	inset:0 auto auto 50%;
+	width:7px;
+	height:7px;
+	transform:translate(-50%, -50%);
+	border:1.5px solid var(--canvas-wire);
+	border-radius:50%;
+	background:var(--canvas-surface);
+	pointer-events:none;
+}
+.connector:not(:has(.gate-node))::after, .finish-connector::after {
+	content:"";
+	position:absolute;
+	inset:auto auto 1px 50%;
+	width:7px;
+	height:7px;
+	transform:translateX(-50%) rotate(45deg);
+	border-right:2px solid var(--canvas-wire);
+	border-bottom:2px solid var(--canvas-wire);
+	pointer-events:none;
+}
 .connector-line { flex:1 }
 .gate-node { flex:0 0 56px; width:56px; height:56px; padding:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; border-radius:10px; cursor:pointer; transition:transform .15s, box-shadow .15s, border-color .15s; box-shadow:0 3px 12px rgba(0,0,0,.09) }
 .gate-node:hover { transform:translateY(-2px); box-shadow:0 7px 17px rgba(0,0,0,.14) }
@@ -76,7 +121,11 @@
 .gate-remove:hover { color:var(--bad); border-color:var(--bad) }
 .gate-remove:focus-visible { outline:2px solid var(--brand-2); outline-offset:2px }
 .gate-label { font-size:8px; line-height:1; font-weight:800; letter-spacing:.05em; white-space:nowrap }
-.canvas-stage { --stage-accent:var(--canvas-accent); width:280px; flex:none; border:1px solid var(--border); border-top:3px solid var(--stage-accent); border-radius:12px; background:var(--card); box-shadow:0 4px 16px rgba(0,0,0,.06); transition:border-color .15s, box-shadow .15s, transform .15s; overflow:hidden }
+.canvas-stage { --stage-accent:var(--canvas-accent); width:280px; flex:none; border:1px solid var(--border); border-top:3px solid var(--stage-accent); border-radius:12px; background:var(--card); box-shadow:0 2px 3px rgba(0,0,0,.14), 0 7px 18px rgba(0,0,0,.12); transition:border-color .15s, box-shadow .15s, transform .15s; overflow:hidden }
+.canvas-stage:focus-within {
+	border-inline-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
+	border-bottom-color:color-mix(in srgb, var(--stage-accent) 56%, var(--border));
+}
 .canvas-stage:has(.human-path) { --stage-accent:var(--warn) }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
 .canvas-stage.drag-over { transform:translateY(-3px); border-color:var(--brand-2); box-shadow:0 0 0 3px var(--brand-bg), 0 16px 34px rgba(0,0,0,.16) }
@@ -124,7 +173,7 @@
 .condition-strip span { flex:none; font-weight:900 }
 .condition-strip code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; font-size:8.5px }
 .wait-strip { color:var(--warn); background:var(--warn-bg); font-weight:700 }
-.finish-connector { width:2px; height:72px; flex:none; background:var(--brand-2) }
+.finish-connector { width:2px; height:72px; flex:none; background:var(--canvas-wire) }
 .empty-canvas { width:280px; min-height:190px; margin-top:32px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; border:1px dashed var(--border); border-radius:12px; background:var(--card); color:var(--text-3); font-size:11px }
 .empty-icon { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:50%; background:var(--card); color:var(--brand-2); font-size:18px }
 .canvas-legend { display:flex; align-items:center; gap:16px; min-height:36px; padding:0 15px; border-top:1px solid var(--border); color:var(--text-3); font-size:9px }
@@ -154,6 +203,6 @@
 
 .canvas-stage:has(.nested-paths), .canvas-stage:has(.branch-steps) { width:max-content; min-width:280px; }
 
-.stage-caption::after { content:""; position:absolute; left:50%; bottom:-12px; height:12px; width:2px; background:var(--brand-2); }
+.stage-caption::after { content:""; position:absolute; left:50%; bottom:-12px; height:12px; width:2px; background:var(--canvas-wire); }
 
 .conditional-routes::after, .conditional-routes .stage-route::after, .stage-caption::after { transform:translateX(-50%); }
