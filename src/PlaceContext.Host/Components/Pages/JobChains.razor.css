@@ -653,7 +653,19 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .branch-editor-fields { border:0; margin:0; min-width:0; }
 
-.run-workspace-tabs { flex-wrap: wrap; }
+.run-workspace-body {
+	scrollbar-gutter: stable;
+}
+
+.run-workspace-tabs {
+	flex: none;
+	overflow-x: auto;
+}
+
+.run-workspace-tabs button {
+	flex: none;
+	white-space: nowrap;
+}
 .run-workspace-panel { min-width: 0; }
 .run-workspace-list { margin: 0; padding: 0; list-style: none; }
 .run-workspace-list li {
@@ -665,3 +677,32 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	border-bottom: 1px solid var(--border);
 }
 .run-workspace-list li strong { margin-right: auto; }
+
+.run-workspace-timeline .run-workspace-list li {
+	gap: 8px 10px;
+	padding: 13px 14px;
+}
+
+.run-workspace-timeline .run-workspace-list li:last-child {
+	border-bottom: 0;
+}
+
+.run-workspace-timeline strong {
+	flex: 1 1 9rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	font-weight: 580;
+}
+
+.run-timeline-status {
+	padding: 3px 8px;
+	border-radius: 5px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.run-timeline-time {
+	color: var(--text-3);
+	font-size: 11px;
+}
