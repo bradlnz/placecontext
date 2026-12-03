@@ -400,6 +400,37 @@
 	padding:8px;
 	gap:8px;
 }
+.workflow-canvas-dialog .workflow-definition-workspace { overflow:hidden }
+.workflow-definition-main {
+	display:flex;
+	flex:1 1 0;
+	flex-direction:column;
+	min-width:0;
+	min-height:0;
+	overflow:auto;
+}
+.workflow-definition-main .workflow-split-top { flex-basis:0 }
+.workflow-panel-bar {
+	flex:none;
+	display:flex;
+	gap:6px;
+	padding:4px 8px;
+	overflow-x:auto;
+	border-top:1px solid var(--border);
+	background:var(--panel);
+}
+.workflow-panel-bar > .dcbtn {
+	flex:none;
+	min-height:28px;
+	padding:3px 9px;
+	white-space:nowrap;
+}
+.workflow-panel-bar > .dcbtn[aria-expanded="true"] {
+	border-color:var(--brand-2);
+	background:var(--brand-bg);
+	color:var(--text);
+}
+.workflow-view-panel[hidden] { display:none }
 .workflow-split-top {
 	display:flex;
 	flex:1 0 clamp(260px, 52dvh, 560px);
@@ -411,7 +442,7 @@
 .workflow-definition-graph ::deep .canvas-viewport { flex:1; height:0; min-height:0 }
 .workflow-definition-graph ::deep .canvas-pipeline { min-height:100%; padding:18px }
 .workflow-canvas-dialog ::deep .canvas-legend { flex:none; min-height:26px; padding-inline:10px }
-.workflow-view-panel { flex:0 0 clamp(170px, 27dvh, 320px); min-width:0; min-height:0; overflow:auto; scrollbar-gutter:stable }
+.workflow-view-panel { flex:0 0 clamp(116px, 27dvh, 280px); min-width:0; min-height:0; overflow:auto; scrollbar-gutter:stable }
 .workflow-execution-panel { flex:1 0 100%; display:flex; flex-direction:column; overflow:visible; scrollbar-gutter:auto }
 
 .workflow-canvas-actions { display:flex; align-items:center; gap:6px }
@@ -841,7 +872,8 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 }
 
 @media (max-width: 800px) {
-	.workflow-split-top { flex-basis:520px }
+	.workflow-split-top, .workflow-definition-main .workflow-split-top { flex-basis:520px }
+	.workflow-panel-bar > .dcbtn { min-height:44px }
 	.workflow-split-top ::deep .workflow-editor-split {
 		grid-template-columns:minmax(0, 1fr);
 		grid-template-rows:repeat(2, minmax(0, 1fr));
