@@ -401,17 +401,32 @@
 /* The editor canvas fills the screen; step choices remain in its Add step menu. */
 .workflow-canvas-overlay { z-index:45; padding:0 }
 .workflow-canvas-dialog { width:100%; max-width:none; height:100dvh; border-radius:0 }
-.workflow-canvas-dialog .dcmodal-head { justify-content:space-between; padding:18px 22px; background:color-mix(in srgb, var(--panel) 94%, var(--brand-bg)); border-bottom:1px solid var(--border-2) }
+.workflow-canvas-dialog .dcmodal-head { justify-content:space-between; padding:6px 12px; gap:8px; background:color-mix(in srgb, var(--panel) 94%, var(--brand-bg)); border-bottom:1px solid var(--border-2) }
 .workflow-canvas-dialog .dcmodal-head .title-14 { font-size:15px }
-.workflow-canvas-dialog .dcmodal-head .sub-115 { max-width:680px; line-height:1.5 }
-.workflow-canvas-dialog .dcmodal-body { display:flex; min-height:0; overflow:hidden; padding:12px }
-.workflow-canvas-dialog .dcmodal-body:not(.workflow-list-body) ::deep .chain-canvas:not(.run-canvas) { display:flex; flex-direction:column; flex:1; min-height:0 }
-.workflow-canvas-dialog ::deep .canvas-toolbar, .workflow-canvas-dialog ::deep .canvas-legend { flex:none }
-.workflow-canvas-dialog .dcmodal-body:not(.workflow-list-body) ::deep .chain-canvas:not(.run-canvas) .canvas-viewport { flex:1; height:0; min-height:0 }
-.workflow-canvas-dialog .dcmodal-body:not(.workflow-list-body) ::deep .chain-canvas:not(.run-canvas) .canvas-pipeline { min-height:100% }
+.workflow-canvas-dialog .dcmodal-head > .flex-min { flex:1; min-width:0; overflow-wrap:anywhere }
+.workflow-canvas-dialog .dcmodal-head > .dcslide-x { margin-inline:0; align-self:center }
+.workflow-canvas-dialog .workflow-workspace {
+	display:flex;
+	flex-direction:column;
+	min-height:0;
+	overflow:auto;
+	padding:8px;
+	gap:8px;
+}
+.workflow-definition-graph {
+	display:flex;
+	flex:1 0 clamp(180px, 43dvh, 480px);
+	min-width:0;
+}
+.workflow-definition-graph ::deep .chain-canvas { display:flex; flex-direction:column; flex:1; min-height:0; border-radius:8px }
+.workflow-definition-graph ::deep .canvas-viewport { flex:1; height:0; min-height:0 }
+.workflow-definition-graph ::deep .canvas-pipeline { min-height:100%; padding:18px }
+.workflow-canvas-dialog ::deep .canvas-legend { flex:none; min-height:26px; padding-inline:10px }
+.workflow-view-panel { flex:1 0 clamp(180px, 38dvh, 420px); min-width:0; min-height:0; overflow:auto; scrollbar-gutter:stable }
+.workflow-execution-panel { flex:1 0 100%; display:flex; flex-direction:column; overflow:visible; scrollbar-gutter:auto }
 
-
-.workflow-canvas-actions { display:flex; align-items:center; gap:8px }
+.workflow-canvas-actions { display:flex; align-items:center; gap:6px }
+.workflow-canvas-actions > .dcbtn { min-height:32px; padding:5px 9px; white-space:nowrap }
 .workflow-canvas-error { flex:none; margin:0; padding:10px 18px; color:var(--bad); border-bottom:1px solid var(--border) }
 
 .workflow-list { min-width:0 }
@@ -444,10 +459,8 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .list-stage-footer .dcbtn { color:var(--text-3); font-size:11px }
 
 .workflow-canvas-dialog ::deep .canvas-toolbar { display:none }
-.workflow-canvas-dialog .workflow-list-body { display:block; overflow:auto; padding:18px }
-.workflow-canvas-dialog .workflow-list-body .runs-body { overflow:visible; overscroll-behavior:auto }
-.workflow-view-tabs { flex:none; margin:0; padding:0 22px; background:var(--panel); border-bottom:1px solid var(--border) }
-.workflow-view-tabs .dctab { min-height:44px; padding-inline:14px; }
+.workflow-view-tabs { flex:none; overflow-x:auto; margin:0; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--border) }
+.workflow-view-tabs .dctab { flex:none; min-height:34px; padding-inline:10px; }
 .workflow-step-count { margin-left:8px; color:var(--text-3); font-size:11px; font-weight:400; white-space:nowrap }
 .empty-steps { padding:20px; color:var(--text-3); text-align:center }
 .workflow-run-queued { display:flex; align-items:center; gap:11px; padding:14px 16px; border:1px solid color-mix(in srgb, var(--brand-2) 38%, var(--border)); border-radius:10px; background:color-mix(in srgb, var(--brand-2) 7%, var(--card)); }
@@ -458,12 +471,11 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .run-card { transition:border-color .15s ease, background .15s ease, transform .15s ease; }
 .run-card:hover { border-color:var(--border-2); background:color-mix(in srgb, var(--brand-2) 4%, var(--card)); transform:translateY(-1px); }
 @media (max-width:700px) {
-    .workflow-canvas-dialog .dcmodal-head { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:10px; padding:12px }
+    .workflow-canvas-dialog .dcmodal-head { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:4px 8px; padding:4px 8px }
     .workflow-canvas-dialog .dcmodal-head > .flex-min { overflow-wrap:anywhere }
     .workflow-canvas-dialog .dcmodal-head > .dcslide-x { grid-column:2; grid-row:1; }
-    .workflow-canvas-dialog .dcmodal-body { padding:8px }
-    .workflow-canvas-actions { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-column:1 / -1; grid-row:2; gap:6px; width:100% }
-    .workflow-canvas-actions > .dcbtn { min-width:0; min-height:40px }
+    .workflow-canvas-actions { display:flex; flex-wrap:wrap; grid-column:1 / -1; grid-row:2; gap:6px }
+    .workflow-canvas-actions > .dcbtn, .workflow-view-tabs .dctab { min-height:44px }
     .workflow-view-tabs { padding-inline:8px }
     .list-stage-head { gap:6px; flex-wrap:wrap }
     .list-stage-actions .dcbtn, .stage-job-chip .dcbtn { min-width:40px; min-height:40px }
@@ -632,11 +644,10 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .workflow-canvas-dialog.assistant-open { position:relative; }
 
-.workflow-markup { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:12px; }
+.workflow-markup { flex:1 0 clamp(210px, 43dvh, 480px); min-width:0; display:flex; flex-direction:column; gap:6px; }
 .markup-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .markup-editor { flex:1; min-width:0; min-height:0; border:1px solid var(--border); overflow:hidden; border-radius:8px; }
 .markup-error { margin:0; font-size:12px; color:var(--bad); max-height:120px; overflow:auto; }
-.workflow-canvas-dialog .dcmodal-body:has(> .workflow-markup) { display:flex; }
 .sub-workflow-modal ::deep .chain-canvas { flex:none }
 .sub-workflow-modal ::deep .canvas-viewport { height:auto; overflow-y:hidden; overscroll-behavior-y:auto }
 .sub-workflow-modal ::deep .canvas-pipeline { min-height:0 }
@@ -680,7 +691,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .run-workspace-timeline .run-workspace-list li {
 	gap: 8px 10px;
-	padding: 13px 14px;
+	padding: 8px 10px;
 }
 
 .run-workspace-timeline .run-workspace-list li:last-child {
@@ -740,7 +751,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .run-workspace-graph ::deep .canvas-pipeline {
 	min-height: 100%;
-	padding-block: 20px;
+	padding: 14px;
 }
 
 .run-workspace-inspector {
@@ -789,7 +800,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 .run-workspace-graph ::deep .connector {
 	position: relative;
-	height: 72px;
+	height: 56px;
 }
 
 .run-workspace-graph ::deep .connector::after {
@@ -865,3 +876,24 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 		scrollbar-gutter: stable;
 	}
 }
+
+.workflow-definition-graph ::deep .connector { height:76px }
+.workflow-definition-graph ::deep .gate-node,
+.workflow-definition-graph ::deep .gate-controls { flex-basis:44px; width:44px; height:44px; padding:0 }
+.workflow-definition-graph ::deep .stage-caption { width:240px; margin-bottom:6px; padding:6px 8px }
+.workflow-definition-graph ::deep .stage-caption::after { bottom:-6px; height:6px }
+.workflow-definition-graph ::deep .stage-caption p { margin-top:2px; line-height:1.35 }
+.workflow-definition-graph ::deep .step-policy { padding:6px 8px }
+.workflow-definition-graph ::deep .add-path { height:28px; margin-bottom:6px }
+.workflow-definition-graph ::deep .finish-connector { height:44px }
+.workflow-definition-graph ::deep .start-node,
+.workflow-definition-graph ::deep .finish-node { padding:5px 9px }
+.workflow-definition-graph ::deep .canvas-stage:not(.pathways-stage),
+.workflow-canvas-dialog .run-workspace-graph ::deep .canvas-stage:not(.pathways-stage),
+.workflow-canvas-dialog .run-workspace-graph ::deep .stage-caption { width:240px; border-radius:8px }
+.workflow-definition-graph ::deep .stage-head { min-height:36px; padding-inline:8px }
+.workflow-definition-graph ::deep .stage-paths { padding:8px; gap:6px }
+.workflow-definition-graph ::deep .stage-paths button.job-path { padding:8px }
+.workflow-definition-graph ::deep .stage-menu,
+.workflow-definition-graph ::deep .path-remove { min-width:28px; min-height:28px }
+.workflow-view-panel:not(.workflow-execution-panel) .runs-body { overflow:visible }
