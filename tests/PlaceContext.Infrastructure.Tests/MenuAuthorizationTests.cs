@@ -16,23 +16,28 @@ public sealed class MenuAuthorizationTests
     }
 
     [Fact]
-    public void Related_items_share_a_group_without_changing_their_routes_or_order()
+    public void Default_navigation_groups_related_work_without_changing_their_routes()
     {
         var catalog = MenuConfigService.WorkspaceCatalog;
         var items = catalog.Select((item, index) => new ResolvedMenuItem(item.Id, item.DefaultLabel,
             item.Kind, item.HrefTemplate, item.Icon, item.DefaultSection, index, item.Parent)).ToArray();
         var grouped = MenuConfigService.GroupSections(items);
-        var infrastructure = Assert.Single(grouped, item => item.Label == "Infrastructure");
-        Assert.Equal(new[] { "jobs", "queues", "networking", "vault", "cluster" },
-            grouped.Where(item => item.Parent == infrastructure.Id).Select(item => item.Id));
+		Assert.Empty(grouped.Where(item => item.Kind == "group"));
+		Assert.Equal(new[] { "chains", "jobs", "data" }, LinksIn("Build"));
+		Assert.Equal(new[] { "queues", "observability", "artifacts" }, LinksIn("Operate"));
+		Assert.Equal(new[] { "networking", "vault", "cluster", "settings" }, LinksIn("Configure"));
+		Assert.Equal(new[] { "Build", "Operate", "Configure" }, grouped
+			.Where(item => item.Parent is null && item.Section is not null)
+			.Select(item => item.Section).Distinct());
+
+		IEnumerable<string> LinksIn(string section) =>
+			grouped.Where(item => item.Parent is null && item.Section == section).Select(item => item.Id);
         foreach (var item in items)
         {
             Assert.Equal(item.Href, Assert.Single(grouped, resolved => resolved.Id == item.Id).Href);
         }
         Assert.Null(Assert.Single(grouped, item => item.Id == "build.chat").Parent);
         Assert.Null(Assert.Single(grouped, item => item.Id == "data").Parent);
-        Assert.Null(Assert.Single(grouped, item => item.Id == "artifacts").Parent);
-        Assert.Null(Assert.Single(grouped, item => item.Id == "chains").Parent);
         Assert.DoesNotContain(grouped, item => item.Label == "Platform");
         Assert.Equal(new[] { "schedules", "project.agents" },
             grouped.Where(item => item.Parent == "chains").Select(item => item.Id));
@@ -42,10 +47,10 @@ public sealed class MenuAuthorizationTests
     }
 
     [Theory]
-    [InlineData("schedules", "chains", "Workflows")]
-    [InlineData("project.agents", "chains", "Workflows")]
-    [InlineData("project.events", "settings", "Settings")]
-    public void A_permitted_child_remains_reachable_without_access_to_the_parent_page(string id, string parent, string label)
+	[InlineData("schedules", "chains", "Workflows", "Build")]
+	[InlineData("project.agents", "chains", "Workflows", "Build")]
+	[InlineData("project.events", "settings", "Settings", "Configure")]
+	public void A_permitted_child_remains_reachable_without_access_to_the_parent_page(string id, string parent, string label, string section)
     {
         var item = Assert.Single(MenuConfigService.WorkspaceCatalog, item => item.Id == id);
         var child = new ResolvedMenuItem(item.Id, item.DefaultLabel, item.Kind, item.HrefTemplate,
@@ -54,6 +59,8 @@ public sealed class MenuAuthorizationTests
         var entry = Assert.Single(grouped, item => item.Id == parent);
         Assert.Equal(label, entry.Label);
         Assert.Equal(child.Href, entry.Href);
+		Assert.Null(entry.Parent);
+		Assert.Equal(section, entry.Section);
         Assert.Contains(child, grouped);
     }
 

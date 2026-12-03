@@ -35,26 +35,30 @@ public sealed class MenuConfigService : IMenuConfigService
         _currentUser = currentUser;
     }
 
-    /// <summary>Public navigation catalog. Retired store/dashboard ids are intentionally absent;
-    /// existing tenant overrides are dropped by MergeSide without deleting persisted user data.</summary>
-    internal static readonly CatalogItem[] WorkspaceCatalog =
-    {
-        new("build.chat", "Dashboard", "link", "/project/{projectId}/dashboard", Permission.ProjectsView, "dashboard", null, null),
-        new("chains", "Workflows", "link", "/project/{projectId}/workflows", Permission.ChainsManage, "chain", null, null),
-        new("jobs", "Jobs", "link", "/project/{projectId}/jobs", Permission.JobsView, "box", "Infrastructure", null),
-        new("schedules", "Schedules", "link", "/project/{projectId}/schedules", Permission.TriggersManage, "clock", null, "chains"),
-        new("project.agents", "Agents", "link", "/project/{projectId}/agents", Permission.ProjectsView, "agent", null, "chains"),
-        new("tests", "Tests", "link", "/project/{projectId}/tests", Permission.JobsView, "test", null, "jobs"),
-        new("queues", "Queues", "link", "/project/{projectId}/queues", Permission.ChainsManage, "queue", "Infrastructure", null),
-        new("networking", "Networking", "link", "/project/{projectId}/networking", Permission.SettingsManage, "box", "Infrastructure", null),
-        new("data", "Data", "link", "/project/{projectId}/data", Permission.DataRead, "data", null, null),
-        new("vault", "Vault", "link", "/project/{projectId}/secrets", Permission.SecretsManage, "key", "Infrastructure", null),
-        new("project.events", "Events", "link", "/project/{projectId}/events", Permission.EventsManage, "pulse", null, "settings"),
-        new("artifacts", "Artifacts", "link", "/artifacts", Permission.ArtifactsView, "file", null, null),
-        new("observability", "Observability", "link", "/observability", Permission.JobsView, "pulse", null, null),
-        new("cluster", "Cluster", "link", "/cluster", Permission.SettingsManage, "box", "Infrastructure", null),
-        new("settings", "Settings", "link", "/settings/branding", Permission.SettingsManage, "key", null, null),
-    };
+	private const string BuildSection = "Build";
+	private const string OperateSection = "Operate";
+	private const string ConfigureSection = "Configure";
+
+	/// <summary>Public navigation catalog. Retired store/dashboard ids are intentionally absent;
+	/// existing tenant overrides are dropped by MergeSide without deleting persisted user data.</summary>
+	internal static readonly CatalogItem[] WorkspaceCatalog =
+	{
+		new("build.chat", "Dashboard", "link", "/project/{projectId}/dashboard", Permission.ProjectsView, "dashboard", null, null),
+		new("chains", "Workflows", "link", "/project/{projectId}/workflows", Permission.ChainsManage, "chain", BuildSection, null),
+		new("schedules", "Schedules", "link", "/project/{projectId}/schedules", Permission.TriggersManage, "clock", null, "chains"),
+		new("project.agents", "Agents", "link", "/project/{projectId}/agents", Permission.ProjectsView, "agent", null, "chains"),
+		new("jobs", "Jobs", "link", "/project/{projectId}/jobs", Permission.JobsView, "box", BuildSection, null),
+		new("tests", "Tests", "link", "/project/{projectId}/tests", Permission.JobsView, "test", null, "jobs"),
+		new("data", "Data", "link", "/project/{projectId}/data", Permission.DataRead, "data", BuildSection, null),
+		new("queues", "Queues", "link", "/project/{projectId}/queues", Permission.ChainsManage, "queue", OperateSection, null),
+		new("observability", "Observability", "link", "/observability", Permission.JobsView, "pulse", OperateSection, null),
+		new("artifacts", "Artifacts", "link", "/artifacts", Permission.ArtifactsView, "file", OperateSection, null),
+		new("networking", "Networking", "link", "/project/{projectId}/networking", Permission.SettingsManage, "box", ConfigureSection, null),
+		new("vault", "Vault", "link", "/project/{projectId}/secrets", Permission.SecretsManage, "key", ConfigureSection, null),
+		new("cluster", "Cluster", "link", "/cluster", Permission.SettingsManage, "box", ConfigureSection, null),
+		new("settings", "Settings", "link", "/settings/branding", Permission.SettingsManage, "key", ConfigureSection, null),
+		new("project.events", "Events", "link", "/project/{projectId}/events", Permission.EventsManage, "pulse", null, "settings"),
+	};
 
     internal sealed record CatalogItem(
         string Id, string DefaultLabel, string Kind, string? HrefTemplate,
@@ -183,17 +187,19 @@ public sealed class MenuConfigService : IMenuConfigService
         // Keep permitted tabs reachable when the workflow catalogue itself is unavailable.
         if (!visible.Any(item => item.Id == "chains") && visible.FirstOrDefault(item => item.Parent == "chains") is { } tab)
         {
-            visible.Insert(visible.IndexOf(tab), new("chains", "Workflows", "link", tab.Href, "chain", tab.Section, tab.Order));
+            visible.Insert(visible.IndexOf(tab), new("chains", "Workflows", "link", tab.Href, "chain", tab.Section ?? BuildSection, tab.Order));
         }
         if (!visible.Any(item => item.Id == "settings") && visible.FirstOrDefault(item => item.Parent == "settings") is { } setting)
         {
-            visible.Insert(visible.IndexOf(setting), new("settings", "Settings", "link", setting.Href, "key", null, setting.Order));
+            visible.Insert(visible.IndexOf(setting), new("settings", "Settings", "link", setting.Href, "key", ConfigureSection, setting.Order));
         }
         var result = new List<ResolvedMenuItem>();
         var groups = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in visible)
         {
-            if (item.Parent is not null || item.Kind != "link" || string.IsNullOrWhiteSpace(item.Section))
+            // The default headings keep common destinations one click away; custom sections remain collapsible.
+			if (item.Parent is not null || item.Kind != "link" || string.IsNullOrWhiteSpace(item.Section)
+				|| item.Section is BuildSection or OperateSection or ConfigureSection)
             {
                 result.Add(item);
                 continue;
