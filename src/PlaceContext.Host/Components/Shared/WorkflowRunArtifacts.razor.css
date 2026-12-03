@@ -23,3 +23,17 @@ small { display: block; color: var(--text-3); }
 	border: 1px solid var(--border);
 	border-radius: 8px;
 }
+
+.run-artifact-empty {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 13px 14px;
+	color: var(--text-2);
+	font-size: 13px;
+}
+.run-artifact-empty p {
+	margin-top: 3px;
+	color: var(--text-3);
+	font-size: 12px;
+}
