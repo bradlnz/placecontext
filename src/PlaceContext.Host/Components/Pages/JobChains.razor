@@ -135,6 +135,13 @@ else if (EditorDepth == 0)
                     {
                         <p class="workflow-canvas-error" role="alert">@canvasError</p>
                     }
+					@if (Vm.MarkupError is not null && !(Vm.IsCanvasView && _showWorkflowYaml) && (!Vm.IsRunsView || Vm.OpenRun is null))
+					{
+						<div class="workflow-canvas-error workflow-yaml-recovery" inert="@Vm.ShowWorkflowAssistant">
+							<span role="status">Fix or reset the YAML draft to save this workflow.</span>
+							<button type="button" class="dcbtn" @onclick="ShowWorkflowYamlAsync">Review YAML</button>
+						</div>
+					}
 					<div class="dcmodal-body workflow-workspace" inert="@Vm.ShowWorkflowAssistant">
 						@if (!Vm.IsRunsView || Vm.OpenRun is null)
 						{
