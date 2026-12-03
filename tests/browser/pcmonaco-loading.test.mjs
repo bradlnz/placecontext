@@ -51,6 +51,13 @@ function setup(manualFrames = false) {
   return { window, document, host, scripts, created, frames, monaco };
 }
 
+test('required SQL host reports a missing element without downloading Monaco', async () => {
+  const { window, scripts } = setup();
+  assert.equal(await window.pcmonaco.init('missing', 'SELECT 1', 'sql', null, 'records', false, 'SQL query', true), false);
+  assert.equal(await window.pcmonaco.init('missing', '', 'sql'), true);
+  assert.equal(scripts.length, 0);
+});
+
 test('skeleton covers loading while preserving values and the current tab when Monaco arrives', async () => {
   const {window, document, host, scripts, created} = setup();
   const loading = window.pcmonaco.init('editor', 'original', 'sql', null, 'first.sql');

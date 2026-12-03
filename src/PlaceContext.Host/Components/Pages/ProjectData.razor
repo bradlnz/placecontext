@@ -66,7 +66,7 @@
                     <input type="text" placeholder="Search tables" @bind="_tableFilter" @bind:event="oninput" />
                 </div>
                 <div class="studio-resource-list">
-                    @if (!Vm.TablesReady)
+                    @if (!Vm.TablesReady || !_studioReady)
                     {
                         <Skeleton Kind="list" Rows="6" />
                     }
@@ -198,7 +198,7 @@
                         }
                         else
                         {
-                            <textarea class="studio-sql-editor"
+                            <textarea class="studio-sql-editor" aria-label="SQL query"
                                       @bind="activeTab.Sql" @bind:event="oninput"></textarea>
                         }
                     </div>
@@ -766,7 +766,12 @@
         StateHasChanged();
     }
 
-    protected override void OnInitialized() => Vm.Attach(() => InvokeAsync(StateHasChanged));
+    protected override void OnInitialized()
+    {
+        // The circuit-scoped view model can outlive this page's editor DOM.
+        Vm.ResetSqlEditor();
+        Vm.Attach(() => InvokeAsync(StateHasChanged));
+    }
 
     public void Dispose() => Vm.Detach();
 
@@ -806,7 +811,7 @@
         var sb = new StringBuilder();
         sb.Append(ApplicationDatabase).Append(Vm.Error).Append('|');
         sb.Append(_studioReady).Append('|');
-        sb.Append(_activeTableName ?? "\0").Append('|');
+        sb.Append(_activeTableName ?? "\0").Append('|').Append(Vm.SqlEditorMonaco).Append('|');
         sb.Append(_tableFilter).Append('|');
         sb.Append(_resultFilter).Append('|');
         sb.Append((int)_resultsPane).Append('|');
@@ -880,13 +885,21 @@
             }
         }
 
-        await Vm.AfterRenderAsync();
         if (ActiveTableTab is { } active)
         {
             await Vm.ShowSqlTabAsync(active.TableName, active.Sql);
-            // Idempotent (pcstudio.js guards on dataset.bound); must run after the first
-            // tab renders, since the splitter element only exists while a tab is open.
-            await _js.InvokeVoidAsync("pcstudio.splitter", "pcdata-studio-splitter");
+        }
+        await Vm.AfterRenderAsync();
+        if (ActiveTableTab is not null)
+        {
+            try
+            {
+                // An unavailable resize handle must not terminate SQL Studio's circuit.
+                await _js.InvokeVoidAsync("pcstudio.splitter", "pcdata-studio-splitter");
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
         }
         if (_resultsPane == ResultsPane.Chart && ActiveTableTab is { } chartTab && BuildChartSpec(chartTab) is { } spec)
         {
@@ -904,6 +917,8 @@
         var existing = _openTabs.FirstOrDefault(t => StringComparer.Ordinal.Equals(t.TableName, tableName));
         if (existing is not null)
         {
+            if (!StringComparer.Ordinal.Equals(existing.TableName, _activeTableName))
+                await CaptureActiveSqlDraftAsync();
             _activeTableName = existing.TableName;
             await Vm.ShowSqlTabAsync(existing.TableName, existing.Sql);
             if (existing.Result is null && !existing.Running && existing.Error is null)
@@ -913,6 +928,7 @@
 
         var sql = await Vm.TablePreviewSqlAsync(tableName);
         if (sql is null) return;
+        await CaptureActiveSqlDraftAsync();
         var tab = new TableTab(tableName, sql);
         _openTabs.Add(tab);
         _activeTableName = tableName;
@@ -965,12 +981,7 @@
         if (StringComparer.Ordinal.Equals(tableName, _activeTableName))
             return;
 
-        if (ActiveTableTab is { } current)
-        {
-            var value = await Vm.GetSqlEditorValueAsync();
-            if (value is not null)
-                current.Sql = value;
-        }
+        await CaptureActiveSqlDraftAsync();
 
         _activeTableName = tableName;
         if (ActiveTableTab is { } active) await Vm.ShowSqlTabAsync(tableName, active.Sql);
@@ -1142,16 +1153,18 @@
         }
     }
 
+    private async Task CaptureActiveSqlDraftAsync()
+    {
+        if (ActiveTableTab is { } active && await Vm.GetSqlEditorValueAsync() is { } sql)
+            active.Sql = sql;
+    }
+
     private async Task PersistTabsAsync(bool captureActiveEditor = true)
     {
         try
         {
-            if (captureActiveEditor && ActiveTableTab is { } active)
-            {
-                var editorSql = await Vm.GetSqlEditorValueAsync();
-                if (editorSql is not null)
-                    active.Sql = editorSql;
-            }
+            if (captureActiveEditor)
+                await CaptureActiveSqlDraftAsync();
 
             var state = new StoredSqlStudioState(
                 _activeTableName,
