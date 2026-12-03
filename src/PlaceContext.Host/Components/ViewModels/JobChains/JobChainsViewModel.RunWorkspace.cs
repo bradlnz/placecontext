@@ -36,9 +36,9 @@ public sealed partial class JobChainsViewModel
 
 	public bool HasRunTab(WorkflowRunTab tab) => OpenRun is { } run && run.ProjectId == ProjectId && (tab switch
 	{
-		WorkflowRunTab.Overview => true,
+		WorkflowRunTab.Overview or WorkflowRunTab.Artifacts => true,
 		WorkflowRunTab.Timeline => run.Steps.Count > 0,
-		WorkflowRunTab.Logs or WorkflowRunTab.Artifacts => run.Steps.Any(step => step.RunId.HasValue
+		WorkflowRunTab.Logs => run.Steps.Any(step => step.RunId.HasValue
 			|| step.AgentActivity?.Any(activity => activity.RunId.HasValue) == true),
 		WorkflowRunTab.Outputs => !string.IsNullOrEmpty(run.FinalOutput) || run.Steps.Any(step => !string.IsNullOrEmpty(step.Output)),
 		WorkflowRunTab.History => RecentWorkflowRuns.Any(item => item.Id != run.Id),

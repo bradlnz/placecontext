@@ -60,11 +60,7 @@ public sealed partial class BuildChatTests
 		Assert.Equal(file.Id, vm.SelectedRunArtifact?.Id);
 		Assert.Equal(run.Id, vm.OpenRun?.Id);
 
-		await using var provider = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
-		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-		var html = await renderer.Dispatcher.InvokeAsync(async () =>
-			(await renderer.RenderComponentAsync<WorkflowRunArtifacts>(ParameterView.FromDictionary(
-				new Dictionary<string, object?> { ["Vm"] = vm }))).ToHtmlString());
+		var html = await RenderRunArtifactsAsync(vm);
 		Assert.Contains("321 bytes", html);
 		Assert.Contains($"/runs/{file.RunId}/artifacts/{file.Id}", html);
 		Assert.Contains("data-pc-pdf", html);
@@ -88,5 +84,39 @@ public sealed partial class BuildChatTests
 		Assert.NotNull(vm.RunArtifactPreviewError);
 		vm.CloseChainRun();
 		Assert.Equal(WorkflowRunTab.Overview, vm.RunTab);
+	}
+	[Fact]
+	public async Task WorkflowRunWorkspace_shows_artifact_empty_state_without_job_backed_steps()
+	{
+		await using var f = new Fixture();
+		await f.SeedAsync();
+		var now = DateTimeOffset.UtcNow;
+		var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Empty workflow", "Succeeded", [], null, now, now)
+			{ ProjectId = f.ProjectId };
+		var dispatch = new ToolDispatcher(f.ProjectId);
+		var vm = new JobChainsViewModel(new(dispatch, null!, null!, null!), null!, f.Permissions, new WorkflowTestNavigation());
+		await vm.LoadPageAsync(f.ProjectId, chainId: null);
+		await vm.OpenChainRunAsync(run);
+
+		Assert.True(vm.HasRunTab(WorkflowRunTab.Artifacts));
+		Assert.False(vm.HasRunTab(WorkflowRunTab.Logs));
+		await vm.SelectRunTabAsync(WorkflowRunTab.Artifacts);
+		Assert.Equal(WorkflowRunTab.Artifacts, vm.RunTab);
+		Assert.Equal(0, dispatch.ArtifactReads);
+
+		var html = await RenderRunArtifactsAsync(vm);
+		Assert.Contains("run-artifact-empty", html);
+		Assert.Contains("No artifacts yet", html);
+		Assert.Contains("Refresh files", html);
+		Assert.DoesNotContain("Close preview", html);
+	}
+
+	private static async Task<string> RenderRunArtifactsAsync(JobChainsViewModel vm)
+	{
+		await using var provider = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime, NoJs>().BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		return await renderer.Dispatcher.InvokeAsync(async () =>
+			(await renderer.RenderComponentAsync<WorkflowRunArtifacts>(ParameterView.FromDictionary(
+				new Dictionary<string, object?> { ["Vm"] = vm }))).ToHtmlString());
 	}
 }
