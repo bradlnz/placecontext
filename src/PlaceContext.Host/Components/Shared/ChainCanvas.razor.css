@@ -129,9 +129,9 @@
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Failed"]:only-child) { --run-stage-tone:var(--bad) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Partial"]:only-child) { --run-stage-tone:var(--warn) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) { --run-stage-tone:var(--canvas-accent) }
-.run-canvas .canvas-stage:has(> .stage-paths > .run-step:only-child) {
-	--stage-accent:var(--run-stage-tone, var(--review-accent, var(--border-2)));
-	background:var(--review-fill, color-mix(in srgb, var(--run-stage-tone, var(--card)) 20%, var(--card)));
+.run-canvas .canvas-stage:not([data-review-kind]):has(> .stage-paths > .run-step:only-child) {
+	--stage-accent:var(--run-stage-tone, var(--border-2));
+	background:color-mix(in srgb, var(--run-stage-tone, var(--card)) 20%, var(--card));
 	border-color:color-mix(in srgb, var(--stage-accent) 65%, var(--border));
 	border-top-color:var(--stage-accent);
 }
@@ -140,32 +140,17 @@
 }
 .run-canvas .stage-paths ::deep > .run-step:only-child {
 	--run-step-foreground:var(--text);
-	--run-step-caption:var(--review-caption, var(--text-2));
+	--run-step-caption:var(--text-2);
 	background:transparent;
 	border-color:transparent;
 	box-shadow:none;
 }
 .canvas-stage[data-review-kind="humanInput"] { --review-accent:#ff9a00 }
-.canvas-stage[data-review-kind]:not([data-review-kind="humanInput"]) { --review-accent:#752bff }
-.chain-canvas:not(.run-canvas) .canvas-stage[data-review-kind] {
-	--stage-accent:var(--review-accent);
+.canvas-stage[data-review-kind]:not([data-review-kind="humanInput"]) { --review-accent:#0095e8 }
+.canvas-stage[data-review-kind] {
+	--stage-accent:var(--border-2);
+	border-top-color:var(--review-accent);
 }
-.chain-canvas .canvas-stage[data-review-kind] {
-	--review-fill:color-mix(in srgb, var(--review-accent) 48%, var(--card));
-	--review-caption:var(--text);
-	background:var(--review-fill);
-	--run-step-success-ink:color-mix(in srgb, var(--success) 25%, var(--text));
-}
-.canvas-stage[data-review-kind] > .stage-head,
-.canvas-stage[data-review-kind] > .step-policy,
-.canvas-stage[data-review-kind] .loop-path {
-	background:color-mix(in srgb, var(--review-accent) 37%, var(--card));
-}
-.canvas-stage[data-review-kind] > .step-policy:hover,
-.canvas-stage[data-review-kind] .loop-path:not(:disabled):hover {
-	background:color-mix(in srgb, var(--review-accent) 52%, var(--card));
-}
-.canvas-stage[data-review-kind] :is(.stage-label, .loop-path .job-icon) { color:var(--text) }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
 .canvas-stage.drag-over { transform:translateY(-3px); border-color:var(--brand-2); box-shadow:0 0 0 3px var(--brand-bg), 0 16px 34px rgba(0,0,0,.16) }
 .stage-head { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 12px; border-bottom:1px solid var(--border); background:color-mix(in srgb, var(--stage-accent) 9%, var(--card)); cursor:grab; user-select:none }

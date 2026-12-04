@@ -14,6 +14,7 @@ internal static class MainLayoutIconCatalog
             "logs" => "<rect x='3' y='3' width='18' height='18' rx='2'/><path d='M7 7h.01M10 7h7M7 12h.01M10 12h7M7 17h.01M10 17h7'/>",
             "event" => "<path d='m13 2-9 12h7l-1 8 10-13h-7l1-7Z'/>",
             "play" => "<path d='m8 4 13 8-13 8V4Z'/>",
+			"minus" => "<path d='M5 12h14'/>",
             "plus" => "<path d='M12 5v14M5 12h14'/>",
             "close" => "<path d='m6 6 12 12M6 18 18 6'/>",
 			"save" => "<path d='M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z'/><path d='M7 3v6h10V3M7 21v-8h10v8'/>",
