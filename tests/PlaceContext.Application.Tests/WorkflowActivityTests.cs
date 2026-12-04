@@ -36,6 +36,7 @@ public sealed class WorkflowActivityTests
 		var query = new ListWorkflowActivityQuery(project);
 		var results = await handler.HandleAsync(query);
 		Assert.Equal(new[] { pending.Id, running.Id }, results.Select(row => row.RunId));
+		Assert.All(results, row => Assert.Equal(chain.Id, row.WorkflowId));
 		Assert.Equal("Ready?", results[0].Question);
 		Assert.Equal(ChainRunStatus.Running, results[1].Status);
 		Assert.Empty(await handler.HandleAsync(new ListWorkflowActivityQuery(Guid.NewGuid())));

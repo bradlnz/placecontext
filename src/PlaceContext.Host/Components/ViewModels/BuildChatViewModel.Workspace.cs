@@ -8,7 +8,7 @@ namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed partial class BuildChatViewModel
 {
-    public sealed record WorkspaceItem(Guid Id, string Kind, string Name, Guid? WorkflowId = null, Guid? TrackingId = null, Guid? RunId = null);
+    public sealed record WorkspaceItem(Guid Id, string Kind, string Name, Guid? WorkflowId = null, Guid? TrackingId = null, Guid? RunId = null, bool OpenRunWorkspace = false);
     public ChainRunView? PreviewRun { get; private set; }
     public bool ShowPreviewResult { get; private set; }
     private Guid? _resultOpenedForRun;
@@ -158,7 +158,7 @@ public sealed partial class BuildChatViewModel
     }
     public string? PreviewEditorUrl => PreviewItem is not { } item ? null
         : item.Kind == "workflow-run"
-            ? item.WorkflowId is { } workflowId ? $"/project/{Conversation.ProjectId}/workflows/{workflowId}/runs/{item.Id}" : null
+            ? item.WorkflowId is { } workflowId ? PageRoutes.WorkflowRun(Conversation.ProjectId, workflowId, item.Id) : null
         : item.Kind == "workflow"
             ? $"/project/{Conversation.ProjectId}/workflows/{item.Id}"
             : $"/project/{Conversation.ProjectId}/jobs?job={item.Id}";
@@ -265,7 +265,7 @@ public sealed partial class BuildChatViewModel
                 if (version == _previewVersion && PreviewError is null && navigation is not null)
                 {
                     _requestedRunId = item.Id;
-                    var route = PageRoutes.DashboardRun(projectId, item.Id, item.TrackingId);
+                    var route = PageRoutes.DashboardRun(projectId, item.Id, item.TrackingId, item.OpenRunWorkspace);
                     if (navigation.Uri != navigation.ToAbsoluteUri(route).AbsoluteUri)
                     {
                         navigation.NavigateTo(route, replace: true);
@@ -372,6 +372,17 @@ public sealed partial class BuildChatViewModel
                 workflowId = workflow.Id;
                 queuedWorkflow = workflow;
             }
+			if (item.OpenRunWorkspace && run is not null && navigation is not null
+				&& (await service.GetJobChainAsync(run.ChainId, ct))?.ProjectId == projectId)
+			{
+				if (version != _previewVersion || ct.IsCancellationRequested) return;
+
+				// The receipt view is useful only until the worker has created the run.
+				var route = PageRoutes.WorkflowRun(projectId, run.ChainId, run.Id);
+				ClosePreview();
+				navigation.NavigateTo(route, replace: true);
+				return;
+			}
             var canRespond = submissions is not null && await permissions.HasAsync(Permission.JobsRun, ct);
             if (version != _previewVersion || ct.IsCancellationRequested)
             {

@@ -53,5 +53,5 @@ public sealed class ListWorkflowActivityHandler(IChainRunRepository runs, IPermi
 	}
 
 	private static WorkflowActivityView ToView(ChainRunActivity row, string? question = null)
-		=> new(row.RunId, row.WorkflowName, row.Status, row.StartedAt, question);
+		=> new(row.RunId, row.WorkflowId, row.WorkflowName, row.Status, row.StartedAt, question);
 }

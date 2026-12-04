@@ -47,5 +47,7 @@
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
 	[Parameter, EditorRequired] public IReadOnlyList<WorkflowActivityView> Runs { get; set; } = [];
 
-	private string RunHref(WorkflowActivityView run) => $"/project/{ProjectId}/dashboard/runs/{run.RunId}";
+	private string RunHref(WorkflowActivityView run) => run.WorkflowId is { } workflowId
+		? PageRoutes.WorkflowRun(ProjectId, workflowId, run.RunId)
+		: PageRoutes.DashboardRun(ProjectId, run.RunId);
 }

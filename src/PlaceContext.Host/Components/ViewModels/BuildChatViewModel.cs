@@ -117,7 +117,7 @@ public sealed partial class BuildChatViewModel(IBuildChatStore store, IModelConn
     private IJSObjectReference? _module;
     private DotNetObjectReference<BuildChatViewModel>? _reference;
 
-    public async Task LoadAsync(Guid projectId, Guid? conversationId = null, Guid? runId = null, Guid? submissionId = null)
+    public async Task LoadAsync(Guid projectId, Guid? conversationId = null, Guid? runId = null, Guid? submissionId = null, bool openRunWorkspace = false)
     {
         var runChanged = _requestedRunId != runId;
         _requestedRunId = runId;
@@ -133,7 +133,7 @@ public sealed partial class BuildChatViewModel(IBuildChatStore store, IModelConn
                 ClosePreview();
                 if (runId is { } selectedRun)
                 {
-                    await OpenPreviewAsync(new(selectedRun, "workflow-run", "Workflow run", TrackingId: submissionId));
+                    await OpenPreviewAsync(new(selectedRun, "workflow-run", "Workflow run", TrackingId: submissionId, OpenRunWorkspace: openRunWorkspace));
                 }
             }
             return;
@@ -199,7 +199,7 @@ public sealed partial class BuildChatViewModel(IBuildChatStore store, IModelConn
             }
             if (runId is { } selectedRun)
             {
-                await OpenPreviewAsync(new(selectedRun, "workflow-run", "Workflow run", TrackingId: submissionId));
+                await OpenPreviewAsync(new(selectedRun, "workflow-run", "Workflow run", TrackingId: submissionId, OpenRunWorkspace: openRunWorkspace));
             }
             if (runId is null)
             {

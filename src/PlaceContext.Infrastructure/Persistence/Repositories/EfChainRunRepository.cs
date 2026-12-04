@@ -126,9 +126,11 @@ public sealed class EfChainRunRepository : IChainRunRepository
 			.Where(run => run.ProjectId == projectId && run.FinishedAt == null)
 			.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
 
+		var workflowIds = _db.JobChains.AsNoTracking().Where(workflow => workflow.ProjectId == projectId)
+			.Select(workflow => workflow.Id);
 		var activity = await projectRuns
 			.Where(run => run.Status == nameof(ChainRunStatus.Running) || run.Status == nameof(ChainRunStatus.Waiting))
-			.Select(run => new ChainRunActivity(run.Id, run.ChainName,
+			.Select(run => new ChainRunActivity(run.Id, workflowIds.Contains(run.ChainId) ? run.ChainId : (Guid?)null, run.ChainName,
 				run.Status == nameof(ChainRunStatus.Running) ? ChainRunStatus.Running : ChainRunStatus.Waiting,
 				run.StartedAt, null))
 			.Take(5).ToListAsync(ct);
@@ -138,10 +140,11 @@ public sealed class EfChainRunRepository : IChainRunRepository
 			// Kind is encrypted inside the request. Bound the candidate scan separately from active runs.
 			var candidates = await projectRuns.Where(run => run.InputRequest != null
 					&& (run.Status == nameof(ChainRunStatus.AwaitingInput) || run.Status == ChainRunRow.AwaitingTimedInput))
-				.Select(run => new { run.Id, run.ChainName, run.StartedAt, run.InputRequest })
+				.Select(run => new { run.Id, WorkflowId = workflowIds.Contains(run.ChainId) ? run.ChainId : (Guid?)null,
+					run.ChainName, run.StartedAt, run.InputRequest })
 				.Take(30).ToListAsync(ct);
 			activity.AddRange(candidates.Select(run => new ChainRunActivity(
-				run.Id, run.ChainName, ChainRunStatus.AwaitingInput, run.StartedAt, DecryptNullable(run.InputRequest))));
+				run.Id, run.WorkflowId, run.ChainName, ChainRunStatus.AwaitingInput, run.StartedAt, DecryptNullable(run.InputRequest))));
 		}
 
 		return activity;

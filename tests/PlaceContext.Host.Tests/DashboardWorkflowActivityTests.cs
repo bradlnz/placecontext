@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PlaceContext.Application.Access.Models;
+using PlaceContext.Application.Dtos;
 using PlaceContext.Domain.ValueObjects;
 using PlaceContext.Host.Components.Pages;
 using PlaceContext.Host.Components.ViewModels;
@@ -17,12 +18,15 @@ public sealed partial class BuildChatTests
 		await using var f = new Fixture();
 		var review = Guid.NewGuid();
 		var active = Guid.NewGuid();
+		var retained = Guid.NewGuid();
+		var workflow = Guid.NewGuid();
 		var dispatcher = new ToolDispatcher(f.ProjectId)
 		{
 			Activity =
 			[
-				new(review, "Review report", ChainRunStatus.AwaitingInput, DateTimeOffset.UtcNow, "Ready to publish?"),
-				new(active, "Build report", ChainRunStatus.Running, DateTimeOffset.UtcNow)
+				new(review, workflow, "Review report", ChainRunStatus.AwaitingInput, DateTimeOffset.UtcNow, "Ready to publish?"),
+				new(active, workflow, "Build report", ChainRunStatus.Running, DateTimeOffset.UtcNow),
+				new(retained, null, "Archived workflow", ChainRunStatus.Running, DateTimeOffset.UtcNow)
 			]
 		};
 		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
@@ -32,14 +36,51 @@ public sealed partial class BuildChatTests
 			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
 		Assert.Contains("Needs your attention", html);
 		Assert.Contains("Ready to publish?", html);
-		Assert.Contains($"/project/{f.ProjectId}/dashboard/runs/{review}", html);
+		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{review}", html);
 		Assert.Contains("In progress", html);
-		Assert.Contains($"/project/{f.ProjectId}/dashboard/runs/{active}", html);
+		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{active}", html);
+		Assert.Contains($"/project/{f.ProjectId}/dashboard/runs/{retained}", html);
 		Assert.False(vm.HasSelectedModel);
 		Assert.Equal(0, dispatcher.Commands);
 
 		f.Permissions.Denied = Permission.ChainsManage;
 		await renderer.Dispatcher.InvokeAsync(() => vm.RefreshWorkflowActivityAsync());
 		Assert.Null(vm.WorkflowActivity);
+	}
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task Manual_submission_waits_for_the_run_and_opens_the_full_workspace_when_available(bool workflowExists)
+	{
+		await using var f = new Fixture();
+		await f.SeedAsync();
+		var workflow = new JobChainView(Guid.NewGuid(), f.ProjectId, "Manual run", null, [], DateTimeOffset.UtcNow);
+		var queue = new SubmissionQueue(f.ProjectId, workflow.Id);
+		var dispatcher = new ToolDispatcher(f.ProjectId) { Workflow = workflow };
+		var pending = PageRoutes.DashboardRun(f.ProjectId, queue.Receipt.ChainRunId, queue.Receipt.TrackingId, openWorkspace: true);
+		var nav = new DashboardNavigation(pending);
+		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(),
+			new(dispatcher, null!, null!, null!), f.Permissions, navigation: nav, submissions: queue);
+
+		await vm.LoadAsync(f.ProjectId, runId: queue.Receipt.ChainRunId, submissionId: queue.Receipt.TrackingId, openRunWorkspace: true);
+		Assert.Equal("Queued", vm.PreviewRunStatus);
+		Assert.Empty(nav.Visits);
+
+		dispatcher.Run = new(queue.Receipt.ChainRunId, workflow.Id, workflow.Name, "Succeeded", [], "{}",
+			DateTimeOffset.UtcNow, DateTimeOffset.UtcNow) { ProjectId = f.ProjectId };
+		if (!workflowExists) dispatcher.Workflow = null;
+		await vm.RefreshPreviewRunAsync();
+
+		if (workflowExists)
+		{
+			Assert.Equal(PageRoutes.WorkflowRun(f.ProjectId, workflow.Id, dispatcher.Run.Id), Assert.Single(nav.Visits));
+			Assert.Null(vm.PreviewRun);
+		}
+		else
+		{
+			Assert.Empty(nav.Visits);
+			Assert.Equal("Succeeded", vm.PreviewRunStatus);
+		}
+		await vm.DisposePageAsync();
 	}
 }
