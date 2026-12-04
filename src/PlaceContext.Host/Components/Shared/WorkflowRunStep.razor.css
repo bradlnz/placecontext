@@ -11,7 +11,13 @@
 .run-step[data-retrying="true"][data-status="Running"] .retry-indicator ::deep svg { animation:retry-spin 2s linear infinite }
 @keyframes retry-spin { to { transform:rotate(360deg) } }
 @media (prefers-reduced-motion:reduce) { .retry-indicator ::deep svg { animation:none !important } }
-.run-step[data-status="Running"] { box-shadow:0 0 0 2px var(--running-bg) }
+.run-step[data-status="Running"] {
+	background:color-mix(in srgb, var(--running) 28%, var(--card));
+	border-color:color-mix(in srgb, var(--running) 65%, var(--border));
+	--run-step-foreground:var(--text);
+	--run-step-caption:var(--text-2);
+}
+.run-step[data-status="AwaitingInput"] { background:var(--card); border-color:var(--border) }
 .run-step[data-status="Running"] .run-step-status { color:var(--run-step-caption, var(--running)) }
 /* Keep green on the check and status text, not the card surface. */
 .run-step[data-status="Succeeded"] {

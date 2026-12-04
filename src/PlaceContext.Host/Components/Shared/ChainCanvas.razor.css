@@ -128,8 +128,7 @@
 }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Failed"]:only-child) { --run-stage-tone:var(--bad) }
 .run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Partial"]:only-child) { --run-stage-tone:var(--warn) }
-.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) { --run-stage-tone:var(--canvas-accent) }
-.run-canvas .canvas-stage:not([data-review-kind]):has(> .stage-paths > .run-step:only-child) {
+.run-canvas .canvas-stage:where(:not([data-review-kind])):has(> .stage-paths > .run-step:only-child) {
 	--stage-accent:var(--run-stage-tone, var(--border-2));
 	background:color-mix(in srgb, var(--run-stage-tone, var(--card)) 20%, var(--card));
 	border-color:color-mix(in srgb, var(--stage-accent) 65%, var(--border));
@@ -150,6 +149,15 @@
 .canvas-stage[data-review-kind] {
 	--stage-accent:var(--border-2);
 	border-top-color:var(--review-accent);
+}
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) {
+	--stage-accent:var(--running);
+	background:color-mix(in srgb, var(--running) 28%, var(--card));
+	border-color:color-mix(in srgb, var(--running) 65%, var(--border));
+	border-top-color:var(--review-accent, var(--running));
+}
+.run-canvas .canvas-stage:has(> .stage-paths > .run-step[data-status="Running"]:only-child) > .stage-head {
+	background:transparent;
 }
 .canvas-stage:has(.parallel-workflow-heading) { --stage-accent:#9a86d8 }
 .canvas-stage.drag-over { transform:translateY(-3px); border-color:var(--brand-2); box-shadow:0 0 0 3px var(--brand-bg), 0 16px 34px rgba(0,0,0,.16) }
