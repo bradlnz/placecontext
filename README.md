@@ -5,7 +5,7 @@
 <h1 align="center">PlaceContext</h1>
 
 <p align="center">
-  <strong>Turn messy data from across systems into actions you can trace back to the source.</strong><br>
+  <strong>critical work. connected by context.</strong><br>
   An open-source data platform and agentic workflow orchestration engine you run on your own infrastructure.
 </p>
 
