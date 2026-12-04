@@ -33,6 +33,7 @@ using PlaceContext.Infrastructure.Persistence;
 using PlaceContext.Infrastructure.Skills;
 using PlaceContext.Infrastructure.Tenancy;
 using PlaceContext.Infrastructure.Workload;
+using PlaceContext.Infrastructure.Workload.Native;
 using PlaceContext.Application.Access;
 
 namespace PlaceContext.Infrastructure;
@@ -46,6 +47,13 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+		var mode = configuration["PlaceContext:Runtime:Mode"] ?? "cluster";
+		var native = string.Equals(mode, "native", StringComparison.OrdinalIgnoreCase);
+		if (!native && !string.Equals(mode, "cluster", StringComparison.OrdinalIgnoreCase))
+			throw new InvalidOperationException("PlaceContext:Runtime:Mode must be cluster or native.");
+		if (native && configuration.GetValue<bool>("PlaceContext:SaaS:ManagedHosting"))
+			throw new InvalidOperationException("Managed hosting requires the cluster runtime.");
+
         services.Configure<PlaceContextOptions>(configuration.GetSection("PlaceContext"));
         services.Configure<Billing.PaymentBillingOptions>(
             configuration.GetSection("PlaceContext:Stripe"));
@@ -122,10 +130,15 @@ public static class DependencyInjection
         services.AddSingleton<ICurrentTenant, CurrentTenant>();
         services.AddSingleton<ICurrentProject, CurrentProject>();
         services.AddScoped<ITenantStore, EfTenantStore>();
-        services.AddSingleton<ClusterTenantRuntime>();
-        services.AddSingleton<ITenantRuntime>(sp => sp.GetRequiredService<ClusterTenantRuntime>());
+		if (native)
+			services.AddSingleton<ITenantRuntime, NativeTenantRuntime>();
+		else
+		{
+			services.AddSingleton<ClusterTenantRuntime>();
+			services.AddSingleton<ITenantRuntime>(sp => sp.GetRequiredService<ClusterTenantRuntime>());
+			services.AddHostedService<CloudWorkspaceProvisioner>();
+		}
         services.AddScoped<ICloudWorkspace, CloudWorkspace>();
-        services.AddHostedService<CloudWorkspaceProvisioner>();
         services.AddScoped<ITenantSettingsPort, EfTenantSettingsPort>();
         services.AddScoped<ITenantBrandingStore, EfTenantBrandingStore>();
         services.AddScoped<IMenuConfigService, Tenancy.MenuConfigService>();
@@ -248,27 +261,41 @@ public static class DependencyInjection
         services.Configure<ContainerWorkflowOptions>(configuration.GetSection("PlaceContext:ContainerWorkflows"));
         services.AddSingleton<ContainerWorkflowBackgroundService>();
         services.AddSingleton<IContainerWorkflowRunner>(sp => sp.GetRequiredService<ContainerWorkflowBackgroundService>());
-        services.AddHostedService(sp => sp.GetRequiredService<ContainerWorkflowBackgroundService>());
-        services.AddSingleton<ClusterWorkloadRunner>();
-        // This deployment still runs reviewed inline Rust jobs on the dedicated persistent
-        // workers. Upstream v0.1.23 retains PersistentWorkloadRunner but no longer registers
-        // it; without this registration a `rust` RuntimeId falls through to the Kubernetes
-        // runtime registry and fails with "Unknown runtime 'rust'".
-        services.AddSingleton<PersistentWorkloadRunner>(sp => new PersistentWorkloadRunner(
-            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>(),
-            sp.GetRequiredService<IHttpClientFactory>(),
-            sp.GetRequiredService<ClusterWorkloadRunner>()));
-        services.AddSingleton<k8s.IKubernetes>(sp => new k8s.Kubernetes(ClusterRuntime.Configuration(
-            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>().Value)));
-        services.AddScoped<ClusterServiceConsole>();
-        services.AddScoped<IServiceConsole>(sp => sp.GetRequiredService<ClusterServiceConsole>());
-        services.AddScoped<IDatabaseConsole>(sp => sp.GetRequiredService<ClusterServiceConsole>());
-        services.AddHttpClient("persistent-workloads", client => client.Timeout = Timeout.InfiniteTimeSpan);
+		if (native)
+		{
+			services.PostConfigure<ContainerWorkflowOptions>(options => options.Enabled = false);
+			services.PostConfigure<VirtualMachineEnvironmentOptions>(options => options.Enabled = false);
+			services.AddSingleton<ClusterRequiredWorkloadRunner>();
+			services.AddScoped<IServiceConsole, NativeServiceConsole>();
+			services.AddScoped<IDatabaseConsole, NativeDatabaseConsole>();
+			services.AddScoped<IAppQueueGateway, NativeAppQueueGateway>();
+		}
+		else
+		{
+			services.AddHostedService(sp => sp.GetRequiredService<ContainerWorkflowBackgroundService>());
+			services.AddSingleton<ClusterWorkloadRunner>();
+			// This deployment still runs reviewed inline Rust jobs on the dedicated persistent
+			// workers. Upstream v0.1.23 retains PersistentWorkloadRunner but no longer registers
+			// it; without this registration a `rust` RuntimeId falls through to the Kubernetes
+			// runtime registry and fails with "Unknown runtime 'rust'".
+			services.AddSingleton<PersistentWorkloadRunner>(sp => new PersistentWorkloadRunner(
+			    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>(),
+			    sp.GetRequiredService<IHttpClientFactory>(),
+			    sp.GetRequiredService<ClusterWorkloadRunner>()));
+			services.AddSingleton<k8s.IKubernetes>(sp => new k8s.Kubernetes(ClusterRuntime.Configuration(
+			    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WorkloadRunnerOptions>>().Value)));
+			services.AddScoped<ClusterServiceConsole>();
+			services.AddScoped<IServiceConsole>(sp => sp.GetRequiredService<ClusterServiceConsole>());
+			services.AddScoped<IDatabaseConsole>(sp => sp.GetRequiredService<ClusterServiceConsole>());
+			services.AddHttpClient("persistent-workloads", client => client.Timeout = Timeout.InfiniteTimeSpan);
+			services.AddScoped<IAppQueueGateway, ClusterAppQueueGateway>();
+		}
         services.AddHttpClient("external-identity", client => { client.Timeout = TimeSpan.FromSeconds(30); client.MaxResponseContentBufferSize = 65_536; })
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IExecutionApprovals, DbExecutionApprovals>();
         services.AddSingleton<IWorkloadRunner>(sp => new CodeSync.SdkWorkloadRunner(sp.GetRequiredService<IServiceScopeFactory>(),
-            new ReviewedWorkloadRunner(sp.GetRequiredService<PersistentWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()),
+			native ? sp.GetRequiredService<ClusterRequiredWorkloadRunner>()
+				: new ReviewedWorkloadRunner(sp.GetRequiredService<PersistentWorkloadRunner>(), sp.GetRequiredService<IOutcomeReviewer>(), sp.GetRequiredService<IExecutionApprovals>()),
             sp.GetRequiredService<IWorkloadOutputBuffer>()));
 
         // Field encryption at rest (AES via Data Protection). Portal/jobs decrypt in-process;
@@ -398,7 +425,6 @@ public static class DependencyInjection
         services.AddScoped<IJobChainSubmissionQueue, Scheduling.DbJobChainSubmissionQueue>();
         services.AddScoped<Scheduling.DbChainQueueService>();
         services.AddScoped<IChainQueueService>(sp => sp.GetRequiredService<Scheduling.DbChainQueueService>());
-        services.AddScoped<IAppQueueGateway, ClusterAppQueueGateway>();
         services.AddHostedService<Scheduling.TriggerSchedulerBackgroundService>();
         services.AddHostedService<Scheduling.ChainContinuationBackgroundService>();
         services.AddHostedService<Scheduling.RpcChainSubmissionBackgroundService>();
@@ -450,7 +476,16 @@ public static class DependencyInjection
             services.AddSingleton<IClusterAdminPort>(sp =>
                 sp.GetRequiredService<Cluster.LocalClusterInfoProvider>());
         }
-        ConfigureServiceConsole();
+		if (native)
+		{
+			services.AddSingleton<NativeClusterStatus>();
+			services.AddSingleton<IClusterInfoProvider>(sp => sp.GetRequiredService<NativeClusterStatus>());
+			services.AddSingleton<IClusterAdminPort>(sp => sp.GetRequiredService<NativeClusterStatus>());
+		}
+		else
+		{
+			ConfigureServiceConsole();
+		}
         // Mints fresh Tailscale auth keys from vaulted OAuth client credentials for agent join codes.
         services.AddSingleton<IPrivateNetworkKeyMinter, Cluster.PrivateNetworkKeyMinter>();
 

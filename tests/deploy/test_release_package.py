@@ -1,5 +1,6 @@
 import hashlib
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,9 +16,14 @@ class ReleasePackageTests(unittest.TestCase):
     def test_bundle_keeps_runtime_image_and_excludes_removed_ai_worker(self):
         image = "ghcr.io/bradlnz/placecontext@sha256:" + "a" * 64
         with tempfile.TemporaryDirectory() as output:
+            host = Path(output) / "published host"
+            host.mkdir()
+            (host / "wwwroot").mkdir()
+            (host / "PlaceContext.Host.dll").write_text("fixture host")
+            (host / "PlaceContext.Host.runtimeconfig.json").write_text("{}")
             subprocess.run(
                 ["bash", str(ROOT / "deploy/release/package.sh"), "--version", "test",
-                 "--image", image, "--output", output],
+                 "--image", image, "--output", output, "--native-host", str(host)],
                 check=True, capture_output=True, text=True,
             )
             release = Path(output) / "releases/test"
@@ -72,12 +78,70 @@ class ReleasePackageTests(unittest.TestCase):
             self.assertEqual(upgraded.returncode, 0, upgraded.stdout + upgraded.stderr)
             self.assertEqual(cli.read_bytes(), original)
 
+            self.check_native_release(output, env, release, download)
+
             with (download / archive.name).open("ab") as tampered:
                 tampered.write(b"corrupt")
             rejected = subprocess.run(options, env=env, capture_output=True, text=True)
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn("checksum verification failed", rejected.stderr)
             self.assertEqual(cli.read_bytes(), original)
+
+    def check_native_release(self, output, env, release, download):
+        asset = "placecontext-native.tar.gz"
+        archive = release / asset
+        with tarfile.open(archive) as bundle:
+            self.assertIn("placecontext-deploy/host/PlaceContext.Host.dll", bundle.getnames())
+            self.assertNotIn("placecontext-deploy/k3s", bundle.getnames())
+
+        destination = Path(output) / "native install"
+        installed = destination / "native/test"
+        options = ["bash", "-s", "--", "--native", "--version", "test", "--port", "17702",
+                   "--install-dir", str(destination)]
+        installer = (ROOT / "deploy/release/install.sh").read_text()
+
+        def install(*extra):
+            return subprocess.run(options + list(extra), input=installer, env=env,
+                                  capture_output=True, text=True)
+
+        invalid = install("--cli-only")
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("cannot be combined", invalid.stderr)
+        self.assertFalse(destination.exists())
+
+        if platform.system() != "Linux":
+            result = install()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("support Linux only", result.stderr)
+            return
+
+        original_sums = (download / "SHA256SUMS").read_text()
+        (download / "SHA256SUMS").write_text(original_sums.splitlines()[0] + "\n")
+        unsupported = install()
+        self.assertNotEqual(unsupported.returncode, 0)
+        self.assertIn("does not include a native installer", unsupported.stderr)
+        (download / "SHA256SUMS").write_text(original_sums)
+
+        with (download / asset).open("ab") as tampered:
+            tampered.write(b"corrupt")
+        rejected = install()
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("checksum verification failed", rejected.stderr)
+        self.assertFalse(destination.exists())
+
+        shutil.copyfile(archive, download / asset)
+        result = install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((installed / "PORT").read_text().strip(), "17702")
+        self.assertFalse((destination / "k3s").exists())
+        self.assertTrue(os.access(installed / "start.sh", os.X_OK))
+        subprocess.run([str(installed / "bin/placecontext"), "--help"],
+                       check=True, capture_output=True, text=True)
+
+        repeated = install("--port", "17703")
+        self.assertNotEqual(repeated.returncode, 0)
+        self.assertIn("already exists", repeated.stderr)
+        self.assertEqual((installed / "PORT").read_text().strip(), "17702")
 
     def test_removed_ai_install_options_fail_before_any_provisioning(self):
         installer = ROOT / "deploy/release/install.sh"

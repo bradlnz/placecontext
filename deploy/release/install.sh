@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://get.placecontext.io/install.sh | bash
 #
-# The GitHub release bundle contains deployment files only; the runtime is pulled from GHCR.
-# The installer provisions its tools, creates k3d, and applies the manifests.
+# By default the installer provisions k3d and pulls the cluster runtime from GHCR.
+# --native instead installs the standalone Linux host without provisioning a cluster.
 set -euo pipefail
 
 # Non-interactive SSH sessions on minimal Linux images often omit sbin directories.
@@ -18,6 +18,7 @@ CLUSTER_NAME="${PLACECONTEXT_CLUSTER:-placecontext-local}"
 NAMESPACE="placecontext"
 WAIT=1
 CLI_ONLY=0
+NATIVE=0
 FROM_BUNDLE="${PLACECONTEXT_FROM_BUNDLE:-0}"
 
 while [[ $# -gt 0 ]]; do
@@ -28,6 +29,7 @@ while [[ $# -gt 0 ]]; do
     --no-ai) shift ;; # Retain existing installs that explicitly opted out.
     --no-wait) WAIT=0; shift ;;
     --cli-only) CLI_ONLY=1; shift ;;
+    --native) NATIVE=1; shift ;;
     --from-bundle) FROM_BUNDLE=1; shift ;;
     -h|--help)
       printf '%s\n' \
@@ -42,7 +44,8 @@ while [[ $# -gt 0 ]]; do
         '  --install-dir DIR      Install location' \
         '  --port PORT            Local portal port (default: 7700)' \
         '  --no-wait              Return before the Host rollout completes' \
-        '  --cli-only             Install the CLI without provisioning Docker or Kubernetes'
+        '  --cli-only             Install the CLI without provisioning Docker or Kubernetes' \
+        '  --native               Install the standalone Linux host and CLI (no Docker or Kubernetes)'
       exit 0
       ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
@@ -53,6 +56,14 @@ say() { printf '==> %s\n' "$*"; }
 ok() { printf '  ✓ %s\n' "$*"; }
 die() { printf '  ✗ %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+if [[ "$NATIVE" == 1 ]]; then
+  [[ "$CLI_ONLY" == 0 && "$FROM_BUNDLE" == 0 ]] || die "--native cannot be combined with --cli-only or --from-bundle"
+  [[ "$WAIT" == 1 ]] || die "--no-wait applies only to cluster installs"
+  [[ "$(uname -s)" == Linux ]] || die "native installs currently support Linux only"
+  [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( PORT >= 1024 && PORT <= 65535 )) \
+    || die "native port must be between 1024 and 65535"
+fi
 
 as_root() {
   if [[ "$(id -u)" == 0 ]]; then
@@ -145,22 +156,62 @@ bootstrap_release() {
     VERSION="${VERSION#v}"
     release_base="$BASE_URL/download/v$VERSION"
   fi
+  [[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid release version"
   asset="placecontext-deploy.tar.gz"
+  if [[ "$NATIVE" == 1 ]]; then
+    normalise_arch >/dev/null
+    asset="placecontext-native.tar.gz"
+  fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/placecontext.XXXXXX")"
   trap "rm -rf -- $(printf '%q' "$tmp")" EXIT
 
   say "Downloading PlaceContext ${VERSION}"
-  download "$release_base/$asset" "$tmp/$asset"
   download "$release_base/SHA256SUMS" "$tmp/SHA256SUMS"
+  if [[ "$NATIVE" == 1 ]] && ! awk -v asset="$asset" '$2 == asset || $2 == "./" asset {found=1} END {exit !found}' "$tmp/SHA256SUMS"; then
+    die "PlaceContext $VERSION does not include a native installer"
+  fi
+  download "$release_base/$asset" "$tmp/$asset"
   verify_sha256 "$tmp/$asset" "$tmp/SHA256SUMS" "$asset"
   validate_archive "$tmp/$asset"
   tar -xzf "$tmp/$asset" -C "$tmp"
   bundle="$tmp/placecontext-deploy"
-  [[ -x "$bundle/install.sh" ]] || die "release does not contain install.sh"
   ok "release verified"
+  if [[ "$NATIVE" == 1 ]]; then
+    install_native "$bundle"
+    return
+  fi
+  [[ -x "$bundle/install.sh" ]] || die "release does not contain install.sh"
 
   build_install_args
   PLACECONTEXT_FROM_BUNDLE=1 bash "$bundle/install.sh" "${INSTALL_ARGS[@]}"
+}
+
+install_native() {
+  local bundle="$1" arch native_root destination stage
+  arch="$(normalise_arch)"
+  native_root="$INSTALL_DIR/native"
+  destination="$native_root/$VERSION"
+
+  [[ -x "$bundle/start.sh" && -f "$bundle/host/PlaceContext.Host.dll" &&
+     -x "$bundle/cli/linux/$arch/placecontext" ]] || die "incomplete native release bundle"
+  [[ "$(cat "$bundle/VERSION")" == "$VERSION" ]] || die "native release version does not match"
+  [[ ! -e "$destination" && ! -L "$destination" ]] || die "native release already exists at $destination"
+  mkdir -p -- "$native_root"
+  stage="$(mktemp -d "$native_root/.install.XXXXXX")"
+  if ! (
+    mkdir -- "$stage/host" "$stage/bin" &&
+    cp -R -- "$bundle/host/." "$stage/host/" &&
+    install -m 0755 -- "$bundle/start.sh" "$stage/start.sh" &&
+    install -m 0755 -- "$bundle/cli/linux/$arch/placecontext" "$stage/bin/placecontext" &&
+    install -m 0644 -- "$bundle/LICENSE" "$bundle/VERSION" "$stage/" &&
+    printf '%s\n' "$PORT" > "$stage/PORT"
+  ) || ! mv -nT -- "$stage" "$destination" || [[ -d "$stage" ]]; then
+    rm -rf -- "$stage"
+    die "could not install native release at $destination"
+  fi
+  ok "PlaceContext native installed at $destination"
+  printf '    Set PlaceContext__ConnectionString and PlaceContext__DataProtection__Key.\n'
+  printf '    Start the local portal (requires ASP.NET Core Runtime 10): %q\n' "$destination/start.sh"
 }
 
 if [[ "$FROM_BUNDLE" != 1 ]]; then

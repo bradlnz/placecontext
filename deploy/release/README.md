@@ -39,6 +39,12 @@ or `io.placecontext.ai-worker` launch agent and remove the `placecontext-cluster
 deployment/service separately. The new release does not uninstall existing services or model files.
 Saved model connections and indexed data are retained; new embeddings require a configured provider.
 
+## Native evaluation on Linux
+
+Choose the [native install](native-runtime.md) for the portal, built-in workflow
+steps and connected SDK jobs without Docker or Kubernetes. This is opt-in and
+does not provision PostgreSQL. The default installation remains unchanged.
+
 ## Production on Kubernetes
 
 The production installer deploys only stateless PlaceContext resources to an existing cluster. It
