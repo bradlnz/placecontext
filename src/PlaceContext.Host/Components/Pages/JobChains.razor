@@ -136,7 +136,7 @@ else if (EditorDepth == 0)
 						{
 							<div class="workflow-definition-main">
 								<div class="workflow-split-top">
-									<WorkflowSplit Label="Resize workflow canvas and YAML">
+									<WorkflowSplit Label="Resize workflow canvas and editor panel">
 										<Left>
 											<section class="workflow-definition-graph" aria-label="Workflow graph">
 												<ChainCanvas ReadOnly="@(!ShowStepEditing)" OnEditCode="OpenCodeAsync" Stages="Vm.BuildCanvasStageViews()"
@@ -169,7 +169,20 @@ else if (EditorDepth == 0)
 											</section>
 										</Left>
 										<Right>
-											<section class="workflow-markup" aria-label="Workflow YAML">
+											<section class="workflow-editor-inspector">
+											<nav class="execution-tabs workflow-editor-tabs" aria-label="Workflow editor tabs" inert="@(Vm.ShowWorkflowAssistant || Vm.Saving)">
+												<button type="button" aria-pressed="@(Vm.IsCanvasView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => SelectWorkflowPanelAsync("canvas")'><AppIcon Kind="file" /> Definition</button>
+												<button type="button" aria-pressed="@(Vm.IsDetailsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => SelectWorkflowPanelAsync("details")'><AppIcon Kind="overview" /> Details</button>
+												@if (Vm.EditChainId.HasValue)
+												{
+													<button type="button" aria-pressed="@(Vm.IsRunsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => SelectWorkflowPanelAsync("runs")'><AppIcon Kind="history" /> Runs</button>
+													<AuthorizeView Policy="@Permission.TriggersManage">
+														<button type="button" aria-pressed="@(Vm.IsSchedulesView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => SelectWorkflowPanelAsync("schedules")'><AppIcon Kind="calendar" /> Schedules</button>
+													</AuthorizeView>
+												}
+											</nav>
+												<div id="@_workflowPanelId" class="workflow-editor-panel" role="region" aria-label="Workflow editor panel" tabindex="0">
+													<section class="workflow-markup" aria-label="Workflow YAML" hidden="@(!Vm.IsCanvasView)">
 												@if (Vm.MarkupError is not null)
 												{
 													<div class="markup-toolbar"><button type="button" class="dcbtn" @onclick="Vm.ReloadMarkup"><AppIcon Kind="refresh" /> Reset YAML</button></div>
@@ -179,113 +192,22 @@ else if (EditorDepth == 0)
 													<WorkflowInstructionsEditor @ref="_markupEditor" Value="@Vm.MarkupText" ValueChanged="OnWorkflowMarkupChanged" Language="yaml" FileName="workflow.yaml" Label="Workflow definition in YAML" />
 												</div>
 											</section>
+													@if (!Vm.IsCanvasView)
+													{
+														@WorkflowEditorTabContent()
+													}
+												</div>
+											</section>
 										</Right>
 									</WorkflowSplit>
 								</div>
 							</div>
 						}
-						<div id="@_workflowPanelId" class="workflow-view-panel @(InspectingRun ? "workflow-execution-panel" : null)" hidden="@Vm.IsCanvasView" role="region" aria-label="Workflow view details" tabindex="0">
-                        @if (Vm.IsDetailsView)
-                        {
-							<section class="workflow-details" aria-label="Workflow details">
-								<div class="workflow-details-grid">
-									<div class="dcfield">
-										<label for="workflow-name-@EditorDepth">Name <span class="req">*</span></label>
-										<input id="workflow-name-@EditorDepth" class="dcinput" @bind="Vm.EdName" aria-required="true" placeholder="Name your workflow" />
-									</div>
-									<div class="dcfield">
-										<label for="workflow-description-@EditorDepth">Description <span class="workflow-field-optional">Optional</span></label>
-										<textarea id="workflow-description-@EditorDepth" class="dcinput" rows="3" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
-									</div>
-								</div>
-							</section>
-						}
-                        else if (Vm.IsSchedulesView && Vm.EditChainId is { } scheduledWorkflowId)
-                        {
-                            <AuthorizeView Policy="@Permission.TriggersManage">
-                                <Schedules ProjectId="ProjectId" WorkflowId="scheduledWorkflowId" Embedded="true" />
-                            </AuthorizeView>
-                        }
-                        else if (Vm.IsRunsView)
-                        {
-                            <div class="dcslide-body runs-body @(Vm.OpenRun is null ? null : "run-workspace-body")">
-                                @if (Vm.OpenRun is null && Vm.RunsAwaitingInput > 0 && Vm.ChainRuns?.FirstOrDefault(run => run.Status == "AwaitingInput") is { } blocked)
-                                {
-                                    <div class="workflow-input-banner" role="status">
-                                        <AppIcon Kind="human" />
-                                        <div>
-                                            <strong>@Vm.RunsAwaitingInput run@(Vm.RunsAwaitingInput == 1 ? "" : "s") awaiting input</strong>
-                                            <p>These workflows are paused. Review the required response to continue.</p>
-                                        </div>
-                                        <button class="dcbtn primary" @onclick="() => Vm.OpenChainRunAsync(blocked)">Review input</button>
-                                    </div>
-                                }
-                                @if (Vm.OpenRun is null && Vm.ChainRuns is { Count: > 0 })
-                                {
-                                    <div class="run-health-strip" aria-label="Workflow execution status in recent runs">
-                                        <span><strong>@Vm.RunsSucceeded</strong> succeeded</span>
-                                        <span class="run-health-attention"><strong>@Vm.RunsAwaitingInput</strong> awaiting input</span>
-                                        <span><strong>@Vm.RunsFailedOrPartial</strong> failed or partial</span>
-                                    </div>
-                                }
-                                @if (Vm.OpenRun is null)
-                                {
-                                    @if (Vm.PendingChainRunId is not null)
-                                    {
-                                        <div class="workflow-run-queued" role="status">
-                                            <span class="spinner" aria-hidden="true"></span>
-                                            <div>
-                                                <strong>Workflow queued</strong>
-                                                <p>The run is being picked up. This view will update automatically.</p>
-                                            </div>
-                                            <span class="queued-detail">Starting…</span>
-                                        </div>
-                                    }
-                                    @if (Vm.ChainRuns is null or { Count: 0 })
-                                    {
-                                        @if (Vm.PendingChainRunId is null)
-                                        {
-                                            <div class="no-runs">No runs yet — click Run to start the pipeline.</div>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        @foreach (var run in Vm.ChainRuns.OrderByDescending(run => run.Status == "AwaitingInput").ThenByDescending(run => run.StartedAt))
-                                        {
-                                            <div class="dccard run-card">
-                                                <button type="button" class="run-row" aria-label="@($"Open {run.Status} run from {Vm.Presentation.DateTime(run.StartedAt)}")" @onclick="@(() => Vm.OpenChainRunAsync(run))">
-                                                    <span class="status-chip" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
-                                                    @if (run.Status == "AwaitingInput")
-                                                    {
-                                                        <span class="run-attention-label"><AppIcon Kind="human" /> Needs input</span>
-                                                    }
-                                                    <span class="run-time">
-                                                        @Vm.Presentation.DateTime(run.StartedAt)
-                                                    </span>
-                                                    <span class="meta-11">
-                                                        @Vm.SucceededSteps(run)/@run.Steps.Count steps
-                                                    </span>
-                                                    @if (run.FinishedAt.HasValue)
-                                                    {
-                                                        <span class="dur-meta">
-                                                            @Vm.Presentation.Duration(run.StartedAt, run.FinishedAt.Value)
-                                                        </span>
-                                                    }
-                                                    else
-                                                    {
-                                                        <span class="running-note">running…</span>
-                                                    }
-                                                </button>
-                                                @if (Vm.IsChainRunActive(run.Status))
-                                                {
-                                                    <button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(run.Id))">Cancel</button>
-                                                }
-                                            </div>
-                                        }
-                                    }
-                                }
-                                else
-                                {
+						<div class="workflow-view-panel @(InspectingRun ? "workflow-execution-panel" : null)" hidden="@(!InspectingRun && !Vm.IsListView)"
+							 role="region" aria-label="Workflow execution details" tabindex="0">
+							@if (Vm.IsRunsView && Vm.OpenRun is not null)
+							{
+								<div class="dcslide-body runs-body run-workspace-body">
 									<div class="status-row run-workspace-status">
 										<button type="button" class="dcbtn run-workspace-back" @onclick="Vm.CloseChainRun"><AppIcon Kind="arrow-left" /> All runs</button>
 										<span class="status-chip-lg" style="color:@Vm.Presentation.StatusColor(Vm.OpenRun.Status); background:@Vm.Presentation.StatusBackground(Vm.OpenRun.Status)">@(Vm.OpenRun.Status == "AwaitingInput" ? "Awaiting input" : Vm.OpenRun.Status)</span>
@@ -310,7 +232,9 @@ else if (EditorDepth == 0)
 									<div class="run-workspace @(DockRunInspector ? "run-workspace-docked" : null) @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
 										<div class="workflow-split-top run-canvas-slot @(Vm.HumanReviewRequest is null ? null : "has-human-review")">
 											<WorkflowRunCanvas @key="Vm.OpenRun.Id" Progress="@($"{Vm.SucceededSteps(Vm.OpenRun)}/{Vm.OpenRun.Steps.Count} complete")"
-														       ShowReview="@(Vm.HumanReviewRequest is not null)">
+														       ShowReview="@(Vm.HumanReviewRequest is not null)"
+														       ShowingDefinition="@(!RunInspectorCollapsed && Vm.RunTab == WorkflowRunTab.Definition)"
+														       InspectorPanelId="@_runInspectorPanelId" OnDefinitionRequested="() => OpenRunInspectorTabAsync(WorkflowRunTab.Definition)">
 												<Graph>
 													<section class="run-workspace-graph" aria-label="Workflow run graph">
 														<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
@@ -337,7 +261,7 @@ else if (EditorDepth == 0)
 																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)"><AppIcon Kind="@RunTabIcon(tab)" /> @tab</button>
 															</WorkflowRunArtifactTabGate>
 														}
-														else if (Vm.HasRunTab(tab))
+														else if (tab != WorkflowRunTab.Definition && Vm.HasRunTab(tab))
 														{
 															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)"><AppIcon Kind="@RunTabIcon(tab)" /> @tab</button>
 														}
@@ -487,9 +411,8 @@ else if (EditorDepth == 0)
 											</div>
 										</section>
 									</div>
-                                }
-                            </div>
-                        }
+								</div>
+							}
                         @if (Vm.IsListView)
                         {
                             var canvasStages = Vm.BuildCanvasStageViews();
@@ -603,19 +526,6 @@ else if (EditorDepth == 0)
                         }
 						</div>
                     </div>
-					@if (!InspectingRun)
-					{
-						<nav class="workflow-panel-bar" aria-label="Workflow view" inert="@(Vm.ShowWorkflowAssistant || Vm.Saving)">
-							<button type="button" class="dcbtn" aria-expanded="@(Vm.IsDetailsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("details")'><AppIcon Kind="overview" /> Details</button>
-							@if (Vm.EditChainId.HasValue)
-							{
-								<button type="button" class="dcbtn" aria-expanded="@(Vm.IsRunsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("runs")'><AppIcon Kind="history" /> Runs</button>
-								<AuthorizeView Policy="@Permission.TriggersManage">
-									<button type="button" class="dcbtn" aria-expanded="@(Vm.IsSchedulesView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("schedules")'><AppIcon Kind="calendar" /> Schedules</button>
-								</AuthorizeView>
-							}
-						</nav>
-					}
                     @if (_codeJob is { } codeJob)
                     {
                         <WorkflowCodeWindow @ref="_codeWindow" Job="codeJob" OnClose="() => _codeJob = null" />
@@ -1793,6 +1703,105 @@ else if (EditorDepth == 0)
 </div>
 
 @code {
+	private RenderFragment WorkflowEditorTabContent() => @<div class="workflow-editor-tab-content">
+		@if (Vm.IsDetailsView)
+		{
+			<section class="workflow-details" aria-label="Workflow details">
+				<div class="workflow-details-grid">
+					<div class="dcfield">
+						<label for="workflow-name-@EditorDepth">Name <span class="req">*</span></label>
+						<input id="workflow-name-@EditorDepth" class="dcinput" @bind="Vm.EdName" aria-required="true" placeholder="Name your workflow" />
+					</div>
+					<div class="dcfield">
+						<label for="workflow-description-@EditorDepth">Description <span class="workflow-field-optional">Optional</span></label>
+						<textarea id="workflow-description-@EditorDepth" class="dcinput" rows="3" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
+					</div>
+				</div>
+			</section>
+		}
+		else if (Vm.IsSchedulesView && Vm.EditChainId is { } scheduledWorkflowId)
+		{
+			<AuthorizeView Policy="@Permission.TriggersManage">
+				<Schedules ProjectId="ProjectId" WorkflowId="scheduledWorkflowId" Embedded="true" />
+			</AuthorizeView>
+		}
+		else if (Vm.IsRunsView)
+		{
+			@if (Vm.RunsAwaitingInput > 0 && Vm.ChainRuns?.FirstOrDefault(run => run.Status == "AwaitingInput") is { } blocked)
+			{
+				<div class="workflow-input-banner" role="status">
+					<AppIcon Kind="human" />
+					<div>
+						<strong>@Vm.RunsAwaitingInput run@(Vm.RunsAwaitingInput == 1 ? "" : "s") awaiting input</strong>
+						<p>These workflows are paused. Review the required response to continue.</p>
+					</div>
+					<button class="dcbtn primary" @onclick="() => Vm.OpenChainRunAsync(blocked)">Review input</button>
+				</div>
+			}
+			@if (Vm.ChainRuns is { Count: > 0 })
+			{
+				<div class="run-health-strip" aria-label="Workflow execution status in recent runs">
+					<span><strong>@Vm.RunsSucceeded</strong> succeeded</span>
+					<span class="run-health-attention"><strong>@Vm.RunsAwaitingInput</strong> awaiting input</span>
+					<span><strong>@Vm.RunsFailedOrPartial</strong> failed or partial</span>
+				</div>
+			}
+			@if (Vm.PendingChainRunId is not null)
+			{
+				<div class="workflow-run-queued" role="status">
+					<span class="spinner" aria-hidden="true"></span>
+					<div>
+						<strong>Workflow queued</strong>
+						<p>The run is being picked up. This view will update automatically.</p>
+					</div>
+					<span class="queued-detail">Starting…</span>
+					</div>
+			}
+			@if (Vm.ChainRuns is null or { Count: 0 })
+			{
+				@if (Vm.PendingChainRunId is null)
+				{
+					<div class="no-runs">No runs yet — click Run to start the pipeline.</div>
+				}
+			}
+			else
+			{
+				@foreach (var run in Vm.ChainRuns.OrderByDescending(run => run.Status == "AwaitingInput").ThenByDescending(run => run.StartedAt))
+				{
+					<div class="dccard run-card">
+						<button type="button" class="run-row" aria-label="@($"Open {run.Status} run from {Vm.Presentation.DateTime(run.StartedAt)}")" @onclick="@(() => Vm.OpenChainRunAsync(run))">
+							<span class="status-chip" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
+							@if (run.Status == "AwaitingInput")
+							{
+								<span class="run-attention-label"><AppIcon Kind="human" /> Needs input</span>
+							}
+							<span class="run-time">
+								@Vm.Presentation.DateTime(run.StartedAt)
+							</span>
+							<span class="meta-11">
+								@Vm.SucceededSteps(run)/@run.Steps.Count steps
+							</span>
+							@if (run.FinishedAt.HasValue)
+							{
+								<span class="dur-meta">
+									@Vm.Presentation.Duration(run.StartedAt, run.FinishedAt.Value)
+								</span>
+							}
+							else
+							{
+								<span class="running-note">running…</span>
+							}
+						</button>
+						@if (Vm.IsChainRunActive(run.Status))
+						{
+							<button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(run.Id))">Cancel</button>
+						}
+					</div>
+				}
+			}
+		}
+	</div>;
+
     private RenderFragment WorkflowInput(ChainInputRequest inputRequest) => @<section class="workflow-input" aria-label="Required workflow inputs">
         @if (Vm.CanResumeAgentAutomatically)
         {
@@ -2041,7 +2050,6 @@ else if (EditorDepth == 0)
 		WorkflowRunTab.Outputs => "box",
 		WorkflowRunTab.Artifacts => "folder",
 		WorkflowRunTab.History => "clock",
-		WorkflowRunTab.Definition => "file",
 		_ => "overview"
 	};
 
@@ -2071,14 +2079,11 @@ else if (EditorDepth == 0)
 
     private WorkflowInstructionsEditor? _markupEditor;
 
-	private async Task ToggleWorkflowPanelAsync(string view)
+	private async Task SelectWorkflowPanelAsync(string view)
 	{
+		if (Vm.EditorView == view) return;
 		await ReadWorkflowMarkupAsync();
-		if (Vm.EditorView == view)
-		{
-			Vm.SetEditorView("canvas");
-		}
-		else if (view == "runs")
+		if (view == "runs")
 		{
 			await Vm.ShowWorkflowRunsAsync();
 		}
@@ -2097,7 +2102,7 @@ else if (EditorDepth == 0)
     private void OnWorkflowMarkupChanged(string yaml) => Vm.ApplyMarkup(yaml);
     private async Task ReadWorkflowMarkupAsync()
     {
-        if (Vm.ShowEditor && !InspectingRun && _markupEditor is not null) await _markupEditor.FlushChangesAsync();
+        if (Vm.ShowEditor && Vm.IsCanvasView && _markupEditor is not null) await _markupEditor.FlushChangesAsync();
     }
 
     private ElementReference _executionClose;

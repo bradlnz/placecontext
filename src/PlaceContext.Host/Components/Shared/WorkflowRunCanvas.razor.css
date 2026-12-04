@@ -40,7 +40,8 @@
 	text-transform:none;
 	white-space:nowrap;
 }
-.canvas-control:not(:disabled):hover {
+.canvas-control:not(:disabled):hover,
+.canvas-control[aria-pressed="true"] {
 	background:var(--hover);
 	border-color:var(--border-2);
 	color:var(--text);

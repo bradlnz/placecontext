@@ -10,6 +10,8 @@
 					disabled="@(_zoom >= MaxZoom)" @onclick="() => AdjustZoom(ZoomStep)"><AppIcon Kind="plus" /></button>
 		</div>
 		<span class="run-canvas-progress">@Progress</span>
+		<button type="button" class="dcbtn canvas-control" aria-pressed="@(ShowingDefinition ? "true" : "false")"
+				aria-controls="@InspectorPanelId" @onclick="OnDefinitionRequested"><AppIcon Kind="code" /> Definition</button>
 	</div>
 	<div class="run-canvas-body">
 		<div class="run-canvas-graph" style="@($"--run-canvas-zoom:{_zoom}%")">@Graph</div>
@@ -24,6 +26,9 @@
 	[Parameter, EditorRequired] public RenderFragment Graph { get; set; } = null!;
 	[Parameter] public bool ShowReview { get; set; }
 	[Parameter] public RenderFragment? Review { get; set; }
+	[Parameter] public bool ShowingDefinition { get; set; }
+	[Parameter] public string? InspectorPanelId { get; set; }
+	[Parameter] public EventCallback OnDefinitionRequested { get; set; }
 	[Parameter] public string? Progress { get; set; }
 
 	private const int MinZoom = 70;
