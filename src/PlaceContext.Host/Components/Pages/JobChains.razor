@@ -209,7 +209,7 @@ else if (EditorDepth == 0)
                         else if (Vm.IsRunsView)
                         {
                             <div class="dcslide-body runs-body @(Vm.OpenRun is null ? null : "run-workspace-body")">
-                                @if (Vm.RunsAwaitingInput > 0 && Vm.ChainRuns?.FirstOrDefault(run => run.Status == "AwaitingInput") is { } blocked)
+                                @if (Vm.OpenRun is null && Vm.RunsAwaitingInput > 0 && Vm.ChainRuns?.FirstOrDefault(run => run.Status == "AwaitingInput") is { } blocked)
                                 {
                                     <div class="workflow-input-banner" role="status">
                                         <AppIcon Kind="human" />
@@ -288,7 +288,7 @@ else if (EditorDepth == 0)
                                 {
 									<div class="status-row run-workspace-status">
 										<button type="button" class="dcbtn run-workspace-back" @onclick="Vm.CloseChainRun"><AppIcon Kind="arrow-left" /> All runs</button>
-										<span class="status-chip-lg" style="color:@Vm.Presentation.StatusColor(Vm.OpenRun.Status); background:@Vm.Presentation.StatusBackground(Vm.OpenRun.Status)">@Vm.OpenRun.Status</span>
+										<span class="status-chip-lg" style="color:@Vm.Presentation.StatusColor(Vm.OpenRun.Status); background:@Vm.Presentation.StatusBackground(Vm.OpenRun.Status)">@(Vm.OpenRun.Status == "AwaitingInput" ? "Awaiting input" : Vm.OpenRun.Status)</span>
 										<span class="dur-meta">
 											@Vm.Presentation.DateTime(Vm.OpenRun.StartedAt)
 											@(Vm.OpenRun.FinishedAt.HasValue ? " · took " + Vm.Presentation.Duration(Vm.OpenRun.StartedAt, Vm.OpenRun.FinishedAt.Value) : " · live")
@@ -301,30 +301,29 @@ else if (EditorDepth == 0)
 
                                     <ExecutionApprovalPanel @key="Vm.OpenRun.Id" ProjectId="Vm.ProjectId" RunIds="@(new[] { Vm.OpenRun.Id }.Concat(Vm.OpenRun.Steps.Select(s => s.RunId).OfType<Guid>()).ToArray())" />
 
-                                    @if (Vm.OpenRun.InputRequest is { } inputRequest)
-                                    {
-                                        @if (JobChainsViewModel.NeedsHumanInput(Vm.OpenRun) && !Vm.CanResumeAgentAutomatically)
-                                        {
-                                            <div class="workflow-input-banner" role="status">
-                                                <div><strong>Your response is needed</strong><p>Review the request to continue this workflow.</p></div>
-                                                <button class="dcbtn primary" @onclick="Vm.OpenHumanInput"><AppIcon Kind="human" /> Review and respond</button>
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            @WorkflowInput(inputRequest)
-                                        }
-                                    }
+									@if (Vm.OpenRun.InputRequest is { } inputRequest
+										&& (inputRequest.Kind != LoopChainAction.HumanType || Vm.CanResumeAgentAutomatically))
+									{
+										@WorkflowInput(inputRequest)
+									}
 
 									<div class="run-workspace @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
-										<div class="workflow-split-top run-canvas-slot">
-											<WorkflowRunCanvas @key="Vm.OpenRun.Id" Progress="@($"{Vm.SucceededSteps(Vm.OpenRun)}/{Vm.OpenRun.Steps.Count} complete")">
+										<div class="workflow-split-top run-canvas-slot @(Vm.HumanReviewRequest is null ? null : "has-human-review")">
+											<WorkflowRunCanvas @key="Vm.OpenRun.Id" Progress="@($"{Vm.SucceededSteps(Vm.OpenRun)}/{Vm.OpenRun.Steps.Count} complete")"
+														       ShowReview="@(Vm.HumanReviewRequest is not null)">
 												<Graph>
 													<section class="run-workspace-graph" aria-label="Workflow run graph">
 														<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
 																	   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
 													</section>
 												</Graph>
+												<Review>
+													@if (Vm.HumanReviewRequest is { } decision)
+													{
+														<WorkflowHumanReviewRail @key="decision.Id" Request="decision" Evidence="Vm.ContextRows"
+															OnReview="Vm.OpenHumanInput" Submitting="Vm.Resuming" />
+													}
+												</Review>
 												<Definition>
 													@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
 													{

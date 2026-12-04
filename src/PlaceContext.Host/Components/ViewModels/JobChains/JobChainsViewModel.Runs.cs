@@ -154,23 +154,26 @@ public sealed partial class JobChainsViewModel
     public static bool NeedsHumanInput(ChainRunView run) =>
         run.Status == "AwaitingInput" && run.InputRequest is { Kind: LoopChainAction.HumanType };
 
-    private Guid? _dismissedHumanInputId;
-    public bool ShowHumanInput => OpenRun is { } run && NeedsHumanInput(run)
-        && run.InputRequest is { SubmittedValues: null } request
-        && request.Id != _dismissedHumanInputId && !CanResumeAgentAutomatically;
+	private Guid? _openedHumanInputId;
 
-    public void OpenHumanInput()
-    {
-        _dismissedHumanInputId = null;
-        NotifyStateChanged();
-    }
+	public ChainInputRequest? HumanReviewRequest => OpenRun is { } run && NeedsHumanInput(run)
+		&& run.InputRequest is { SubmittedValues: null } request && !CanResumeAgentAutomatically
+			? request : null;
 
-    public void CloseHumanInput()
-    {
-        if (Resuming) return;
-        _dismissedHumanInputId = OpenRun?.InputRequest?.Id;
-        NotifyStateChanged();
-    }
+	public bool ShowHumanInput => HumanReviewRequest is { } request && request.Id == _openedHumanInputId;
+
+	public void OpenHumanInput()
+	{
+		_openedHumanInputId = HumanReviewRequest?.Id;
+		NotifyStateChanged();
+	}
+
+	public void CloseHumanInput()
+	{
+		if (Resuming) return;
+		_openedHumanInputId = null;
+		NotifyStateChanged();
+	}
 
     public void RequestHumanAnswer(bool answer)
     {

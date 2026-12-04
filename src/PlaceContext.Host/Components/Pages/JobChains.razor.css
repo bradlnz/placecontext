@@ -948,3 +948,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 @media (max-width: 800px) {
 	.workflow-split-top.run-canvas-slot { flex-basis:clamp(260px, 50dvh, 480px) }
 }
+
+@media (max-width:800px) {
+	.workflow-split-top.run-canvas-slot.has-human-review { flex-basis:500px }
+}

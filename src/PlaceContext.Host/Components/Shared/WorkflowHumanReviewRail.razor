@@ -1,0 +1,49 @@
+@using System.Globalization
+@using PlaceContext.Application.Dtos
+@using PlaceContext.Domain.ValueObjects
+
+<section class="workflow-review-rail" aria-label="Human decision">
+	<header class="review-heading">
+		<span class="review-icon"><AppIcon Kind="human" /></span>
+		<div><span>Awaiting human input</span><h2>Review and respond</h2></div>
+	</header>
+	<div class="review-body">
+		<p class="review-question">@(Request.Instructions ?? "This workflow is paused until someone responds.")</p>
+		@if (Request.ResponseDeadline is { } deadline)
+		{
+			<p class="review-deadline">Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
+		}
+		@if (Evidence.Count > 0)
+		{
+			<div class="review-evidence">
+				<h3><AppIcon Kind="file" /> Run evidence</h3>
+				<dl>
+					@foreach (var row in Evidence.Take(PreviewRows))
+					{
+						<div><dt>@Preview(row.Path)</dt><dd>@Preview(row.Value)</dd></div>
+					}
+				</dl>
+				@if (Evidence.Count > PreviewRows)
+				{
+					<p>See the full context when you open the review.</p>
+				}
+			</div>
+		}
+		<p class="review-next">@(Request.ResponseType == LoopChainAction.YesNoResponse
+			? "Your answer resumes the run on the configured branch."
+			: "Submitting a response resumes the run from this step.")</p>
+	</div>
+	<footer><button type="button" class="dcbtn primary" @onclick="OnReview" disabled="@Submitting">Review and respond <AppIcon Kind="arrow-right" /></button></footer>
+</section>
+
+@code {
+	[Parameter, EditorRequired] public ChainInputRequest Request { get; set; } = null!;
+	[Parameter] public IReadOnlyList<(string Path, string Value)> Evidence { get; set; } = [];
+	[Parameter] public EventCallback OnReview { get; set; }
+	[Parameter] public bool Submitting { get; set; }
+
+	private const int PreviewRows = 4;
+	private const int PreviewLength = 112;
+
+	private static string Preview(string value) => value.Length <= PreviewLength ? value : value[..PreviewLength] + "…";
+}

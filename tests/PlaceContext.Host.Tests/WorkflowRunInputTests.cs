@@ -12,7 +12,7 @@ public sealed class WorkflowRunInputTests
     [Theory]
     [InlineData(LoopChainAction.TextResponse)]
     [InlineData(LoopChainAction.YesNoResponse)]
-    public async Task Human_request_opens_a_modal_and_keeps_its_draft_when_dismissed(string responseType)
+    public async Task Human_request_exposes_a_rail_then_opens_a_modal_on_request(string responseType)
     {
         var vm = new JobChainsViewModel(null!, null!, null!, new Navigation());
         var project = Guid.NewGuid();
@@ -24,6 +24,9 @@ public sealed class WorkflowRunInputTests
         try
         {
             await vm.OpenChainRunAsync(run);
+            Assert.Same(request, vm.HumanReviewRequest);
+            Assert.False(vm.ShowHumanInput);
+            vm.OpenHumanInput();
             Assert.True(vm.ShowHumanInput);
             _ = vm.GetResumeArg(0, "answer");
             vm.SetResumeArg(0, "answer", "Review draft");
@@ -35,14 +38,17 @@ public sealed class WorkflowRunInputTests
             Assert.True(vm.ShowHumanInput);
             Assert.Equal("Review draft", vm.GetResumeArg(0, "answer"));
             Assert.Equal("AwaitingInput", vm.OpenRun!.Status);
-            vm.CloseHumanInput();
             await vm.OpenChainRunAsync(run with { InputRequest = request with { Id = Guid.NewGuid() } });
-            Assert.True(vm.ShowHumanInput);
+            Assert.NotNull(vm.HumanReviewRequest);
+            Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { InputRequest = request with { SubmittedValues = "{}" } });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { InputRequest = request with { Kind = LoopChainAction.AgentType } });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { Status = "Succeeded" });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
         }
         finally { vm.DetachEvents(); }
