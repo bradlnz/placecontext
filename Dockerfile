@@ -15,7 +15,7 @@ RUN arch="$TARGETARCH"; [ "$arch" != amd64 ] || arch=x64; \
     dotnet restore src/PlaceContext.Host/PlaceContext.Host.csproj -a "$arch" && \
     dotnet publish src/PlaceContext.Host/PlaceContext.Host.csproj -c Release -o /app/host -a "$arch" --no-restore -p:QemuAgentPrebuilt=true
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" \
       org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
       org.opencontainers.image.licenses="MIT"
