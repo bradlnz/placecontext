@@ -20,7 +20,7 @@ decision back to the data and rules that produced it.
 The demo below follows a sample order from C# to the workflow editor. It shows a mock
 agent review, a human approval, the run output and context, and the mapped result in a queryable table.
 
-![A C# order workflow, visual editor, review, approval and mapped result](docs/images/dotnet-workflow-tour.gif)
+![A C# order workflow, visual editor, review, approval and mapped result](docs/images/dotnet-workflow-workspace-tour.gif)
 
 | Query data | Review and approve | Inspect a run |
 | :---: | :---: | :---: |
