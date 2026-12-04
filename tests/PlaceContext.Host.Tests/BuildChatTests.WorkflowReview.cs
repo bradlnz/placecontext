@@ -64,9 +64,12 @@ public sealed partial class BuildChatTests
             Assert.Contains("aria-label=\"Workflow canvas\"", workspace);
             var graph = workspace.IndexOf("aria-label=\"Workflow graph\"", StringComparison.Ordinal);
             var yaml = workspace.IndexOf("aria-label=\"Workflow YAML\"", StringComparison.Ordinal);
-            var tabs = workspace.IndexOf("aria-label=\"Workflow view\"", StringComparison.Ordinal);
-            Assert.True(graph >= 0 && graph < yaml && yaml < tabs);
-            Assert.Contains("aria-expanded=\"false\"", workspace);
+			var tabs = workspace.IndexOf("aria-label=\"Workflow editor tabs\"", StringComparison.Ordinal);
+			var panel = workspace.IndexOf("aria-label=\"Workflow editor panel\"", StringComparison.Ordinal);
+			Assert.True(graph >= 0 && graph < tabs && tabs < panel && panel < yaml);
+			var definitionButton = workspace[tabs..workspace.IndexOf("</button>", tabs, StringComparison.Ordinal)];
+			Assert.Contains(" Definition", definitionButton);
+			Assert.Contains("aria-pressed=\"true\"", definitionButton);
             Assert.DoesNotContain("aria-label=\"Workflow details\"", workspace);
             Assert.Contains("aria-label=\"Workflow entry points\"", workspace);
             Assert.Contains("Use Run to start", workspace);
