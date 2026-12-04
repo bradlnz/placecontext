@@ -28,7 +28,7 @@
     <EmbeddedResource Include="Workload\Scripts\**\*" />
     <Content Include="$(MSBuildThisFileDirectory)../../dist/qemu-agent-build/x86_64-unknown-linux-gnu/release/pc-jev"
              Link="pc-jev" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-             Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+             Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(SkipQemuGuestAgent)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,7 +36,7 @@
   </ItemGroup>
 
   <Target Name="BuildQemuGuestAgent" BeforeTargets="PrepareForBuild"
-          Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(QemuAgentPrebuilt)' != 'true'"
+          Condition="$([MSBuild]::IsOSPlatform('Linux')) and '$(QemuAgentPrebuilt)' != 'true' and '$(SkipQemuGuestAgent)' != 'true'"
           Inputs="@(DesktopAgentPrompt);../PlaceContext.DesktopAgent/Cargo.toml;../PlaceContext.DesktopAgent/Cargo.lock;../PlaceContext.DesktopAgent/src/agent.rs;../PlaceContext.DesktopAgent/src/bridge.rs;../PlaceContext.DesktopAgent/src/browser.rs;../PlaceContext.DesktopAgent/src/main.rs"
           Outputs="$(MSBuildThisFileDirectory)../../dist/qemu-agent-build/x86_64-unknown-linux-gnu/release/pc-jev">
     <Exec WorkingDirectory="../PlaceContext.DesktopAgent"
