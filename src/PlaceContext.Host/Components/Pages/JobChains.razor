@@ -320,7 +320,7 @@ else if (EditorDepth == 0)
 												<Review>
 													@if (Vm.HumanReviewRequest is { } decision)
 													{
-														<WorkflowHumanReviewRail @key="decision.Id" Request="decision" Evidence="Vm.ContextRows"
+														<WorkflowHumanReviewRail @key="decision.Id" Request="decision" Evidence="Vm.ReviewEvidenceRows" EvidenceDeferred="Vm.ReviewEvidenceDeferred"
 															OnReview="Vm.OpenHumanInput" Submitting="Vm.Resuming" />
 													}
 												</Review>

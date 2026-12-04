@@ -59,7 +59,12 @@ public sealed partial class JobChainsViewModel
         get; private set;
     }
     public IReadOnlyList<(string Path, string Value)> ContextRows =>
-        FlattenContext(OpenRun?.FinalOutput);
+        FlattenContext(OpenRun?.FinalOutput, 250);
+
+	private const int ReviewEvidenceCharacterLimit = 16_384;
+	public bool ReviewEvidenceDeferred => OpenRun?.FinalOutput?.Length > ReviewEvidenceCharacterLimit;
+	public IReadOnlyList<(string Path, string Value)> ReviewEvidenceRows =>
+		ReviewEvidenceDeferred ? [] : FlattenContext(OpenRun?.FinalOutput, 5);
     public bool FollowNewest
     {
         get; set;
@@ -68,7 +73,7 @@ public sealed partial class JobChainsViewModel
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private Dictionary<Guid, string> _runRevisions = new();
 
-    private static IReadOnlyList<(string Path, string Value)> FlattenContext(string? json)
+    private static IReadOnlyList<(string Path, string Value)> FlattenContext(string? json, int limit)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -78,8 +83,8 @@ public sealed partial class JobChainsViewModel
         {
             using var doc = JsonDocument.Parse(json);
             var rows = new List<(string, string)>();
-            Flatten(doc.RootElement, "", rows);
-            return rows.Take(250).ToList();
+            Flatten(doc.RootElement, "", rows, limit);
+            return rows;
         }
         catch (JsonException)
         {
@@ -90,18 +95,16 @@ public sealed partial class JobChainsViewModel
     private static void Flatten(
         JsonElement node,
         string path,
-        List<(string Path, string Value)> rows
+        List<(string Path, string Value)> rows,
+        int limit
     )
     {
         if (node.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in node.EnumerateObject())
             {
-                Flatten(
-                                property.Value,
-                                string.IsNullOrEmpty(path) ? property.Name : $"{path}.{property.Name}",
-                                rows
-                            );
+                if (rows.Count >= limit) break;
+                Flatten(property.Value, string.IsNullOrEmpty(path) ? property.Name : $"{path}.{property.Name}", rows, limit);
             }
             return;
         }

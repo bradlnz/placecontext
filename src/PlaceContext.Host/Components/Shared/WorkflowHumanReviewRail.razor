@@ -13,7 +13,7 @@
 		{
 			<p class="review-deadline">Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM yyyy, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
 		}
-		@if (Evidence.Count > 0)
+		@if (EvidenceDeferred || Evidence.Count > 0)
 		{
 			<div class="review-evidence">
 				<h3><AppIcon Kind="file" /> Run evidence</h3>
@@ -23,7 +23,7 @@
 						<div><dt>@Preview(row.Path)</dt><dd>@Preview(row.Value)</dd></div>
 					}
 				</dl>
-				@if (Evidence.Count > PreviewRows)
+				@if (EvidenceDeferred || Evidence.Count > PreviewRows)
 				{
 					<p>See the full context when you open the review.</p>
 				}
@@ -39,6 +39,7 @@
 @code {
 	[Parameter, EditorRequired] public ChainInputRequest Request { get; set; } = null!;
 	[Parameter] public IReadOnlyList<(string Path, string Value)> Evidence { get; set; } = [];
+	[Parameter] public bool EvidenceDeferred { get; set; }
 	[Parameter] public EventCallback OnReview { get; set; }
 	[Parameter] public bool Submitting { get; set; }
 

@@ -121,3 +121,5 @@
 	.run-canvas-body:has(.run-canvas-review) .run-canvas-graph { min-height:190px }
 	.run-canvas-workspace:has(.run-canvas-review) { min-height:480px }
 }
+
+.run-canvas-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }

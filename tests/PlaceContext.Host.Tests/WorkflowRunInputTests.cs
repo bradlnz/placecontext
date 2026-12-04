@@ -54,6 +54,34 @@ public sealed class WorkflowRunInputTests
         finally { vm.DetachEvents(); }
     }
 
+	[Fact]
+	public async Task Review_evidence_bounds_preview_without_hiding_full_context()
+	{
+		var vm = new JobChainsViewModel(null!, null!, null!, new Navigation());
+		var project = Guid.NewGuid();
+		vm.Initialize(project);
+		var request = new ChainInputRequest(Guid.NewGuid(), [], Kind: LoopChainAction.HumanType);
+		var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Review", "AwaitingInput", [], null, DateTimeOffset.UtcNow, null)
+			{ ProjectId = project, InputRequest = request };
+		try
+		{
+			var scalars = Enumerable.Range(0, 350).ToDictionary(i => $"field{i}", i => i);
+			await vm.OpenChainRunAsync(run with { FinalOutput = JsonSerializer.Serialize(scalars) });
+			Assert.False(vm.ReviewEvidenceDeferred);
+			Assert.Equal(5, vm.ReviewEvidenceRows.Count);
+			Assert.Equal(("field0", "0"), vm.ReviewEvidenceRows[0]);
+			Assert.Equal(250, vm.ContextRows.Count);
+
+			var large = JsonSerializer.Serialize(new { sqlRows = Enumerable.Repeat(new string('x', 128), 500) });
+			await vm.OpenChainRunAsync(run with { FinalOutput = large });
+			Assert.True(vm.ReviewEvidenceDeferred);
+			Assert.Empty(vm.ReviewEvidenceRows);
+			Assert.NotNull(vm.HumanReviewRequest);
+			Assert.Equal(large, vm.OpenRun!.FinalOutput);
+		}
+		finally { vm.DetachEvents(); }
+	}
+
     [Fact]
     public async Task Discovered_required_workflow_fields_validate_and_submit_as_initial_input()
     {
