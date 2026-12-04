@@ -20,7 +20,7 @@
             {
                 @foreach (var step in RunSteps.GetValueOrDefault(path) ?? [])
                 {
-                    <WorkflowRunStep Step="step" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
+                    <WorkflowRunStep Step="step" WaitingForInput="@(WaitingStepIndexes?.Contains(step.Index) == true)" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
                 }
             }
             else
@@ -57,7 +57,7 @@
                     <div class="branch-condition">False</div>
                     @if ((stage.ElseBranch ?? (stage.Gate as ConditionGateView)?.ElseBranch) is { Count: > 0 } other)
                     {
-                        <WorkflowBranchPreview Jobs="Jobs" Workflows="Workflows" Depth="@(Depth + 1)" OnOpenJob="OnOpenJob" OnEditCode="OnEditCode" Stages="other" RunSteps="RunSteps" PathPrefix="@($"{path}/else")" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
+                        <WorkflowBranchPreview Jobs="Jobs" Workflows="Workflows" Depth="@(Depth + 1)" OnOpenJob="OnOpenJob" OnEditCode="OnEditCode" Stages="other" RunSteps="RunSteps" WaitingStepIndexes="WaitingStepIndexes" PathPrefix="@($"{path}/else")" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
                     }
                     else { <small>Continue without running this step</small> }
                     <span class="nested-return" aria-hidden="true"></span>
@@ -76,6 +76,7 @@
     [Parameter] public EventCallback<Guid> OnOpenJob { get; set; }
     [Parameter] public EventCallback<JobView> OnEditCode { get; set; }
     [Parameter] public IReadOnlyDictionary<string, IReadOnlyList<ChainStepRunView>>? RunSteps { get; set; }
+	[Parameter] public IReadOnlySet<int>? WaitingStepIndexes { get; set; }
     [Parameter] public string PathPrefix { get; set; } = "";
     [Parameter] public bool InspectActions { get; set; }
     [Parameter] public EventCallback<ChainStepRunView> OnStepClick { get; set; }
