@@ -95,6 +95,12 @@ jobs:
       - name: Test the release contract
         run: dotnet test tests/PlaceContext.Host.Tests/PlaceContext.Host.Tests.csproj --configuration Release --filter FullyQualifiedName~ReleaseInstallerContractTests
 
+      - name: Publish portable native host
+        run: >-
+          dotnet publish src/PlaceContext.Host/PlaceContext.Host.csproj
+          --configuration Release --no-self-contained -p:UseAppHost=false
+          -p:SkipQemuGuestAgent=true --output dist/native-host
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
 
@@ -114,6 +120,7 @@ jobs:
           set -euo pipefail
           bash -n deploy/release/install.sh
           bash -n deploy/release/install-production.sh
+          bash -n deploy/release/start-native.sh
           bash -n deploy/release/package.sh
           python3 -m unittest discover -s tests/deploy -p 'test_release_package.py'
 
@@ -148,7 +155,8 @@ jobs:
         run: |
           deploy/release/package.sh \
             --version '${{ steps.release.outputs.version }}' \
-            --image '${{ steps.release.outputs.image }}@${{ steps.image.outputs.digest }}'
+            --image '${{ steps.release.outputs.image }}@${{ steps.image.outputs.digest }}' \
+            --native-host dist/native-host
 
       - name: Record immutable production image
         shell: bash

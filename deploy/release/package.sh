@@ -3,27 +3,37 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
+VERSION=""
+NATIVE_HOST=""
 IMAGE=""
 OUTPUT_DIR="$ROOT/dist/upload"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="${2#v}"; shift 2 ;;
+    --native-host) NATIVE_HOST="$2"; shift 2 ;;
     --image) IMAGE="$2"; shift 2 ;;
     --output) OUTPUT_DIR="$2"; shift 2 ;;
     -h|--help)
       printf '%s\n' \
         'Build a source-free PlaceContext release bundle.' \
-        'Usage: package.sh [--version VERSION] --image IMAGE [--output DIR]'
+        'Usage: package.sh [--version VERSION] --image IMAGE [--output DIR] [--native-host PUBLISHED_HOST_DIR]'
       exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
 
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
+fi
 [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { printf 'Invalid version: %s\n' "$VERSION" >&2; exit 2; }
 [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+(@sha256:[a-f0-9]{64}|:[A-Za-z0-9._-]+)$ ]] \
   || { printf 'Invalid or missing GHCR image: %s\n' "$IMAGE" >&2; exit 2; }
+
+if [[ -n "$NATIVE_HOST" ]]; then
+  [[ -f "$NATIVE_HOST/PlaceContext.Host.dll" && -f "$NATIVE_HOST/PlaceContext.Host.runtimeconfig.json" &&
+     -d "$NATIVE_HOST/wwwroot" ]] || { printf 'Incomplete published native host\n' >&2; exit 2; }
+fi
 
 command -v go >/dev/null || { printf 'Go is required to build the CLI assets\n' >&2; exit 1; }
 if command -v sha256sum >/dev/null; then
@@ -69,6 +79,22 @@ tar -C "$TEMP" -czf "$RELEASE_DIR/$ASSET" placecontext-deploy
   cd "$RELEASE_DIR"
   "${CHECKSUM[@]}" "$ASSET" > SHA256SUMS
 )
+if [[ -n "$NATIVE_HOST" ]]; then
+  NATIVE_STAGE="$TEMP/native/placecontext-deploy"
+  mkdir -p "$NATIVE_STAGE/host" "$NATIVE_STAGE/cli"
+  cp -R "$NATIVE_HOST/." "$NATIVE_STAGE/host/"
+  cp -R "$STAGE/cli/linux" "$NATIVE_STAGE/cli/linux"
+  cp "$ROOT/deploy/release/start-native.sh" "$NATIVE_STAGE/start.sh"
+  chmod 0755 "$NATIVE_STAGE/start.sh"
+  cp "$STAGE/LICENSE" "$STAGE/VERSION" "$NATIVE_STAGE/"
+  native_asset="placecontext-native.tar.gz"
+  tar -C "$TEMP/native" -czf "$RELEASE_DIR/$native_asset" placecontext-deploy
+  (
+    cd "$RELEASE_DIR"
+    "${CHECKSUM[@]}" "$native_asset" >> SHA256SUMS
+  )
+  printf '==> Built %s\n' "$RELEASE_DIR/$native_asset"
+fi
 cp "$ROOT/deploy/release/install.sh" "$OUTPUT_DIR/install.sh"
 cp "$ROOT/join.sh" "$OUTPUT_DIR/join.sh"
 printf '%s\n' "$VERSION" > "$RELEASE_DIR/VERSION"

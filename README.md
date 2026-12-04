@@ -51,6 +51,7 @@ uses a source host and a local Node.js fixture. Nothing is published or deployed
 | Setup | Where it runs | Start here |
 | --- | --- | --- |
 | **Local evaluation** | Portal and jobs on one machine, using Docker and a local k3d cluster. | [Local installer](deploy/release/README.md#locallab) |
+| **Native evaluation (opt-in)** | A Linux host with PostgreSQL and the ASP.NET Core Runtime. Runs built-in steps and connected SDK jobs without Docker or Kubernetes. | [Native installer](deploy/release/native-runtime.md) |
 | **Self-hosted cluster** | Run the portal on your own Kubernetes cluster. Add worker nodes on your servers or VMs for container jobs. | [Cluster and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) |
 | **Cloud deployment** | Deploy PlaceContext on Kubernetes in your cloud account, such as DigitalOcean Kubernetes. Container jobs run on your configured worker pool. | [Cloud deployment guide](deploy/release/README.md#digitalocean-first-portable-runtime) |
 
