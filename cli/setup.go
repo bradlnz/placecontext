@@ -66,11 +66,12 @@ func runSetup(args []string, input io.Reader, output io.Writer) error {
 func (p setupPrompter) plan(destination string) error {
 	plan := setupPlan{APIVersion: "placecontext.io/v1", Kind: "DeploymentSetupPlan"}
 	var err error
-	plan.Deployment, err = p.choice("Deployment type (local/production)", "local", "production")
+	plan.Deployment, err = p.choice("Deployment type (local/native/production)", "local", "native", "production")
 	if err != nil {
 		return err
 	}
-	if plan.Deployment == "local" {
+	switch plan.Deployment {
+	case "local":
 		plan.Database, err = p.choice("Database (bundled PostgreSQL is the supported local option)", "bundled-postgresql")
 		if err != nil {
 			return err
@@ -80,7 +81,20 @@ func (p setupPrompter) plan(destination string) error {
 			return err
 		}
 		plan.Port, _ = strconv.Atoi(port)
-	} else {
+	case "native":
+		plan.Database, err = p.choice("Database (dedicated PostgreSQL with password authentication)", "dedicated-postgresql")
+		if err != nil {
+			return err
+		}
+		port, err := p.ask("Portal port (1024-65535)", "7700", func(value string) bool {
+			number, err := strconv.Atoi(value)
+			return err == nil && validNativeInstallPort(number) && strconv.Itoa(number) == value
+		}, "Enter a port from 1024 to 65535.")
+		if err != nil {
+			return err
+		}
+		plan.Port, _ = strconv.Atoi(port)
+	default:
 		plan.Database, err = p.choice("External PostgreSQL (managed-postgresql/self-operated-postgresql)", "managed-postgresql", "self-operated-postgresql")
 		if err != nil {
 			return err
@@ -124,8 +138,16 @@ func (p setupPrompter) plan(destination string) error {
 }
 
 func (plan setupPlan) nextSteps() string {
-	if plan.Deployment == "local" {
+	switch plan.Deployment {
+	case "local":
 		return fmt.Sprintf("Next steps:\n  For local/lab use only. The installer provisions k3d and bundled PostgreSQL.\n  Download the official installer: https://get.placecontext.io/install.sh\n  Review the installer, then run: bash ./install.sh --port %d", plan.Port)
+	case "native":
+		return fmt.Sprintf(`Next steps:
+  Use Linux x64 or ARM64 with ASP.NET Core Runtime 10 and a dedicated PostgreSQL instance.
+  Follow the database and startup requirements: https://github.com/bradlnz/placecontext/blob/main/deploy/release/native-runtime.md
+  Install the host and CLI from a native-capable release without Docker or Kubernetes:
+    placecontext install --native --port %d --confirm
+  Set the database connection and Data Protection passphrase privately, then run the launcher printed by the installer.`, plan.Port)
 	}
 	kube := plan.Kubernetes
 	nodes := "a managed control plane"

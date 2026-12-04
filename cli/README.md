@@ -1,8 +1,8 @@
 # PlaceContext CLI
 
 Use the CLI to capture a Git-reviewable project inventory and sync SDK-authored
-job, workflow, queue and agent definitions from a repository. It does not install or upgrade
-the server.
+job, workflow, queue and agent definitions from a repository. It can also
+install the opt-in native host for local evaluation.
 
 ## Install
 
@@ -17,8 +17,8 @@ go build -o placecontext .
 
 Use `./placecontext` for other commands below, or put the binary on your `PATH`.
 
-Once a CLI-enabled bundle is published, the PlaceContext installer can install
-just the CLI on Linux and macOS (x86-64 and ARM64):
+Starting with v0.1.24, the PlaceContext installer can install just the CLI
+on Linux and macOS (x86-64 and ARM64):
 
 ```sh
 curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --cli-only
@@ -41,15 +41,32 @@ placecontext deployment status
 placecontext project export --project "$PLACECONTEXT_PROJECT_ID" --output project.inventory.yaml
 ```
 
-`deployment status` checks only the server's liveness probe. For installation,
+`deployment status` checks only the server's liveness probe. For cluster installation,
 upgrades, or infrastructure change plans, use the
 [deployment guide](../deploy/release/README.md) and [Terraform](../terraform/README.md).
 
+### Install the native host from the CLI
+
+On Linux x64 or ARM64, with a CLI and release that support native installation:
+
+```sh
+placecontext install --native --confirm
+```
+
+The command invokes the official verified-bundle installer and prints the
+foreground launcher path. It does not start the server or provision
+PostgreSQL. See the [native guide](../deploy/release/native-runtime.md) for the
+database, runtime, and startup requirements. Use `--version vX.Y.Z` to pin a
+native-capable release, `--install-dir DIR` to choose a location, and
+`--port PORT` to choose a loopback port. Omit `--confirm` to prevent any
+download or install. The cluster installation remains a separate path.
+
 ### Plan your deployment interactively
 
-Run `placecontext setup` to choose local/lab or production Kubernetes and the
-appropriate PostgreSQL setup. The local installer uses bundled PostgreSQL;
-production requires external HA PostgreSQL (managed or self-operated). The
+Run `placecontext setup` to choose a local cluster, native Linux evaluation,
+or production Kubernetes. The local cluster uses bundled PostgreSQL, native
+mode requires a dedicated PostgreSQL instance, and production requires external
+HA PostgreSQL (managed or self-operated). The
 wizard asks for the portal port or production DNS and Kubernetes settings,
 then prints a plan and the matching installer command.
 

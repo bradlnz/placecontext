@@ -9,15 +9,23 @@ the cluster version.
 
 1. On Linux (x64 or ARM64), install the current ASP.NET Core Runtime
    10 patch, Bash, curl, tar and a SHA-256 checksum tool. Provide a dedicated
-   PostgreSQL database.
-   Use a database where PlaceContext is allowed to apply its schema migrations.
+   PostgreSQL database on an evaluation instance. To provision internal project
+   SQL logins, the platform connection must use a password-authenticated
+   PostgreSQL superuser on that instance, and PostgreSQL must allow password
+   authentication for generated project logins. See the
+   [project-role security requirements](../../SECURITY.md). Do not use a shared
+   production instance for evaluation.
 2. For a release that lists `placecontext-native.tar.gz` among its assets, run:
 
    ```bash
    curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --native
    ```
 
-   This verifies the release checksum and installs without root privileges.
+   With a CLI that supports native installs, the equivalent command is
+   `placecontext install --native --confirm`. Or run `placecontext setup`
+   and choose `native` to preview a plan without installing anything.
+
+   The installer verifies the release checksum and installs without root privileges.
    Use `--port` to choose a different unprivileged local port or
    `--version vX.Y.Z` to pin a release. v0.1.24 does not include this asset.
 3. Set these environment variables privately in the shell used to start it:

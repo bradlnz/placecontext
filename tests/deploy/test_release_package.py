@@ -3,6 +3,7 @@ import os
 import platform
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import tarfile
 import tempfile
@@ -142,6 +143,48 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertNotEqual(repeated.returncode, 0)
         self.assertIn("already exists", repeated.stderr)
         self.assertEqual((installed / "PORT").read_text().strip(), "17702")
+
+        self.check_cli_native_install(output, env, installed / "bin/placecontext")
+
+    def check_cli_native_install(self, output, env, cli):
+        # Serve the official script entry point locally; the script still downloads
+        # and validates the actual native release archive through its normal path.
+        shim_bin = Path(output) / "fixture-bin"
+        shim_bin.mkdir()
+        curl = shim_bin / "curl"
+        installer = Path(output) / "install.sh"
+        curl.write_text(
+            "#!/usr/bin/env bash\n"
+            "[[ \"${@: -1}\" == https://get.placecontext.io/install.sh ]] || exit 1\n"
+            "[[ \"${@: -3:1}\" == --output ]] || exit 1\n"
+            f"cp -- {shlex.quote(str(installer))} \"${{@: -2:1}}\"\n"
+        )
+        curl.chmod(0o755)
+        cli_env = dict(env, PATH=str(shim_bin) + os.pathsep + env["PATH"])
+        cli_destination = Path(output) / "client; native with spaces"
+        command = [str(cli), "install", "--native", "--confirm", "--install-dir", str(cli_destination)]
+        bad_port = subprocess.run(command + ["--port", "80"], env=cli_env,
+                                  capture_output=True, text=True)
+        self.assertNotEqual(bad_port.returncode, 0)
+        self.assertIn("port must be between", bad_port.stderr)
+        self.assertFalse(cli_destination.exists())
+
+        result = subprocess.run(command + ["--port", "17811", "--version", "v0.1.99"],
+                                env=cli_env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("native installer did not complete", result.stderr)
+        self.assertFalse(cli_destination.exists())
+
+        # Use the latest route to retain the version within the actual test archive.
+        latest = Path(output) / "latest/download"
+        latest.parent.mkdir(exist_ok=True)
+        shutil.copytree(Path(output) / "releases/test", latest)
+        result = subprocess.run(command + ["--port", "17811"], env=cli_env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PlaceContext native installed", result.stdout)
+        self.assertEqual((cli_destination / "native/test/PORT").read_text().strip(), "17811")
+        self.assertFalse((cli_destination / "k3s").exists())
 
     def test_removed_ai_install_options_fail_before_any_provisioning(self):
         installer = ROOT / "deploy/release/install.sh"

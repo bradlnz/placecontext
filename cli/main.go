@@ -15,6 +15,7 @@ import (
 
 const usage = `Usage: placecontext [--endpoint ORIGIN] COMMAND
   setup [--output FILE]
+  install --native [--version vX.Y.Z] [--install-dir DIR] [--port PORT] --confirm
   deployment status
   project export --project UUID [--output FILE]
   code validate MANIFEST
@@ -41,8 +42,13 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return errors.New("invalid global arguments")
 	}
 	args = global.Args()
-	if len(args) > 0 && args[0] == "setup" {
-		return runSetup(args[1:], input, output)
+	if len(args) > 0 {
+		switch args[0] {
+		case "setup":
+			return runSetup(args[1:], input, output)
+		case "install":
+			return runInstall(args[1:], output)
+		}
 	}
 	if len(args) < 2 {
 		return errors.New("choose a command; see placecontext --help")
