@@ -129,3 +129,5 @@ network access, storage access, and workload escape controls on the target clust
 untrusted customers. Namespaces share a kernel on ordinary container nodes; use a sandboxed runtime or
 stronger infrastructure isolation when the threat model requires it. Host-side QEMU automation requires
 a separately secured execution host and is not made namespaced by these changes.
+
+For opt-in vault and inbound hybrid TLS configuration, see [post-quantum cryptography](pqc/README.md).

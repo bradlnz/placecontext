@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -273,9 +274,16 @@ public static class DependencyInjection
         // Field encryption at rest (AES via Data Protection). Portal/jobs decrypt in-process;
         // raw Postgres/MinIO without the DP key ring only see ciphertext.
         services.AddSingleton<IDataEncryptor, Security.DataProtectionEncryptor>();
-        // Vault secrets: purpose-scoped façade over IDataEncryptor.
+        // Vault can layer an optional native ML-KEM envelope over purpose-bound data protection.
         services.AddScoped<IProjectSecretRepository, EfProjectSecretRepository>();
-        services.AddSingleton<ISecretProtector, Security.DataProtectionSecretProtector>();
+        services.AddSingleton<ISecretProtector>(sp =>
+        {
+            var path = configuration["PlaceContext:Vault:Pqc:PrivateKeyPath"];
+            var writePqc = configuration.GetValue<bool>("PlaceContext:Vault:Pqc:WriteEnabled");
+            var envelope = string.IsNullOrWhiteSpace(path) ? null
+                : new Security.PqcVaultEnvelope(path, sp.GetRequiredService<IDataProtectionProvider>());
+            return new Security.DataProtectionSecretProtector(sp.GetRequiredService<IDataEncryptor>(), envelope, writePqc);
+        });
 
         // Object store (S3-compatible: MinIO, DO Spaces, AWS S3) for post-job artifacts.
         services.Configure<Storage.ObjectStoreOptions>(configuration.GetSection("PlaceContext:ObjectStore"));

@@ -423,6 +423,9 @@ builder.WebHost.UseUrls(string.IsNullOrWhiteSpace(bindUrls) ? "http://0.0.0.0:77
 
 var app = builder.Build();
 
+// Validate the vault key and native algorithm at startup, before serving traffic or writing secrets.
+_ = app.Services.GetRequiredService<PlaceContext.Application.Secrets.ISecretProtector>();
+
 // UseForwardedHeaders is deprecated in .NET 10 and no longer sets Request.Scheme.
 // Manually read X-Forwarded-Proto from Traefik so the app knows it's HTTPS.
 app.Use(async (ctx, next) =>

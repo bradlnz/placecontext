@@ -357,7 +357,8 @@ public static class EncryptionAtRestBootstrap
         {
             // Leave legacy DP payloads (no pcenc1.) alone — vault historically used DP without our
             // prefix. Only wrap values that look like accidental plaintext.
-            if (NeedsProtect(enc, r.Cipher) && LooksLikeAccidentalPlaintext(r.Cipher))
+            if (!r.Cipher.StartsWith(PqcVaultEnvelope.Prefix, StringComparison.Ordinal)
+                && NeedsProtect(enc, r.Cipher) && LooksLikeAccidentalPlaintext(r.Cipher))
             {
                 r.Cipher = enc.Protect(r.Cipher, p);
                 n++;
