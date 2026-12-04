@@ -112,7 +112,7 @@ else if (EditorDepth == 0)
 							{
 								@if (Vm.EditChainId.HasValue)
 								{
-									<button type="button" class="dcbtn" aria-pressed="@(ShowStepEditing ? "true" : "false")" @onclick="ToggleStepEditing">@(ShowStepEditing ? "Done editing steps" : "Edit steps")</button>
+									<button type="button" class="dcbtn" aria-pressed="@(ShowStepEditing ? "true" : "false")" @onclick="ToggleStepEditing"><AppIcon Kind='@(ShowStepEditing ? "check" : "edit")' /> @(ShowStepEditing ? "Done editing steps" : "Edit steps")</button>
 								}
 								@if (ShowStepEditing)
 								{
@@ -172,7 +172,7 @@ else if (EditorDepth == 0)
 											<section class="workflow-markup" aria-label="Workflow YAML">
 												@if (Vm.MarkupError is not null)
 												{
-													<div class="markup-toolbar"><button type="button" class="dcbtn" @onclick="Vm.ReloadMarkup">Reset YAML</button></div>
+													<div class="markup-toolbar"><button type="button" class="dcbtn" @onclick="Vm.ReloadMarkup"><AppIcon Kind="refresh" /> Reset YAML</button></div>
 													<p class="markup-error" role="alert">@Vm.MarkupError</p>
 												}
 												<div class="markup-editor" inert="@Vm.Saving">
@@ -295,7 +295,7 @@ else if (EditorDepth == 0)
 										</span>
 										@if (Vm.IsChainRunActive(Vm.OpenRun.Status))
 										{
-											<button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(Vm.OpenRun.Id))">Cancel run</button>
+											<button class="dcbtn btn-2-8 text-bad" @onclick="@(() => Vm.CancelChainRunAsync(Vm.OpenRun.Id))"><AppIcon Kind="close" /> Cancel run</button>
 										}
 									</div>
 
@@ -307,7 +307,7 @@ else if (EditorDepth == 0)
                                         {
                                             <div class="workflow-input-banner" role="status">
                                                 <div><strong>Your response is needed</strong><p>Review the request to continue this workflow.</p></div>
-                                                <button class="dcbtn primary" @onclick="Vm.OpenHumanInput">Review and respond</button>
+                                                <button class="dcbtn primary" @onclick="Vm.OpenHumanInput"><AppIcon Kind="human" /> Review and respond</button>
                                             </div>
                                         }
                                         else
@@ -316,7 +316,7 @@ else if (EditorDepth == 0)
                                         }
                                     }
 
-									<div class="run-workspace @(RunInspectorExpanded ? "run-workspace-expanded" : null)">
+									<div class="run-workspace @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
 										<div class="workflow-split-top">
 											<WorkflowSplit Label="Resize run canvas and YAML">
 												<Left>
@@ -352,19 +352,29 @@ else if (EditorDepth == 0)
 														@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
 														{
 															<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
-																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)">@tab</button>
 															</WorkflowRunArtifactTabGate>
 														}
 														else if (Vm.HasRunTab(tab))
 														{
-															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => Vm.SelectRunTabAsync(tab)">@tab</button>
+															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)">@tab</button>
 														}
 													}
 												</nav>
-												<button type="button" class="dcbtn run-workspace-resize" aria-expanded="@(RunInspectorExpanded ? "true" : "false")" aria-controls="@_runInspectorPanelId" @onclick="_runInspectorExpansion.Toggle">@(RunInspectorExpanded ? "Shrink panel" : "Expand panel")</button>
+												<div class="run-workspace-inspector-actions">
+													@if (!RunInspectorCollapsed)
+													{
+														<button type="button" class="dcbtn run-workspace-resize" aria-expanded="@(RunInspectorExpanded ? "true" : "false")" aria-controls="@_runInspectorPanelId" @onclick="_runInspectorExpansion.Toggle"><AppIcon Kind='@(RunInspectorExpanded ? "chevron-down" : "chevron-up")' /> @(RunInspectorExpanded ? "Shrink panel" : "Expand panel")</button>
+													}
+													<button type="button" class="dcbtn run-workspace-collapse" aria-label='@(RunInspectorCollapsed ? "Show panel" : "Collapse panel")'
+													        title='@(RunInspectorCollapsed ? "Show panel" : "Collapse panel")' aria-expanded="@(RunInspectorCollapsed ? "false" : "true")"
+													        aria-controls="@_runInspectorPanelId" @onclick="() => _runInspectorExpansion.ToggleCollapsed(Vm.OpenRun?.Id)">
+														<AppIcon Kind='@(RunInspectorCollapsed ? "chevron-up" : "chevron-down")' />
+													</button>
+												</div>
 											</div>
 
-											<div id="@_runInspectorPanelId" class="run-workspace-panel" role="region" aria-label="Run details" tabindex="0" @key="(Vm.OpenRun.Id, Vm.RunTab)">
+											<div id="@_runInspectorPanelId" class="run-workspace-panel" role="region" aria-label="Run details" tabindex="0" hidden="@RunInspectorCollapsed" @key="(Vm.OpenRun.Id, Vm.RunTab)">
 												@switch (Vm.RunTab)
 												{
 													case WorkflowRunTab.Overview:
@@ -600,12 +610,12 @@ else if (EditorDepth == 0)
 					@if (!InspectingRun)
 					{
 						<nav class="workflow-panel-bar" aria-label="Workflow view" inert="@(Vm.ShowWorkflowAssistant || Vm.Saving)">
-							<button type="button" class="dcbtn" aria-expanded="@(Vm.IsDetailsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("details")'>Details</button>
+							<button type="button" class="dcbtn" aria-expanded="@(Vm.IsDetailsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("details")'><AppIcon Kind="overview" /> Details</button>
 							@if (Vm.EditChainId.HasValue)
 							{
-								<button type="button" class="dcbtn" aria-expanded="@(Vm.IsRunsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("runs")'>Runs</button>
+								<button type="button" class="dcbtn" aria-expanded="@(Vm.IsRunsView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("runs")'><AppIcon Kind="history" /> Runs</button>
 								<AuthorizeView Policy="@Permission.TriggersManage">
-									<button type="button" class="dcbtn" aria-expanded="@(Vm.IsSchedulesView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("schedules")'>Schedules</button>
+									<button type="button" class="dcbtn" aria-expanded="@(Vm.IsSchedulesView ? "true" : "false")" aria-controls="@_workflowPanelId" @onclick='() => ToggleWorkflowPanelAsync("schedules")'><AppIcon Kind="calendar" /> Schedules</button>
 								</AuthorizeView>
 							}
 						</nav>
@@ -2024,6 +2034,14 @@ else if (EditorDepth == 0)
 
 	private readonly RunInspectorExpansion _runInspectorExpansion = new();
 	private bool RunInspectorExpanded => _runInspectorExpansion.IsExpandedFor(Vm.OpenRun?.Id, Vm.RunTab);
+	private bool RunInspectorCollapsed => _runInspectorExpansion.IsCollapsedFor(Vm.OpenRun?.Id);
+
+	private Task OpenRunInspectorTabAsync(WorkflowRunTab tab)
+	{
+		_runInspectorExpansion.Reopen();
+		return Vm.SelectRunTabAsync(tab);
+	}
+
 	private readonly string _runInspectorPanelId = $"workflow-run-panel-{Guid.NewGuid():N}";
 	private readonly string _workflowPanelId = $"workflow-panel-{Guid.NewGuid():N}";
 	private bool _editWorkflowSteps;
