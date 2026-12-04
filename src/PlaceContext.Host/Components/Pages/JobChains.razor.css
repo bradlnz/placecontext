@@ -371,13 +371,28 @@
 .workflow-input-banner .dcbtn { flex:none; }
 @media (max-width:600px) { .workflow-input-banner { flex-wrap:wrap; }.workflow-input-banner .dcbtn { margin-left:35px; } }
 
-.workflow-details { padding:8px 12px }
-.workflow-details-grid { display:grid; grid-template-columns:minmax(180px, 1fr) minmax(0, 2fr); align-items:start; gap:12px }
-.workflow-details textarea { resize:vertical }
-.workflow-field-optional { margin-left:6px; color:var(--text-3); font-size:11px; font-weight:400 }
-@media (max-width:800px) {
-	.workflow-details-grid { grid-template-columns:minmax(0, 1fr) }
+.workflow-details {
+	padding:14px;
+	border:1px solid var(--border);
+	border-radius:10px;
+	background:var(--panel);
 }
+.workflow-details-header {
+	display:flex;
+	align-items:flex-start;
+	gap:10px;
+	padding-bottom:12px;
+	margin-bottom:12px;
+	border-bottom:1px solid var(--border);
+}
+.workflow-details-header ::deep svg { width:17px; height:17px; flex:none; color:var(--text-2) }
+.workflow-details-header h3 { margin:0; font-size:13px; font-weight:650; color:var(--text) }
+.workflow-details-header p { margin:3px 0 0; font-size:12px; line-height:1.45; color:var(--text-2) }
+.workflow-details-fields { display:grid; gap:12px }
+.workflow-details-fields .dcfield { margin:0; min-width:0 }
+.workflow-details-fields .dcinput { width:100%; min-width:0 }
+.workflow-details-fields textarea { resize:vertical }
+.workflow-field-optional { margin-inline-start:6px; color:var(--text-3); font-size:11px; font-weight:400 }
 
 .dcmodal-overlay:not(.workflow-canvas-overlay) { padding:0; }
 .dcmodal-overlay:not(.workflow-canvas-overlay) > .dcmodal { width:100%; max-width:none; height:100dvh; max-height:100dvh; border:0; border-radius:0; box-shadow:none; }

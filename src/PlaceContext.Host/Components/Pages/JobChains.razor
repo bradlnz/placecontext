@@ -1693,15 +1693,22 @@ else if (EditorDepth == 0)
 	private RenderFragment WorkflowEditorTabContent() => @<div class="workflow-editor-tab-content">
 		@if (Vm.IsDetailsView)
 		{
-			<section class="workflow-details" aria-label="Workflow details">
-				<div class="workflow-details-grid">
+			<section class="dccard workflow-details" aria-label="Workflow details">
+				<header class="workflow-details-header">
+					<AppIcon Kind="overview" />
+					<div>
+						<h3>Workflow details</h3>
+						<p>Name the workflow and describe what it does.</p>
+					</div>
+				</header>
+				<div class="workflow-details-fields">
 					<div class="dcfield">
 						<label for="workflow-name-@EditorDepth">Name <span class="req">*</span></label>
 						<input id="workflow-name-@EditorDepth" class="dcinput" @bind="Vm.EdName" aria-required="true" placeholder="Name your workflow" />
 					</div>
 					<div class="dcfield">
 						<label for="workflow-description-@EditorDepth">Description <span class="workflow-field-optional">Optional</span></label>
-						<textarea id="workflow-description-@EditorDepth" class="dcinput" rows="3" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
+						<textarea id="workflow-description-@EditorDepth" class="dcinput" rows="4" @bind="Vm.EdDescription" placeholder="What does this workflow do, and when should it run?"></textarea>
 					</div>
 				</div>
 			</section>
