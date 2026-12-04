@@ -6,8 +6,19 @@ the server.
 
 ## Install
 
-The normal PlaceContext installer installs the CLI on Linux and macOS (x86-64
-and ARM64). To install just the CLI from the verified release bundle:
+The public v0.1.23 bundle does not include this CLI or support `--cli-only`.
+From a current source checkout, use Go 1.26 or newer to build and try the setup wizard:
+
+```sh
+cd cli
+go build -o placecontext .
+./placecontext setup
+```
+
+Use `./placecontext` for other commands below, or put the binary on your `PATH`.
+
+Once a CLI-enabled bundle is published, the PlaceContext installer can install
+just the CLI on Linux and macOS (x86-64 and ARM64):
 
 ```sh
 curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --cli-only
@@ -15,15 +26,8 @@ export PATH="$HOME/.local/share/placecontext/bin:$PATH"
 placecontext --help
 ```
 
-If you use `--install-dir DIR`, add `DIR/bin` to your path instead. Running the
-installer again updates the CLI. No Go or Python installation is required.
-
-To build from a source checkout, use Go 1.26 or newer:
-
-```sh
-cd cli
-go build -o placecontext .
-```
+If you use `--install-dir DIR`, add `DIR/bin` to your path instead. Re-running the
+CLI-enabled installer updates the CLI. No Go or Python installation is required for this path.
 
 Set `PLACECONTEXT_URL` to the deployment origin. For authenticated commands,
 inject `PLACECONTEXT_API_KEY` through your local secret manager or protected CI
