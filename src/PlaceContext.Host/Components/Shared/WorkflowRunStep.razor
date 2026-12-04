@@ -1,10 +1,10 @@
 @inject ChainPipelineViewModel Vm
 
-<div class="run-step" data-status="@Step.Status" data-retrying="@(Step.RetryCount > 0 && Step.Status is "Pending" or "Running" ? "true" : null)" style="border-color:@Vm.Border(Step.Status); background:@Vm.Background(Step.Status)">
+<div class="run-step" data-status="@DisplayStatus" data-retrying="@(!WaitingForInput && Step.RetryCount > 0 && Step.Status is "Pending" or "Running" ? "true" : null)" style="--run-step-border:@Vm.Border(DisplayStatus); --run-step-background:@Vm.Background(DisplayStatus)">
     <button class="run-step-link" disabled="@(!OnStepClick.HasDelegate || (!Vm.HasRun(Step) && !InspectActions))" @onclick="@(() => OnStepClick.InvokeAsync(Step))"
-            aria-label="@($"{Step.JobName}: {Vm.Summary(Step)}")">
-        <span class="run-step-title" style="color:@Vm.Color(Step.Status)"><AppIcon Kind="@Vm.Icon(Step.Status)" /> @Step.JobName</span>
-        <span class="run-step-status">@Vm.Summary(Step)</span>
+            aria-label="@($"{Step.JobName}: {DisplaySummary}")">
+        <span class="run-step-title" style="color:var(--run-step-foreground, @Vm.Color(DisplayStatus))"><AppIcon Kind="@(WaitingForInput ? "pause" : Vm.Icon(Step.Status))" /> @Step.JobName</span>
+        <span class="run-step-status">@DisplaySummary</span>
     </button>
     @if (Step.ActionType == PlaceContext.Domain.ValueObjects.ParallelWorkflowsChainAction.ActionType)
     {
@@ -18,17 +18,21 @@
     {
         <div class="run-step-detail" title="@Step.Error">@Step.Error</div>
     }
-    @if (Step.RetryCount > 0)
+    @if (!WaitingForInput && Step.RetryCount > 0)
     {
         <div class="retry-indicator" role="status"><AppIcon Kind="refresh" /><span>@(Step.Status == "Pending" ? $"Retry {Step.RetryCount} queued" : Step.Status == "Running" ? $"Retrying · attempt {Step.RetryCount + 1}" : $"Retried {Step.RetryCount} {(Step.RetryCount == 1 ? "time" : "times")}")</span></div>
     }
-    @if (OnStepCancel.HasDelegate && Vm.CanCancel(Step))
+    @if (!WaitingForInput && OnStepCancel.HasDelegate && Vm.CanCancel(Step))
     {
         <button class="dcbtn btn-2-8 text-bad" @onclick="@(() => OnStepCancel.InvokeAsync(Step))">Cancel</button>
     }
 </div>
 
 @code {
+	[Parameter] public bool WaitingForInput { get; set; }
+	private string DisplayStatus => WaitingForInput ? "AwaitingInput" : Step.Status;
+	private string DisplaySummary => WaitingForInput ? "Awaiting input" : Vm.Summary(Step);
+
     [Parameter] public bool InspectActions { get; set; }
     [Parameter, EditorRequired] public ChainStepRunView Step { get; set; } = null!;
     [Parameter] public EventCallback<ChainStepRunView> OnStepClick { get; set; }

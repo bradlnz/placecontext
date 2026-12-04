@@ -12,7 +12,7 @@ public sealed class WorkflowRunInputTests
     [Theory]
     [InlineData(LoopChainAction.TextResponse)]
     [InlineData(LoopChainAction.YesNoResponse)]
-    public async Task Human_request_opens_a_modal_and_keeps_its_draft_when_dismissed(string responseType)
+    public async Task Human_request_exposes_a_rail_then_opens_a_modal_on_request(string responseType)
     {
         var vm = new JobChainsViewModel(null!, null!, null!, new Navigation());
         var project = Guid.NewGuid();
@@ -24,6 +24,9 @@ public sealed class WorkflowRunInputTests
         try
         {
             await vm.OpenChainRunAsync(run);
+            Assert.Same(request, vm.HumanReviewRequest);
+            Assert.False(vm.ShowHumanInput);
+            vm.OpenHumanInput();
             Assert.True(vm.ShowHumanInput);
             _ = vm.GetResumeArg(0, "answer");
             vm.SetResumeArg(0, "answer", "Review draft");
@@ -35,18 +38,49 @@ public sealed class WorkflowRunInputTests
             Assert.True(vm.ShowHumanInput);
             Assert.Equal("Review draft", vm.GetResumeArg(0, "answer"));
             Assert.Equal("AwaitingInput", vm.OpenRun!.Status);
-            vm.CloseHumanInput();
             await vm.OpenChainRunAsync(run with { InputRequest = request with { Id = Guid.NewGuid() } });
-            Assert.True(vm.ShowHumanInput);
+            Assert.NotNull(vm.HumanReviewRequest);
+            Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { InputRequest = request with { SubmittedValues = "{}" } });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { InputRequest = request with { Kind = LoopChainAction.AgentType } });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
             await vm.OpenChainRunAsync(run with { Status = "Succeeded" });
+            Assert.Null(vm.HumanReviewRequest);
             Assert.False(vm.ShowHumanInput);
         }
         finally { vm.DetachEvents(); }
     }
+
+	[Fact]
+	public async Task Review_evidence_bounds_preview_without_hiding_full_context()
+	{
+		var vm = new JobChainsViewModel(null!, null!, null!, new Navigation());
+		var project = Guid.NewGuid();
+		vm.Initialize(project);
+		var request = new ChainInputRequest(Guid.NewGuid(), [], Kind: LoopChainAction.HumanType);
+		var run = new ChainRunView(Guid.NewGuid(), Guid.NewGuid(), "Review", "AwaitingInput", [], null, DateTimeOffset.UtcNow, null)
+			{ ProjectId = project, InputRequest = request };
+		try
+		{
+			var scalars = Enumerable.Range(0, 350).ToDictionary(i => $"field{i}", i => i);
+			await vm.OpenChainRunAsync(run with { FinalOutput = JsonSerializer.Serialize(scalars) });
+			Assert.False(vm.ReviewEvidenceDeferred);
+			Assert.Equal(5, vm.ReviewEvidenceRows.Count);
+			Assert.Equal(("field0", "0"), vm.ReviewEvidenceRows[0]);
+			Assert.Equal(250, vm.ContextRows.Count);
+
+			var large = JsonSerializer.Serialize(new { sqlRows = Enumerable.Repeat(new string('x', 128), 500) });
+			await vm.OpenChainRunAsync(run with { FinalOutput = large });
+			Assert.True(vm.ReviewEvidenceDeferred);
+			Assert.Empty(vm.ReviewEvidenceRows);
+			Assert.NotNull(vm.HumanReviewRequest);
+			Assert.Equal(large, vm.OpenRun!.FinalOutput);
+		}
+		finally { vm.DetachEvents(); }
+	}
 
     [Fact]
     public async Task Discovered_required_workflow_fields_validate_and_submit_as_initial_input()

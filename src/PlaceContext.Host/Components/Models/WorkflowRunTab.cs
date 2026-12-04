@@ -7,5 +7,6 @@ public enum WorkflowRunTab
 	Logs,
 	Outputs,
 	Artifacts,
-	History
+	History,
+	Definition
 }

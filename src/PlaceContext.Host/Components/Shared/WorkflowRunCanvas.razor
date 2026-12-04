@@ -1,0 +1,43 @@
+<section class="run-canvas-workspace" aria-label="Run canvas workspace">
+	<span class="run-canvas-announcement" role="status">@(ShowReview ? "This workflow is waiting for a human decision." : null)</span>
+	<div class="run-canvas-controls">
+		<div class="run-canvas-zoom" role="group" aria-label="Canvas zoom">
+			<button type="button" class="dcbtn canvas-control" aria-label="Zoom out" title="Zoom out"
+					disabled="@(_zoom <= MinZoom)" @onclick="() => AdjustZoom(-ZoomStep)"><AppIcon Kind="minus" /></button>
+			<button type="button" class="dcbtn canvas-control canvas-zoom-value" title="Reset zoom"
+					aria-label="@($"Reset zoom, currently {_zoom}%")" @onclick="ResetZoom">@(_zoom)%</button>
+			<button type="button" class="dcbtn canvas-control" aria-label="Zoom in" title="Zoom in"
+					disabled="@(_zoom >= MaxZoom)" @onclick="() => AdjustZoom(ZoomStep)"><AppIcon Kind="plus" /></button>
+		</div>
+		<span class="run-canvas-progress">@Progress</span>
+		<button type="button" class="dcbtn canvas-control" aria-pressed="@(ShowingDefinition ? "true" : "false")"
+				aria-controls="@InspectorPanelId" @onclick="OnDefinitionRequested"><AppIcon Kind="code" /> Definition</button>
+	</div>
+	<div class="run-canvas-body">
+		<div class="run-canvas-graph" style="@($"--run-canvas-zoom:{_zoom}%")">@Graph</div>
+		@if (ShowReview)
+		{
+			<div class="run-canvas-review">@Review</div>
+		}
+	</div>
+</section>
+
+@code {
+	[Parameter, EditorRequired] public RenderFragment Graph { get; set; } = null!;
+	[Parameter] public bool ShowReview { get; set; }
+	[Parameter] public RenderFragment? Review { get; set; }
+	[Parameter] public bool ShowingDefinition { get; set; }
+	[Parameter] public string? InspectorPanelId { get; set; }
+	[Parameter] public EventCallback OnDefinitionRequested { get; set; }
+	[Parameter] public string? Progress { get; set; }
+
+	private const int MinZoom = 70;
+	private const int MaxZoom = 130;
+	private const int ZoomStep = 10;
+	private const int DefaultZoom = 100;
+
+	private int _zoom = DefaultZoom;
+
+	private void AdjustZoom(int change) => _zoom = Math.Clamp(_zoom + change, MinZoom, MaxZoom);
+	private void ResetZoom() => _zoom = DefaultZoom;
+}

@@ -190,6 +190,63 @@ public sealed class WorkflowRunLayoutTests
         Assert.DoesNotContain("Add parallel job", html);
     }
 
+	[Theory]
+	[InlineData("humanInput", "Human", "Succeeded")]
+	[InlineData("agentInput", "Agent", "Failed")]
+	[InlineData("agentTask", "Agent", "Succeeded")]
+	[InlineData("qemu", "Step", "Succeeded")]
+	public async Task Recorded_layout_uses_the_recorded_review_kind_and_keeps_the_outcome(string kind,
+		string label, string status)
+	{
+		var services = new ServiceCollection().AddLogging()
+			.AddTransient<ChainCanvasViewModel>().AddTransient<ChainPipelineViewModel>();
+		await using var provider = services.BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+
+		var html = await renderer.Dispatcher.InvokeAsync(async () =>
+		{
+			var result = await renderer.RenderComponentAsync<ChainPipeline>(ParameterView.FromDictionary(new Dictionary<string, object?>
+			{
+				["Run"] = Run(Step(0, 0, Guid.Empty, status) with { ActionType = kind })
+			}));
+			return result.ToHtmlString();
+		});
+
+		Assert.Contains("Recorded execution order", html);
+		Assert.Matches($"class=\"stage-label\"[^>]*>\\s*{label}\\s*</span>", html);
+		Assert.Contains($"data-status=\"{status}\"", html);
+		if (label == "Step")
+			Assert.DoesNotContain("data-review-kind", html);
+		else
+			Assert.Contains($"data-review-kind=\"{kind}\"", html);
+	}
+
+	[Fact]
+	public async Task Paused_step_is_not_rendered_as_running()
+	{
+		var services = new ServiceCollection().AddLogging()
+			.AddTransient<ChainCanvasViewModel>().AddTransient<ChainPipelineViewModel>();
+		await using var provider = services.BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var run = Run(Step(0, 0, Guid.Empty, "Running") with { ActionType = "humanInput" },
+			Step(1, 1, Approved, "Running")) with
+		{
+			Status = "AwaitingInput",
+			InputRequest = new(Guid.NewGuid(), [new(0, "Human review", [])], Kind: "humanInput")
+		};
+		var html = await renderer.Dispatcher.InvokeAsync(async () =>
+		{
+			var result = await renderer.RenderComponentAsync<ChainPipeline>(ParameterView.FromDictionary(
+				new Dictionary<string, object?> { ["Run"] = run }));
+			return result.ToHtmlString();
+		});
+
+		Assert.Contains("data-status=\"AwaitingInput\"", html);
+		Assert.Contains("Awaiting input", html);
+		Assert.Contains("data-status=\"Running\"", html);
+		Assert.Equal("Running", run.Steps[0].Status);
+	}
+
     [Fact]
     public void Fallback_places_appended_branch_before_the_later_summary()
     {

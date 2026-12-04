@@ -36,7 +36,7 @@ public sealed partial class JobChainsViewModel
 
 	public bool HasRunTab(WorkflowRunTab tab) => OpenRun is { } run && run.ProjectId == ProjectId && (tab switch
 	{
-		WorkflowRunTab.Overview or WorkflowRunTab.Artifacts => true,
+		WorkflowRunTab.Overview or WorkflowRunTab.Artifacts or WorkflowRunTab.Definition => true,
 		WorkflowRunTab.Timeline => run.Steps.Count > 0,
 		WorkflowRunTab.Logs => run.Steps.Any(step => step.RunId.HasValue
 			|| step.AgentActivity?.Any(activity => activity.RunId.HasValue) == true),
@@ -97,6 +97,7 @@ public sealed partial class JobChainsViewModel
 
 	private void ResetRunWorkspace()
 	{
+		_openedHumanInputId = null;
 		_runTabId = null;
 		_runTab = WorkflowRunTab.Overview;
 		_executionLogsVisible = false;

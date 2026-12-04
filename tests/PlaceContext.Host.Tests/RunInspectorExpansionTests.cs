@@ -65,4 +65,50 @@ public sealed class RunInspectorExpansionTests
 		Assert.False(pane.Observe(run, WorkflowRunTab.Artifacts, null, updated.ToArray()));
 		Assert.False(pane.IsExpanded);
 	}
+
+	[Fact]
+	public void Collapsing_keeps_new_content_hidden_and_reopening_starts_compact()
+	{
+		var run = Guid.NewGuid();
+		var panel = new RunInspectorExpansion();
+		panel.Observe(run, WorkflowRunTab.Outputs, 1);
+		panel.Expand();
+
+		panel.ToggleCollapsed(run);
+		Assert.True(panel.IsCollapsedFor(run));
+		Assert.False(panel.IsExpanded);
+		Assert.False(panel.Observe(run, WorkflowRunTab.Outputs, 2));
+		panel.Expand();
+		Assert.False(panel.IsExpanded);
+
+		panel.ToggleCollapsed(run);
+		Assert.False(panel.IsCollapsedFor(run));
+		Assert.False(panel.Observe(run, WorkflowRunTab.Outputs, 2));
+		Assert.True(panel.Observe(run, WorkflowRunTab.Outputs, 3));
+		Assert.True(panel.IsExpanded);
+	}
+
+	[Fact]
+	public void Selecting_a_tab_reopens_only_the_collapsed_panel_and_changing_run_resets_it()
+	{
+		var run = Guid.NewGuid();
+		var otherRun = Guid.NewGuid();
+		var panel = new RunInspectorExpansion();
+		panel.Observe(run, WorkflowRunTab.Overview, 0);
+		panel.ToggleCollapsed(run);
+		panel.Reopen();
+		panel.Observe(run, WorkflowRunTab.Artifacts, 0);
+		Assert.False(panel.IsCollapsedFor(run));
+		Assert.False(panel.IsExpanded);
+		panel.Expand();
+		panel.Reopen();
+		Assert.True(panel.IsExpanded);
+
+		panel.ToggleCollapsed(run);
+		panel.Observe(otherRun, WorkflowRunTab.Overview, 1);
+		Assert.False(panel.IsCollapsedFor(otherRun));
+		Assert.False(panel.IsCollapsedFor(run));
+		Assert.False(panel.IsExpanded);
+	}
+
 }

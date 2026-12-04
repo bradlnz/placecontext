@@ -8,7 +8,7 @@
     {
         <p class="run-layout-note">Recorded execution order · select a step to inspect its activity and logs. Historical conditions are not recorded.</p>
     }
-    <ChainCanvas Stages="layout" RunSteps="Vm.RunSteps" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
+    <ChainCanvas Stages="layout" RunSteps="Vm.RunSteps" WaitingStepIndexes="WaitingStepIndexes" OnStepClick="OnStepClick" OnStepCancel="OnStepCancel" InspectActions="InspectActions" />
 }
 
 @code {
@@ -16,6 +16,10 @@
     [Parameter] public bool InspectActions { get; set; }
     [Parameter] public EventCallback<ChainStepRunView> OnStepClick { get; set; }
     [Parameter] public EventCallback<ChainStepRunView> OnStepCancel { get; set; }
+
+	private IReadOnlySet<int>? WaitingStepIndexes => Run.Status == "AwaitingInput" && Run.InputRequest is { SubmittedValues: null } request
+		? request.Steps.Select(step => step.Index).ToHashSet()
+		: null;
 
     protected override void OnInitialized() => Vm.Attach(() => InvokeAsync(StateHasChanged));
     protected override Task OnParametersSetAsync() => Vm.LoadAsync(Run);

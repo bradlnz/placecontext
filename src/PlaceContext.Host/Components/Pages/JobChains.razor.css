@@ -410,26 +410,6 @@
 	overflow:auto;
 }
 .workflow-definition-main .workflow-split-top { flex-basis:0 }
-.workflow-panel-bar {
-	flex:none;
-	display:flex;
-	gap:6px;
-	padding:4px 8px;
-	overflow-x:auto;
-	border-top:1px solid var(--border);
-	background:var(--panel);
-}
-.workflow-panel-bar > .dcbtn {
-	flex:none;
-	min-height:28px;
-	padding:3px 9px;
-	white-space:nowrap;
-}
-.workflow-panel-bar > .dcbtn[aria-expanded="true"] {
-	border-color:var(--brand-2);
-	background:var(--brand-bg);
-	color:var(--text);
-}
 .workflow-view-panel[hidden] { display:none }
 .workflow-split-top {
 	display:flex;
@@ -447,6 +427,20 @@
 
 .workflow-canvas-actions { display:flex; align-items:center; gap:6px }
 .workflow-canvas-actions > .dcbtn { min-height:32px; padding:5px 9px; white-space:nowrap }
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .run-workspace-status, .run-workspace-inspector-actions, .workflow-input-banner, .markup-toolbar) > .dcbtn {
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	gap:6px;
+	border-radius:8px;
+	font-weight:650;
+	letter-spacing:normal;
+	text-transform:none;
+}
+.workflow-canvas-dialog :is(.workflow-canvas-actions, .run-workspace-status, .run-workspace-inspector-actions, .workflow-input-banner, .markup-toolbar) > .dcbtn:not(.primary) {
+	border-color:var(--border-2);
+}
+.workflow-canvas-dialog .dcmodal-head > .dcslide-x { border-radius:8px }
 .workflow-canvas-error { flex:none; margin:0; padding:10px 18px; color:var(--bad); border-bottom:1px solid var(--border) }
 
 .workflow-list { min-width:0 }
@@ -667,7 +661,6 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .workflow-markup { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px; }
 .workflow-pane-title { display:flex; justify-content:space-between; gap:8px; margin:0; padding:4px 8px; font-size:12px; font-weight:650 }
 .workflow-pane-title span { color:var(--text-3); font-weight:400 }
-.workflow-saved-markup ::deep .run-output { flex:1; height:0; max-height:none; min-height:0 }
 .markup-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .markup-editor { flex:1; min-width:0; min-height:0; border:1px solid var(--border); overflow:hidden; border-radius:8px; }
 .markup-error { margin:0; font-size:12px; color:var(--bad); max-height:120px; overflow:auto; }
@@ -700,14 +693,20 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	border-bottom:1px solid var(--border);
 }
 .run-workspace-inspector-head .run-workspace-tabs { flex:1; min-width:0; border-bottom:0 }
-.run-workspace-resize { flex:none; min-height:30px; margin-inline-end:6px; white-space:nowrap }
+.run-workspace-inspector-actions { display:flex; align-items:center; gap:4px; padding-inline-end:6px }
+.run-workspace-resize, .run-workspace-collapse { flex:none; min-height:30px; white-space:nowrap }
+.run-workspace-collapse { min-width:32px }
+.run-workspace-collapsed .run-workspace-inspector { flex-basis:auto }
+.run-workspace-collapsed .run-workspace-inspector-head { border-bottom:0 }
+.run-workspace-panel[hidden] { display:none }
 .run-workspace-expanded .run-workspace-inspector { flex-basis:clamp(224px, 47dvh, 520px) }
 
 @media (min-width:801px) {
 	.run-workspace-expanded .workflow-split-top { flex-basis:clamp(220px, 34dvh, 400px) }
 }
 @media (max-width:800px) {
-	.run-workspace-resize { min-height:44px }
+	.run-workspace-resize, .run-workspace-collapse { min-height:44px }
+	.run-workspace-collapse { min-width:44px }
 }
 
 .run-workspace-tabs {
@@ -804,7 +803,7 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 }
 
 .run-workspace-inspector {
-	flex:0 0 clamp(170px, 27dvh, 320px);
+	flex:0 0 clamp(144px, 21dvh, 240px);
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
@@ -852,22 +851,8 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 	overflow-wrap: anywhere;
 }
 
-.run-workspace-graph ::deep .connector {
-	position: relative;
-	height: 36px;
-}
-
+.run-workspace-graph ::deep .connector { height:36px }
 .run-workspace-graph ::deep .connector:has(.gate-node) { height:56px }
-
-.run-workspace-graph ::deep .connector::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	bottom: 0;
-	transform: translateX(-50%);
-	border-inline: 4px solid transparent;
-	border-top: 6px solid var(--brand-2);
-}
 
 .run-workspace-graph ::deep .stage-caption { display:none }
 .run-workspace-graph ::deep .stage-head { min-height:28px; padding-inline:8px }
@@ -892,7 +877,6 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 
 @media (max-width: 800px) {
 	.workflow-split-top, .workflow-definition-main .workflow-split-top { flex-basis:520px }
-	.workflow-panel-bar > .dcbtn { min-height:44px }
 	.workflow-split-top ::deep .workflow-editor-split {
 		grid-template-columns:minmax(0, 1fr);
 		grid-template-rows:repeat(2, minmax(0, 1fr));
@@ -937,3 +921,98 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .workflow-definition-graph ::deep .preview-canvas .finish-connector { height:24px }
 .workflow-definition-graph ::deep .preview-canvas .conditional-routes { margin-bottom:28px }
 .workflow-definition-graph ::deep .preview-canvas .conditional-routes::after { height:28px }
+
+.run-workspace-tabs button { display:inline-flex; align-items:center; gap:5px }
+.run-workspace-tabs button ::deep svg { width:14px; height:14px; flex:none }
+@media (max-width: 800px) {
+	.workflow-split-top.run-canvas-slot { flex-basis:clamp(260px, 50dvh, 480px) }
+}
+
+@media (max-width:800px) {
+	.workflow-split-top.run-canvas-slot.has-human-review { flex-basis:500px }
+}
+
+@media (min-width:1100px) {
+	.run-workspace-docked {
+		display:grid;
+		grid-template-columns:minmax(0, 1fr) minmax(350px, 42%);
+		grid-template-rows:minmax(0, 1fr);
+		block-size:clamp(420px, 76dvh, 900px);
+	}
+	.run-workspace-docked.run-workspace-expanded {
+		grid-template-columns:minmax(0, 1fr) minmax(440px, 54%);
+	}
+	.run-workspace-docked .run-workspace-inspector-head {
+		flex-wrap:wrap;
+		padding-inline-end:6px;
+	}
+	.run-workspace-docked .run-workspace-inspector-head .run-workspace-tabs {
+		flex:1 1 240px;
+	}
+}
+
+.workflow-canvas-actions > .workflow-run.primary {
+	background:#2865b6;
+	border-color:#2865b6;
+	color:#fff;
+}
+.workflow-canvas-actions > .workflow-run.primary:not(:disabled):hover {
+	background:#1e55a0;
+	border-color:#1e55a0;
+	color:#fff;
+}
+.workflow-canvas-actions > .workflow-run.primary:focus-visible {
+	outline:2px solid var(--text);
+	outline-offset:2px;
+}
+
+.run-history-open {
+	display:inline-flex;
+	align-items:center;
+	gap:4px;
+	min-height:30px;
+	padding:3px 7px;
+	border-radius:7px;
+	font-size:11px;
+	letter-spacing:normal;
+	text-transform:none;
+	white-space:nowrap;
+}
+@media (max-width:800px) {
+	.run-history-open { min-height:44px }
+}
+
+
+.run-definition-tab {
+	display:flex;
+	flex-direction:column;
+	min-height:120px;
+	height:100%;
+}
+.run-definition-tab-heading { display:flex; align-items:baseline; gap:8px; margin-bottom:8px }
+.run-definition-tab-heading h3 { margin:0; font-size:13px }
+.run-definition-tab-heading span { color:var(--text-3); font-size:11px }
+.run-definition-tab ::deep .run-output { flex:1; height:0; min-height:100px; max-height:none }
+
+.workflow-editor-inspector {
+	display:flex;
+	flex:1;
+	flex-direction:column;
+	min-width:0;
+	min-height:0;
+	overflow:hidden;
+	border:1px solid var(--border);
+	border-radius:10px;
+	background:var(--card);
+}
+.workflow-editor-tabs { flex:none; overflow-x:auto }
+.workflow-editor-tabs button { display:inline-flex; align-items:center; gap:5px; white-space:nowrap }
+.workflow-editor-tabs button ::deep svg { width:14px; height:14px }
+.workflow-editor-panel { display:flex; flex:1; min-height:0; min-width:0; flex-direction:column }
+.workflow-editor-panel .workflow-markup[hidden] { display:none }
+.workflow-editor-panel .markup-editor { border:0; border-radius:0 }
+.workflow-editor-tab-content { flex:1; min-height:0; min-width:0; overflow:auto; padding:10px }
+@media (max-width:800px) {
+	.workflow-editor-tabs button { min-height:44px }
+	.workflow-definition-main .workflow-split-top { flex-basis:clamp(520px, 94dvh, 780px) }
+}
