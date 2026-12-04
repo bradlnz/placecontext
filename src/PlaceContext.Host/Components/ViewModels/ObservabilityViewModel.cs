@@ -572,7 +572,7 @@ public sealed partial class ObservabilityViewModel(
 
 			if (workflow?.ProjectId == report.ProjectId)
 			{
-				navigation.NavigateTo($"{PageRoutes.ProjectWorkflows(report.ProjectId)}/{report.Run.ChainId}/runs/{report.Run.Id}");
+				navigation.NavigateTo(PageRoutes.WorkflowRun(report.ProjectId, report.Run.ChainId, report.Run.Id));
 				return;
 			}
 

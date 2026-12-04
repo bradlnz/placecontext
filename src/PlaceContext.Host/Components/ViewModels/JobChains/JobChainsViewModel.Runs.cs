@@ -412,7 +412,7 @@ public sealed partial class JobChainsViewModel
         PendingChainId = chain.Id;
         Message = $"Run of {chain.Name} queued durably — it will continue if the app restarts.";
 
-        _navigation.NavigateTo(PageRoutes.DashboardRun(ProjectId, chainRunId, _pendingSubmissionId));
+        _navigation.NavigateTo(PageRoutes.DashboardRun(ProjectId, chainRunId, _pendingSubmissionId, openWorkspace: true));
     }
 
     // ── Cancel ────────────────────────────────────────────────────────────────────────────────

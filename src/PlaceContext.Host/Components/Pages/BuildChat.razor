@@ -612,6 +612,7 @@
     [Parameter] public Guid ProjectId { get; set; }
     [Parameter] public Guid? RunId { get; set; }
     [Parameter] public Guid? SubmissionId { get; set; }
+	[SupplyParameterFromQuery(Name = "view")] public string? RunView { get; set; }
     [Parameter, SupplyParameterFromQuery(Name = "conversation")] public Guid? ConversationId { get; set; }
     [Parameter, SupplyParameterFromQuery(Name = "agent")] public Guid? AgentId { get; set; }
     [Parameter, SupplyParameterFromQuery(Name = "task")] public string? TaskHint { get; set; }
@@ -642,7 +643,7 @@
     {
 		if (_disposed) return;
 		var ct = _chartRefresh.Token;
-        await Vm.LoadAsync(ProjectId, ConversationId, RunId, SubmissionId);
+        await Vm.LoadAsync(ProjectId, ConversationId, RunId, SubmissionId, openRunWorkspace: RunView == "workspace");
 		if (ct.IsCancellationRequested) return;
         if (AgentId is { } selectedAgent && ConversationId is null && !Vm.ChatOpen)
             Vm.SelectAgent(selectedAgent.ToString());

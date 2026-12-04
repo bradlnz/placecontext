@@ -1157,7 +1157,7 @@ public sealed partial class BuildChatTests
         Assert.Equal("Help with a report", payload["question"]!.GetValue<string>());
         Assert.Equal(3, payload["count"]!.GetValue<int>());
         Assert.False(payload["enabled"]!.GetValue<bool>());
-        Assert.Single(nav.Visits);
+        Assert.Equal(PageRoutes.DashboardRun(fixture.ProjectId, queue.Receipt.ChainRunId, queue.Receipt.TrackingId, openWorkspace: true), Assert.Single(nav.Visits));
         Assert.Null(form.RunPromptChain);
         await vm.DisposePageAsync();
     }
@@ -3107,6 +3107,7 @@ public sealed partial class BuildChatTests
                 GetProjectRunCountsQuery => Counts,
                 ListProjectTableSchemasQuery => Array.Empty<PlaceContext.Application.ProjectData.ProjectTableSchema>(),
                 ListJobChainsQuery => Workflow is null ? Array.Empty<JobChainView>() : new[] { Workflow },
+                GetJobChainQuery => Workflow!,
                 ListTriggersQuery => Array.Empty<TriggerView>(),
                 ListSourceQueuesQuery queues when queues.ProjectId == projectId => Array.Empty<ChainQueueDefinition>(),
                 ListChainRunsQuery => Array.Empty<ChainRunView>(),
