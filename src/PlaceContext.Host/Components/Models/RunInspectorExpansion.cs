@@ -5,7 +5,6 @@ namespace PlaceContext.Host.Components.Models;
 internal sealed class RunInspectorExpansion
 {
 	private (Guid RunId, WorkflowRunTab Tab)? _selection;
-	private Guid? _collapsedRunId;
 	private long _peakContent;
 	private IReadOnlyList<RunArtifactLinkView>? _artifacts;
 
@@ -14,28 +13,12 @@ internal sealed class RunInspectorExpansion
 	public bool IsExpandedFor(Guid? runId, WorkflowRunTab tab)
 		=> IsExpanded && runId is { } id && _selection == (id, tab);
 
-	public bool IsCollapsedFor(Guid? runId) => runId.HasValue && _collapsedRunId == runId;
-
-	public void ToggleCollapsed(Guid? runId)
-	{
-		if (!runId.HasValue)
-			return;
-
-		_collapsedRunId = IsCollapsedFor(runId) ? null : runId;
-		IsExpanded = false;
-	}
-
-	public void Reopen() => _collapsedRunId = null;
-
 	public bool Observe(Guid? runId, WorkflowRunTab tab, long? content,
 		IReadOnlyList<RunArtifactLinkView>? artifacts = null)
 	{
 		if (runId is not { } id || _selection != (id, tab))
 		{
 			var changed = IsExpanded;
-			if (_collapsedRunId != runId)
-				Reopen();
-
 			_selection = runId is { } selected ? (selected, tab) : null;
 			_peakContent = content ?? 0;
 			_artifacts = artifacts;
@@ -44,7 +27,7 @@ internal sealed class RunInspectorExpansion
 		}
 
 		var added = tab == WorkflowRunTab.Artifacts ? ObserveArtifacts(artifacts) : ObserveContentSize(content);
-		if (!added || IsExpanded || IsCollapsedFor(id))
+		if (!added || IsExpanded)
 		{
 			return false;
 		}
@@ -82,15 +65,5 @@ internal sealed class RunInspectorExpansion
 		return previousIds is null || artifacts.Any(file => !previousIds.Contains(file.Id));
 	}
 
-	public void Expand()
-	{
-		if (!_collapsedRunId.HasValue)
-			IsExpanded = true;
-	}
-
-	public void Toggle()
-	{
-		if (!_collapsedRunId.HasValue)
-			IsExpanded = !IsExpanded;
-	}
+	public void Expand() => IsExpanded = true;
 }
