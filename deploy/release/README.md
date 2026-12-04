@@ -140,5 +140,5 @@ of the tested commit. Only the repository maintainer can publish. The workflow b
 that exact commit and creates the tag only after the bundle is ready. It refuses to
 reuse an existing tag. Leave both fields blank for a build without a GitHub release.
 
-Pushing an existing release tag from an authenticated terminal still triggers the
+Pushing a new release tag from an authenticated terminal still triggers the
 same workflow.
