@@ -1,0 +1,16 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$PLACECONTEXT_PQC_SITE} {
+	tls {$PLACECONTEXT_PQC_CERT} {$PLACECONTEXT_PQC_KEY} {
+		protocols tls1.3 tls1.3
+		curves x25519mlkem768
+	}
+
+	# Run Caddy in the same network namespace as a loopback-only PlaceContext host.
+	reverse_proxy 127.0.0.1:7700
+}

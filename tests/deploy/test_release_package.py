@@ -27,6 +27,9 @@ class ReleasePackageTests(unittest.TestCase):
             with tarfile.open(archive) as bundle:
                 names = bundle.getnames()
                 self.assertFalse(any("local-ai" in name for name in names))
+                self.assertIn("placecontext-deploy/pqc/Caddyfile", names)
+                self.assertIn("placecontext-deploy/pqc/README.md", names)
+                self.assertTrue(bundle.getmember("placecontext-deploy/pqc/check-tls.sh").mode & 0o111)
                 runtime = bundle.extractfile("placecontext-deploy/RUNTIME_IMAGE")
                 self.assertEqual(runtime.read().decode().strip(), image)
                 installer = bundle.extractfile("placecontext-deploy/install.sh").read().decode()
