@@ -131,3 +131,14 @@ stronger infrastructure isolation when the threat model requires it. Host-side Q
 a separately secured execution host and is not made namespaced by these changes.
 
 For opt-in vault and inbound hybrid TLS configuration, see [post-quantum cryptography](pqc/README.md).
+
+## Publishing a platform release
+
+In GitHub Actions, open **Build and publish release package**, choose **Run workflow**
+on `main`, and supply the new stable tag (for example `v0.1.24`) and the full SHA
+of the tested commit. Only the repository maintainer can publish. The workflow builds
+that exact commit and creates the tag only after the bundle is ready. It refuses to
+reuse an existing tag. Leave both fields blank for a build without a GitHub release.
+
+Pushing a new release tag from an authenticated terminal still triggers the
+same workflow.

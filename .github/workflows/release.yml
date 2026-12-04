@@ -5,12 +5,21 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "New stable release tag, e.g. v0.1.24. Leave blank for a build only."
+        required: false
+        type: string
+      release_commit:
+        description: "Full SHA of the tested commit on main. Required for a new tag."
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-release-${{ github.ref }}
+  group: deploy-release-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -26,6 +35,42 @@ jobs:
     steps:
       - name: Check out private source
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate release target
+        id: target
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RELEASE_TAG" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                  ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+                  ! "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo 'A new release requires main, a stable vX.Y.Z tag, and a full commit SHA.' >&2
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$RELEASE_COMMIT" "$GITHUB_SHA"; then
+              echo 'The release commit is not in the selected main history.' >&2
+              exit 1
+            fi
+            existing="$(git ls-remote --refs origin "refs/tags/$RELEASE_TAG")"
+            if [[ -n "$existing" ]]; then
+              echo 'The release tag already exists; do not move or republish it.' >&2
+              exit 1
+            fi
+            git checkout --detach "$RELEASE_COMMIT"
+          elif [[ -n "$RELEASE_COMMIT" ]]; then
+            echo 'A release commit requires a release tag.' >&2
+            exit 1
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            RELEASE_TAG="$GITHUB_REF_NAME"
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Use writable .NET install directory
         run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
@@ -74,10 +119,12 @@ jobs:
 
       - name: Prepare release metadata
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.target.outputs.tag }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            version="${RELEASE_TAG#v}"
           else
             version="sha-${GITHUB_SHA:0:12}"
           fi
@@ -117,12 +164,21 @@ jobs:
           if-no-files-found: error
 
       - name: Create GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.target.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.target.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.target.outputs.commit }}
+          CREATE_TAG: ${{ inputs.release_tag != '' }}
         shell: bash
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          set -euo pipefail
+          if [[ "$CREATE_TAG" == true ]]; then
+            # A normal, non-forced push cannot replace a tag on another commit.
+            # GITHUB_TOKEN pushes do not recursively trigger a second release run.
+            git push origin "$RELEASE_COMMIT:refs/tags/$RELEASE_TAG"
+          fi
+          gh release create "$RELEASE_TAG" \
             dist/upload/install.sh \
             dist/upload/join.sh \
             "dist/upload/releases/${{ steps.release.outputs.version }}"/* \
