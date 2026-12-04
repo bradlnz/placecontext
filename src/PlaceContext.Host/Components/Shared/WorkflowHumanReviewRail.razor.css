@@ -1,0 +1,64 @@
+.workflow-review-rail {
+	display:flex;
+	flex-direction:column;
+	height:100%;
+	min-height:0;
+	background:var(--panel);
+}
+.review-heading {
+	display:flex;
+	flex:none;
+	align-items:center;
+	gap:9px;
+	padding:11px 12px;
+	border-bottom:1px solid var(--border);
+}
+.review-heading span:not(.review-icon) {
+	color:var(--text-2);
+	font-size:11px;
+}
+.review-heading h2 { margin:0; font-size:15px; font-weight:700; color:var(--text) }
+.review-icon {
+	display:grid;
+	width:30px;
+	height:30px;
+	place-items:center;
+	border:1px solid var(--border-2);
+	border-radius:7px;
+	color:var(--warn);
+}
+.review-body { flex:1; min-height:0; overflow:auto; padding:12px; overflow-wrap:anywhere }
+.review-question { margin:0; color:var(--text); font-size:14px; line-height:1.45; white-space:pre-wrap }
+.review-deadline, .review-next { margin:10px 0 0; color:var(--text-2); font-size:12px }
+.review-deadline time { color:var(--text); font-weight:650 }
+.review-evidence {
+	margin-top:12px;
+	padding:9px;
+	background:var(--card-2);
+	border:1px solid var(--border);
+	border-radius:7px;
+	font-size:12px;
+}
+.review-evidence h3 { display:flex; align-items:center; gap:6px; margin:0; font-size:12px }
+.review-evidence dl { margin:6px 0 0 }
+.review-evidence dl > div { padding:5px 0; border-top:1px solid var(--border) }
+.review-evidence dt { color:var(--text-2) }
+.review-evidence dd { margin:1px 0 0; color:var(--text) }
+.review-evidence p { margin:5px 0 0; color:var(--text-2) }
+footer { display:flex; justify-content:flex-end; flex:none; padding:8px 12px; border-top:1px solid var(--border) }
+footer .dcbtn.primary {
+	display:inline-flex;
+	align-items:center;
+	gap:6px;
+	min-height:32px;
+	border-radius:8px;
+	background:var(--button-hover);
+	color:var(--button-hover-text);
+	letter-spacing:normal;
+	text-transform:none;
+}
+footer .dcbtn.primary:hover { opacity:.9 }
+footer .dcbtn.primary:focus-visible { outline:2px solid var(--brand-2); outline-offset:2px }
+@media (max-width:800px) {
+	footer .dcbtn.primary { min-height:44px }
+}

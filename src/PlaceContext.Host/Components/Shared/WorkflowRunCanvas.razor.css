@@ -108,3 +108,18 @@
 	.run-canvas-progress { display:none }
 	.canvas-definition-toggle { margin-inline-start:auto }
 }
+
+.run-canvas-review {
+	flex:0 0 clamp(260px, 34%, 390px);
+	min-width:0;
+	min-height:0;
+	border-inline-start:1px solid var(--border);
+}
+@media (max-width:800px) {
+	.run-canvas-body { flex-direction:column }
+	.run-canvas-review { order:-1; flex:0 0 240px; border-inline-start:0; border-bottom:1px solid var(--border) }
+	.run-canvas-body:has(.run-canvas-review) .run-canvas-graph { min-height:190px }
+	.run-canvas-workspace:has(.run-canvas-review) { min-height:480px }
+}
+
+.run-canvas-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }

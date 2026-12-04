@@ -97,6 +97,7 @@ public sealed partial class JobChainsViewModel
 
 	private void ResetRunWorkspace()
 	{
+		_openedHumanInputId = null;
 		_runTabId = null;
 		_runTab = WorkflowRunTab.Overview;
 		_executionLogsVisible = false;

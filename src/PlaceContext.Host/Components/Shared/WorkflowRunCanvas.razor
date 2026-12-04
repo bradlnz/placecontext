@@ -1,4 +1,5 @@
 <section class="run-canvas-workspace" aria-label="Run canvas workspace">
+	<span class="run-canvas-announcement" role="status">@(ShowReview ? "This workflow is waiting for a human decision." : null)</span>
 	<div class="run-canvas-controls">
 		<div class="run-canvas-zoom" role="group" aria-label="Canvas zoom">
 			<button type="button" class="dcbtn canvas-control" aria-label="Zoom out" title="Zoom out"
@@ -15,6 +16,10 @@
 	</div>
 	<div class="run-canvas-body">
 		<div class="run-canvas-graph" style="@($"--run-canvas-zoom:{_zoom}%")">@Graph</div>
+		@if (ShowReview && !_definitionOpen)
+		{
+			<div class="run-canvas-review">@Review</div>
+		}
 		<aside id="@_definitionId" class="run-canvas-definition" aria-label="Saved workflow YAML"
 			   hidden="@(!_definitionOpen)" @onkeydown="HandleDefinitionKeyAsync">
 			@if (_definitionOpen)
@@ -34,6 +39,8 @@
 @code {
 	[Parameter, EditorRequired] public RenderFragment Graph { get; set; } = null!;
 	[Parameter, EditorRequired] public RenderFragment Definition { get; set; } = null!;
+	[Parameter] public bool ShowReview { get; set; }
+	[Parameter] public RenderFragment? Review { get; set; }
 	[Parameter] public string? Progress { get; set; }
 
 	private const int MinZoom = 70;
