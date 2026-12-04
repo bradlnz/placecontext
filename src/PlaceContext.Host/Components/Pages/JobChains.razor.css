@@ -681,7 +681,6 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .workflow-markup { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px; }
 .workflow-pane-title { display:flex; justify-content:space-between; gap:8px; margin:0; padding:4px 8px; font-size:12px; font-weight:650 }
 .workflow-pane-title span { color:var(--text-3); font-weight:400 }
-.workflow-saved-markup ::deep .run-output { flex:1; height:0; max-height:none; min-height:0 }
 .markup-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .markup-editor { flex:1; min-width:0; min-height:0; border:1px solid var(--border); overflow:hidden; border-radius:8px; }
 .markup-error { margin:0; font-size:12px; color:var(--bad); max-height:120px; overflow:auto; }
@@ -943,3 +942,9 @@ button.stage-job-chip:hover { border-color:var(--brand-2); background:var(--bran
 .workflow-definition-graph ::deep .preview-canvas .finish-connector { height:24px }
 .workflow-definition-graph ::deep .preview-canvas .conditional-routes { margin-bottom:28px }
 .workflow-definition-graph ::deep .preview-canvas .conditional-routes::after { height:28px }
+
+.run-workspace-tabs button { display:inline-flex; align-items:center; gap:5px }
+.run-workspace-tabs button ::deep svg { width:14px; height:14px; flex:none }
+@media (max-width: 800px) {
+	.workflow-split-top.run-canvas-slot { flex-basis:clamp(260px, 50dvh, 480px) }
+}

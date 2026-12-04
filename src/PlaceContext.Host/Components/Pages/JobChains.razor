@@ -317,32 +317,25 @@ else if (EditorDepth == 0)
                                     }
 
 									<div class="run-workspace @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
-										<div class="workflow-split-top">
-											<WorkflowSplit Label="Resize run canvas and YAML">
-												<Left>
-												<section class="running-steps-panel run-workspace-graph" aria-label="Workflow run graph">
-													<div class="running-steps-head">
-														<span>@(Vm.IsChainRunActive(Vm.OpenRun.Status) ? "Running steps" : "Run steps")</span>
-														<span>@Vm.SucceededSteps(Vm.OpenRun)/@Vm.OpenRun.Steps.Count complete</span>
-													</div>
-													<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
-															   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
-												</section>
-												</Left>
-												<Right>
-													<section class="workflow-markup workflow-saved-markup" aria-label="Saved workflow YAML">
-														<h2 class="workflow-pane-title">Current definition <span>Read-only</span></h2>
-														@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
-														{
-															<RunOutput Value="@WorkflowMarkup.Write(savedWorkflow)" Language="yaml" Label="Current workflow definition in YAML" />
-														}
-														else
-														{
-															<p class="no-runs">The current definition is unavailable.</p>
-														}
+										<div class="workflow-split-top run-canvas-slot">
+											<WorkflowRunCanvas @key="Vm.OpenRun.Id" Progress="@($"{Vm.SucceededSteps(Vm.OpenRun)}/{Vm.OpenRun.Steps.Count} complete")">
+												<Graph>
+													<section class="run-workspace-graph" aria-label="Workflow run graph">
+														<ChainPipeline Run="Vm.OpenRun" OnStepClick="OpenExecutionStepAsync" InspectActions="true"
+																	   OnStepCancel="@(step => Vm.CancelStepRunAsync(step.RunId!.Value))" />
 													</section>
-												</Right>
-											</WorkflowSplit>
+												</Graph>
+												<Definition>
+													@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
+													{
+														<RunOutput Value="@WorkflowMarkup.Write(savedWorkflow)" Language="yaml" Label="Current workflow definition in YAML" />
+													}
+													else
+													{
+														<p class="no-runs">The current definition is unavailable.</p>
+													}
+												</Definition>
+											</WorkflowRunCanvas>
 										</div>
 										<section class="run-workspace-inspector" aria-label="Run inspector">
 											<div class="run-workspace-inspector-head">
@@ -352,12 +345,12 @@ else if (EditorDepth == 0)
 														@if (tab == WorkflowRunTab.Artifacts && Vm.HasRunTab(tab))
 														{
 															<WorkflowRunArtifactTabGate @key="tab" ProjectId="ProjectId">
-																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)">@tab</button>
+																<button type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)"><AppIcon Kind="@RunTabIcon(tab)" /> @tab</button>
 															</WorkflowRunArtifactTabGate>
 														}
 														else if (Vm.HasRunTab(tab))
 														{
-															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)">@tab</button>
+															<button @key="tab" type="button" aria-pressed="@(Vm.RunTab == tab ? "true" : "false")" @onclick="() => OpenRunInspectorTabAsync(tab)"><AppIcon Kind="@RunTabIcon(tab)" /> @tab</button>
 														}
 													}
 												</nav>
@@ -2035,6 +2028,16 @@ else if (EditorDepth == 0)
 	private readonly RunInspectorExpansion _runInspectorExpansion = new();
 	private bool RunInspectorExpanded => _runInspectorExpansion.IsExpandedFor(Vm.OpenRun?.Id, Vm.RunTab);
 	private bool RunInspectorCollapsed => _runInspectorExpansion.IsCollapsedFor(Vm.OpenRun?.Id);
+
+	private static string RunTabIcon(WorkflowRunTab tab) => tab switch
+	{
+		WorkflowRunTab.Timeline => "pulse",
+		WorkflowRunTab.Logs => "code",
+		WorkflowRunTab.Outputs => "box",
+		WorkflowRunTab.Artifacts => "folder",
+		WorkflowRunTab.History => "clock",
+		_ => "overview"
+	};
 
 	private Task OpenRunInspectorTabAsync(WorkflowRunTab tab)
 	{
