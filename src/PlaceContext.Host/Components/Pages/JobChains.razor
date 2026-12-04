@@ -307,7 +307,7 @@ else if (EditorDepth == 0)
 										@WorkflowInput(inputRequest)
 									}
 
-									<div class="run-workspace @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
+									<div class="run-workspace @(DockRunInspector ? "run-workspace-docked" : null) @(RunInspectorCollapsed ? "run-workspace-collapsed" : RunInspectorExpanded ? "run-workspace-expanded" : null)">
 										<div class="workflow-split-top run-canvas-slot @(Vm.HumanReviewRequest is null ? null : "has-human-review")">
 											<WorkflowRunCanvas @key="Vm.OpenRun.Id" Progress="@($"{Vm.SucceededSteps(Vm.OpenRun)}/{Vm.OpenRun.Steps.Count} complete")"
 														       ShowReview="@(Vm.HumanReviewRequest is not null)">
@@ -463,17 +463,18 @@ else if (EditorDepth == 0)
 														</AuthorizeView>
 														break;
 													case WorkflowRunTab.History:
-														<section aria-label="Recent workflow runs">
+														<section class="dccard run-workspace-timeline" aria-label="Recent workflow runs">
 															<ol class="run-workspace-list">
 																@foreach (var item in Vm.RecentWorkflowRuns)
 																{
 																	<li @key="item.Id">
+																		<span class="run-timeline-status" style="color:@Vm.Presentation.StatusColor(item.Status); background:@Vm.Presentation.StatusBackground(item.Status)">@(item.Status == "AwaitingInput" ? "Awaiting input" : item.Status)</span>
 																		<strong>@Vm.Presentation.DateTime(item.StartedAt)</strong>
-																		<span>@item.Status</span>
+																		@if (item.FinishedAt is { } finished) { <span class="run-timeline-time">@Vm.Presentation.Duration(item.StartedAt, finished)</span> }
 																		@if (item.Id == Vm.OpenRun.Id)
-																		{ <span>Current run</span> }
+																		{ <span class="run-timeline-time">Current run</span> }
 																		else
-																		{ <button class="dcbtn" @onclick="() => Vm.OpenChainRunAsync(item)">Open run</button> }
+																		{ <button type="button" class="dcbtn run-history-open" @onclick="() => Vm.OpenChainRunAsync(item)">Open run <AppIcon Kind="chevron-right" /></button> }
 																	</li>
 																}
 															</ol>
@@ -2027,6 +2028,8 @@ else if (EditorDepth == 0)
 	private readonly RunInspectorExpansion _runInspectorExpansion = new();
 	private bool RunInspectorExpanded => _runInspectorExpansion.IsExpandedFor(Vm.OpenRun?.Id, Vm.RunTab);
 	private bool RunInspectorCollapsed => _runInspectorExpansion.IsCollapsedFor(Vm.OpenRun?.Id);
+	private bool DockRunInspector => !RunInspectorCollapsed && Vm.RunTab != WorkflowRunTab.Overview
+		&& Vm.HumanReviewRequest is null;
 
 	private static string RunTabIcon(WorkflowRunTab tab) => tab switch
 	{
