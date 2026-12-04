@@ -40,8 +40,7 @@
 	text-transform:none;
 	white-space:nowrap;
 }
-.canvas-control:not(:disabled):hover,
-.canvas-control[aria-expanded="true"] {
+.canvas-control:not(:disabled):hover {
 	background:var(--hover);
 	border-color:var(--border-2);
 	color:var(--text);
@@ -59,54 +58,10 @@
 }
 .run-canvas-graph { display:flex; flex:1; min-width:0; min-height:0 }
 .run-canvas-graph ::deep .canvas-pipeline { zoom:var(--run-canvas-zoom, 100%) }
-.run-canvas-definition {
-	display:flex;
-	flex:0 0 min(42%, 480px);
-	flex-direction:column;
-	min-width:0;
-	min-height:0;
-	border-inline-start:1px solid var(--border);
-	background:var(--card);
-	animation:definition-in .16s ease-out;
-}
-.run-canvas-definition[hidden] { display:none }
-.run-definition-heading {
-	display:flex;
-	align-items:center;
-	justify-content:space-between;
-	gap:8px;
-	padding:7px 10px;
-	border-bottom:1px solid var(--border);
-}
-.run-definition-heading > div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px }
-.run-definition-heading h2 { margin:0; color:var(--text); font-size:12px; font-weight:650 }
-.run-definition-heading span { color:var(--text-3); font-size:11px }
-.run-definition-content {
-	display:flex;
-	flex:1;
-	flex-direction:column;
-	min-height:0;
-	min-width:0;
-	padding:8px;
-}
-.run-definition-content ::deep .run-output { flex:1; height:0; max-height:none; min-height:0 }
-@keyframes definition-in {
-	from { transform:translateX(32px); opacity:.7 }
-	to { transform:translateX(0); opacity:1 }
-}
-@media (prefers-reduced-motion:reduce) {
-	.run-canvas-definition { animation:none }
-}
 @media (max-width: 800px) {
 	.run-canvas-controls { flex-wrap:wrap }
 	.canvas-control { min-width:44px; min-height:44px }
 	.canvas-zoom-value { min-width:48px }
-	.run-canvas-definition { position:absolute; inset:0 0 0 auto; z-index:1; width:100%; border-inline-start:0 }
-	.run-canvas-body:has(.run-canvas-definition:not([hidden])) .run-canvas-graph { visibility:hidden }
-}
-@media (max-width: 400px) {
-	.run-canvas-progress { display:none }
-	.canvas-definition-toggle { margin-inline-start:auto }
 }
 
 .run-canvas-review {

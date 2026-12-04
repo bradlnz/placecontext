@@ -324,16 +324,6 @@ else if (EditorDepth == 0)
 															OnReview="Vm.OpenHumanInput" Submitting="Vm.Resuming" />
 													}
 												</Review>
-												<Definition>
-													@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
-													{
-														<RunOutput Value="@WorkflowMarkup.Write(savedWorkflow)" Language="yaml" Label="Current workflow definition in YAML" />
-													}
-													else
-													{
-														<p class="no-runs">The current definition is unavailable.</p>
-													}
-												</Definition>
 											</WorkflowRunCanvas>
 										</div>
 										<section class="run-workspace-inspector" aria-label="Run inspector">
@@ -461,6 +451,19 @@ else if (EditorDepth == 0)
 														<AuthorizeView Policy="@Permission.ArtifactsView">
 															<WorkflowRunArtifacts Vm="Vm" OnPreviewRequested="_runInspectorExpansion.Expand" />
 														</AuthorizeView>
+														break;
+													case WorkflowRunTab.Definition:
+														<section class="run-definition-tab" aria-label="Saved workflow YAML">
+															<div class="run-definition-tab-heading"><h3>Current definition</h3><span>Read-only</span></div>
+															@if (Vm.Chains?.FirstOrDefault(workflow => workflow.Id == Vm.EditChainId) is { } savedWorkflow)
+															{
+																<RunOutput Value="@WorkflowMarkup.Write(savedWorkflow)" Language="yaml" Label="Current workflow definition in YAML" />
+															}
+															else
+															{
+																<p class="no-runs">The current definition is unavailable.</p>
+															}
+														</section>
 														break;
 													case WorkflowRunTab.History:
 														<section class="dccard run-workspace-timeline" aria-label="Recent workflow runs">
@@ -2038,6 +2041,7 @@ else if (EditorDepth == 0)
 		WorkflowRunTab.Outputs => "box",
 		WorkflowRunTab.Artifacts => "folder",
 		WorkflowRunTab.History => "clock",
+		WorkflowRunTab.Definition => "file",
 		_ => "overview"
 	};
 

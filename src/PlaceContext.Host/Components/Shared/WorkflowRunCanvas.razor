@@ -1,4 +1,4 @@
-<section class="run-canvas-workspace" aria-label="Run canvas workspace" data-definition-open="@(_definitionOpen ? "true" : null)">
+<section class="run-canvas-workspace" aria-label="Run canvas workspace">
 	<span class="run-canvas-announcement" role="status">@(ShowReview ? "This workflow is waiting for a human decision." : null)</span>
 	<div class="run-canvas-controls">
 		<div class="run-canvas-zoom" role="group" aria-label="Canvas zoom">
@@ -10,35 +10,18 @@
 					disabled="@(_zoom >= MaxZoom)" @onclick="() => AdjustZoom(ZoomStep)"><AppIcon Kind="plus" /></button>
 		</div>
 		<span class="run-canvas-progress">@Progress</span>
-		<button type="button" @ref="_definitionToggle" class="dcbtn canvas-control canvas-definition-toggle"
-				aria-expanded="@(_definitionOpen ? "true" : "false")" aria-controls="@_definitionId"
-				@onclick="ToggleDefinitionAsync"><AppIcon Kind="code" /> Definition</button>
 	</div>
 	<div class="run-canvas-body">
 		<div class="run-canvas-graph" style="@($"--run-canvas-zoom:{_zoom}%")">@Graph</div>
-		@if (ShowReview && !_definitionOpen)
+		@if (ShowReview)
 		{
 			<div class="run-canvas-review">@Review</div>
 		}
-		<aside id="@_definitionId" class="run-canvas-definition" aria-label="Saved workflow YAML"
-			   hidden="@(!_definitionOpen)" @onkeydown="HandleDefinitionKeyAsync">
-			@if (_definitionOpen)
-			{
-				<div class="run-definition-heading">
-					<div><h2>Current definition</h2><span>Read-only</span></div>
-					<button type="button" @ref="_definitionClose" class="dcbtn canvas-control"
-							aria-label="Close definition" title="Close definition"
-							@onclick="CloseDefinitionAsync"><AppIcon Kind="close" /></button>
-				</div>
-				<div class="run-definition-content">@Definition</div>
-			}
-		</aside>
 	</div>
 </section>
 
 @code {
 	[Parameter, EditorRequired] public RenderFragment Graph { get; set; } = null!;
-	[Parameter, EditorRequired] public RenderFragment Definition { get; set; } = null!;
 	[Parameter] public bool ShowReview { get; set; }
 	[Parameter] public RenderFragment? Review { get; set; }
 	[Parameter] public string? Progress { get; set; }
@@ -48,37 +31,8 @@
 	private const int ZoomStep = 10;
 	private const int DefaultZoom = 100;
 
-	private readonly string _definitionId = $"run-definition-{Guid.NewGuid():N}";
-	private ElementReference _definitionToggle;
-	private ElementReference _definitionClose;
 	private int _zoom = DefaultZoom;
-	private bool _definitionOpen;
-	private bool _focusDefinition;
 
 	private void AdjustZoom(int change) => _zoom = Math.Clamp(_zoom + change, MinZoom, MaxZoom);
 	private void ResetZoom() => _zoom = DefaultZoom;
-
-	private async Task ToggleDefinitionAsync()
-	{
-		if (_definitionOpen)
-			await CloseDefinitionAsync();
-		else
-			_definitionOpen = _focusDefinition = true;
-	}
-
-	private async Task CloseDefinitionAsync()
-	{
-		_definitionOpen = false;
-		await _definitionToggle.FocusAsync(preventScroll: true);
-	}
-
-	private Task HandleDefinitionKeyAsync(KeyboardEventArgs args) =>
-		args.Key == "Escape" ? CloseDefinitionAsync() : Task.CompletedTask;
-
-	protected override async Task OnAfterRenderAsync(bool firstRender)
-	{
-		if (!_focusDefinition) return;
-		_focusDefinition = false;
-		await _definitionClose.FocusAsync(preventScroll: true);
-	}
 }
