@@ -1,8 +1,13 @@
 # PlaceContext deployment
 
-> **CLI availability:** The public v0.1.23 bundle does not include the Go CLI
-> or support `--cli-only`. To try the setup wizard now,
-> [build the CLI from a source checkout](../../cli/README.md#install).
+Install the CLI without starting a server or provisioning Docker or Kubernetes:
+
+```bash
+curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --cli-only
+```
+
+The public v0.1.23 bundle is an exception: it does not include the Go CLI or
+support `--cli-only`. Use the [current release](https://github.com/bradlnz/placecontext/releases/latest).
 
 Run `placecontext setup` after installing the CLI to choose local/lab or
 production Kubernetes and plan your PostgreSQL setup. The guide prints the
@@ -33,8 +38,7 @@ to a fresh local cluster or use the production path for shared access. Object st
 
 CLI-enabled bundles install the [PlaceContext CLI](../../cli/README.md) on Linux and macOS
 (x86-64 and ARM64) at `<install-dir>/bin/placecontext`, without Go or Python.
-Once a CLI-enabled bundle is published, use `--cli-only` to manage an existing deployment
-from another machine without provisioning Docker or Kubernetes.
+Use `--cli-only` as shown above if you only need the CLI on this machine.
 
 When upgrading an installation that used bundled AI, stop its old `placecontext-ai` user service
 or `io.placecontext.ai-worker` launch agent and remove the `placecontext-cluster-host` Kubernetes
