@@ -11,14 +11,18 @@
 
 [Get started](#get-started) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
 
+## What platform engineers can build
+
+Turn operational data into workflows your team can run, review, and troubleshoot.
+For example, build a release approval workflow that gathers check results, hands the
+evidence to a reviewer, and follows a different path for approval or decline. The run
+records the inputs, the decision, and the result so operators can see what happened.
+
 ## Quick look
 
-Imagine reconciling supplier invoices against purchase orders: pull both sets of records,
-map them into the same shape, and send only mismatches for review. You can trace each
-decision back to the data and rules that produced it.
-
-The demo below follows a sample order from C# to the workflow editor. It shows a mock
-agent review, a human approval, the run output and context, and the mapped result in a queryable table.
+The order demo follows a .NET workflow from code to the canvas. It shows a mock
+agent review, a human approval, the run output and context, and the mapped result
+in a queryable table.
 
 ![A C# order workflow, visual editor, review, approval and mapped result](docs/images/dotnet-workflow-workspace-tour.gif)
 
@@ -65,11 +69,12 @@ without a server source checkout. The older v0.1.23 package does not.
 
 Developing from a clone? [Run the host from source](CONTRIBUTING.md#development-setup).
 
-## Workflow execution
+## Build and operate workflows
 
-- **Bring data together.** Pull from different systems, validate and map the results, and query project data with SQL.
-- **Run logic where it belongs.** Define workflows and queues in application code with an SDK, or build them in PlaceContext with jobs and workflows. Execute isolated jobs on the platform or run code inside an application with a connected worker.
-- **Review decisions and see what happened.** Branch on results, add an agent review or human approval, and inspect the inputs, logs, outputs and mapped records from the run.
+- **Define and trigger.** Keep SDK workflow and queue definitions in Git, or compose Jobs on the portal canvas. Start runs manually, on a schedule, through a webhook, or from a configured intake queue.
+- **Bring data into the run.** Query project data with SQL, validate it, and map the fields the next step needs.
+- **Choose where code runs.** Place container jobs on selected Kubernetes workers, or use a connected SDK worker to run job code in your application.
+- **Review and troubleshoot.** Route on explicit conditions, add agent review or human approval where needed, and inspect run history, logs, outputs, and artifacts from the run.
 
 ## Connect your application with an SDK
 
