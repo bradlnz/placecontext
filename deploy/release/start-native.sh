@@ -21,5 +21,12 @@ export PlaceContext__Bootstrap__DefaultProjectPath="${PlaceContext__Bootstrap__D
 mkdir -p -- "$PlaceContext__Bootstrap__DefaultProjectPath"
 export ASPNETCORE_ENVIRONMENT=Production DOTNET_ENVIRONMENT=Production
 
+scheme=http
+profile="${PlaceContext__DeploymentProfile:-}"
+require_https="${PlaceContext__InternalHttpTls__Required:-false}"
+if [[ "${profile,,}" == production || "${require_https,,}" == true ]]; then
+  scheme=https
+fi
+export ASPNETCORE_URLS="$scheme://127.0.0.1:$port"
 cd "$root/host"
-exec dotnet PlaceContext.Host.dll --urls "http://127.0.0.1:$port"
+exec dotnet PlaceContext.Host.dll

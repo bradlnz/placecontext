@@ -165,6 +165,22 @@ public static class DependencyInjection
         // EF Core code-first store. The DbContext is the request-scoped unit of work.
         var connectionString = configuration.GetSection("PlaceContext")["ConnectionString"]
             ?? new PlaceContextOptions().ConnectionString;
+		var internalDataTls = new Security.InternalDataTlsPolicy(
+			Security.InternalTransportRequirements.RequireDataTls(configuration));
+		var redisConn = configuration["PlaceContext:Redis:ConnectionString"];
+		internalDataTls.ValidatePostgres(connectionString, "PlaceContext:ConnectionString");
+		internalDataTls.ValidateRedis(redisConn);
+		internalDataTls.ValidateObjectStore(configuration["PlaceContext:ObjectStore:Endpoint"]);
+		services.AddSingleton(internalDataTls);
+		if (Security.InternalTransportRequirements.RequireHttpTls(configuration))
+			services.PostConfigure<WorkloadRunnerOptions>(options => options.RequireInternalHttps = true);
+		if (internalDataTls.Required)
+		{
+			services.AddHttpClient(Storage.HttpPresignedUploadClient.HttpsClientName)
+				.ConfigurePrimaryHttpMessageHandler(Security.HttpsOnlyHandler.Create);
+			// Existing worker images cannot all constrain wget redirects to HTTPS.
+			services.PostConfigure<WorkloadRunnerOptions>(options => options.WarmDependencyCache = false);
+		}
         services.AddDbContext<AppDbContext>(o =>
         {
             o.UseNpgsql(connectionString);
@@ -319,7 +335,6 @@ public static class DependencyInjection
         services.AddScoped<IProjectChartRepository, EfProjectChartRepository>();
 
         // Redis-backed distributed cache for job run shard results (keeps Postgres lean).
-        var redisConn = configuration["PlaceContext:Redis:ConnectionString"];
         void ConfigureRunCache()
         {
             if (!string.IsNullOrWhiteSpace(redisConn))

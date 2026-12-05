@@ -6,6 +6,8 @@ namespace PlaceContext.Infrastructure.Workload;
 /// </summary>
 public sealed class WorkloadRunnerOptions
 {
+	internal bool RequireInternalHttps { get; set; }
+
     /// <summary>Optional kubeconfig for local development; in-cluster service-account credentials are used in production.</summary>
     public string? KubeConfigPath
     {

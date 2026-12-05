@@ -26,6 +26,10 @@ public sealed class CloudConfigurationTests
         Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<IOptions<VirtualMachineEnvironmentOptions>>().Value);
     }
 
-    private static ServiceProvider Provider(Dictionary<string, string?> values) => new ServiceCollection()
-        .AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(values).Build()).BuildServiceProvider();
+    private static ServiceProvider Provider(Dictionary<string, string?> values)
+    {
+		values["PlaceContext:ConnectionString"] = "Host=platform-db.test;SSL Mode=VerifyFull;GSS Encryption Mode=Disable";
+		return new ServiceCollection()
+            .AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(values).Build()).BuildServiceProvider();
+    }
 }

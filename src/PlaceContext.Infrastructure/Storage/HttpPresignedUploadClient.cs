@@ -2,8 +2,11 @@ using System.Net.Http.Headers;
 using PlaceContext.Application.Artifacts;
 namespace PlaceContext.Infrastructure.Storage;
 
-public sealed class HttpPresignedUploadClient(IHttpClientFactory clients) : IPresignedUploadClient
+public sealed class HttpPresignedUploadClient(IHttpClientFactory clients,
+	Security.InternalDataTlsPolicy? internalDataTls = null) : IPresignedUploadClient
 {
+	internal const string HttpsClientName = "placecontext-internal-store";
+
     public async Task UploadAsync(string url, Stream stream, long length, string contentType, CancellationToken ct = default)
     {
         using var content = new StreamContent(stream);
@@ -13,7 +16,7 @@ public sealed class HttpPresignedUploadClient(IHttpClientFactory clients) : IPre
         // stores such as DigitalOcean Spaces reject that request with HTTP 400.
         content.Headers.ContentLength = length;
         using var response = await clients
-            .CreateClient()
+            .CreateClient(internalDataTls?.Required == true ? HttpsClientName : Microsoft.Extensions.Options.Options.DefaultName)
             .PutAsync(url, content, ct);
         if (!response.IsSuccessStatusCode)
         {

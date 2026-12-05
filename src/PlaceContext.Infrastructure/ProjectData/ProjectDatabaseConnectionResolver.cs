@@ -21,12 +21,14 @@ public sealed class ProjectDatabaseConnectionResolver : IProjectDatabaseConnecti
     private readonly PlaceContextOptions _options;
     private readonly IProjectSecretRepository _secrets;
     private readonly ISecretProtector _protector;
+	private readonly Security.InternalDataTlsPolicy _internalDataTls;
 
     public ProjectDatabaseConnectionResolver(
         IOptions<PlaceContextOptions> options,
         IProjectSecretRepository secrets,
-        ISecretProtector protector)
-        => (_options, _secrets, _protector) = (options.Value, secrets, protector);
+        ISecretProtector protector,
+		Security.InternalDataTlsPolicy internalDataTls)
+		=> (_options, _secrets, _protector, _internalDataTls) = (options.Value, secrets, protector, internalDataTls);
 
     public async Task<ProjectDatabaseConnection> ResolveAsync(
         Guid projectId, CancellationToken ct = default)
@@ -70,10 +72,14 @@ public sealed class ProjectDatabaseConnectionResolver : IProjectDatabaseConnecti
             Database = Value(values, NameVariable) ?? user,
             Username = user,
             Password = password,
-            SslMode = NpgsqlSslModeFrom(Value(values, SslModeVariable) ?? DefaultSslMode),
-        }.ConnectionString;
+            SslMode = NpgsqlSslModeFrom(Value(values, SslModeVariable)
+				?? (_internalDataTls.Required ? "verify-full" : DefaultSslMode)),
+        };
+		if (_internalDataTls.Required)
+			connectionString.GssEncryptionMode = Npgsql.GssEncryptionMode.Disable;
+		_internalDataTls.ValidatePostgres(connectionString.ConnectionString, "the external project database");
 
-        return new ProjectDatabaseConnection(connectionString, IsExternal: true);
+        return new ProjectDatabaseConnection(connectionString.ConnectionString, IsExternal: true);
     }
 
     private static string? Value(
