@@ -45,6 +45,18 @@ public sealed class InternalHttpsListenerTests
 	}
 
 	[Fact]
+	public void Production_rejects_plaintext_even_when_the_evaluation_flag_is_false()
+	{
+		var builder = WebApplication.CreateBuilder();
+		builder.Configuration[InternalTransportRequirements.DeploymentProfileKey] = "production";
+		builder.Configuration[InternalHttpTransport.RequiredKey] = "false";
+
+		var error = Assert.Throws<InvalidOperationException>(() =>
+			InternalHttpsListener.Configure(builder, "http://+:7700"));
+		Assert.Contains("HTTPS-only", error.Message);
+	}
+
+	[Fact]
 	public async Task Forwarded_scheme_cannot_replace_a_tls_handshake()
 	{
 		var context = new DefaultHttpContext();

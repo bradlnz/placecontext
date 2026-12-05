@@ -77,6 +77,24 @@ public sealed class InternalDataTlsPolicyTests
 			() => new ServiceCollection().AddInfrastructure(Read())).Message);
 	}
 
+	[Theory]
+	[InlineData(InternalTransportRequirements.DeploymentProfileKey, "production")]
+	[InlineData("PlaceContext:SaaS:ManagedHosting", "true")]
+	public void Production_cannot_disable_http_or_data_tls(string profileKey, string profileValue)
+	{
+		var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+		{
+			[profileKey] = profileValue,
+			[InternalDataTlsPolicy.ConfigurationKey] = "false",
+			[InternalHttpTransport.RequiredKey] = "false",
+			["PlaceContext:ConnectionString"] = Postgres,
+		}).Build();
+
+		Assert.True(InternalTransportRequirements.RequireHttpTls(config));
+		Assert.Contains("VerifyFull", Assert.Throws<InvalidOperationException>(
+			() => new ServiceCollection().AddInfrastructure(config)).Message);
+	}
+
 	[Fact]
 	public async Task Https_only_client_rejects_a_plaintext_request_before_network_dispatch()
 	{

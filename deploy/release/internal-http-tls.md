@@ -1,7 +1,7 @@
 # Verified TLS between ingress, workers, and the PlaceContext host
 
 Separate from [data TLS](internal-data-tls.md) and the
-[post-quantum edge](pqc/README.md), this opt-in Linux profile makes Kestrel
+[post-quantum edge](pqc/README.md), this required production profile makes Kestrel
 accept only TLS 1.2 or TLS 1.3. A forwarded header cannot substitute for TLS.
 Browser and SDK authentication do not change. This is verified server-side TLS,
 not mutual TLS or post-quantum encryption.
@@ -24,11 +24,12 @@ not mutual TLS or post-quantum encryption.
    with an HTTP URL must be updated or recreated: the HTTP Service port is
    removed, with no plaintext fallback. Existing worker credentials and queue
    scope do not change.
-4. Run the packaged production installer with its existing arguments and
-   `--internal-http-tls`. Use a staging cluster or a maintenance window: the
-   deployment and Service change protocol, so the migration is not guaranteed
-   to be interruption-free. Keep using this option on subsequent upgrades.
-   The flag does not turn on the separate data TLS policy.
+4. Run the packaged production installer with its existing arguments. The
+   installer always renders the verified HTTPS overlay: no flag is needed
+   and there is no production HTTP fallback. It also enables the
+   [required data TLS policy](internal-data-tls.md). Use a staging cluster or
+   a maintenance window: the deployment and Service change protocol, so the
+   migration is not guaranteed to be interruption-free.
 
 Both Ingress routes use HTTPS to the app and validate its certificate against
 the supplied upstream CA and service DNS name. The public HTTP route still
@@ -39,16 +40,21 @@ service namespaces and queue-client pods; normal authentication still applies.
 
 ## Direct host or a same-host edge
 
-Mount a PEM certificate and key readable by the host. Set
-`PlaceContext__InternalHttpTls__Required=true`, with
+Mount a PEM certificate and key readable by the host. Use
+`PlaceContext__DeploymentProfile=production` for a manually deployed production
+host. Configure
 `Kestrel__Certificates__Default__Path` and
-`Kestrel__Certificates__Default__KeyPath` pointing to those files. Set
+`Kestrel__Certificates__Default__KeyPath` to point to those files. Set
 `ASPNETCORE_URLS` to the HTTPS binding; the native launcher uses an HTTPS
 loopback binding when this option is enabled. Configure any reverse proxy to
 use HTTPS upstream, with verification enabled, its trusted CA set, and a
 server name matching the upstream certificate. The stock loopback Caddy
 configuration uses HTTP; replace its upstream with a certificate-verified
-HTTPS transport before enabling this host setting.
+HTTPS transport before enabling this host setting. The native evaluation
+launcher remains loopback-only. For evaluation of the HTTPS listener without
+enabling the full production profile, set
+`PlaceContext__InternalHttpTls__Required=true` and configure the same PEM
+files. Neither per-feature setting can disable production TLS.
 
 After rollout, verify a browser action and a real SDK worker run. Confirm
 that direct plaintext cannot reach the app and that a proxy or SDK worker

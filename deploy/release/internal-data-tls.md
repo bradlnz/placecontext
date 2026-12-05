@@ -1,12 +1,13 @@
 # Verified TLS for internal data connections
 
-Set `PlaceContext__InternalDataTls__Required=true` to opt in on the host
-and on each replica or process that runs the host. Set it as part of the
-deployment configuration after preparing the upstream TLS endpoints. This
-profile does not issue certificates, provision TLS services, or change the
-default cluster and native installations.
+The production installer and managed hosting require this policy; it cannot
+be disabled by the evaluation setting. For a manually deployed production
+host, set `PlaceContext__DeploymentProfile=production` on every replica.
+To test only data TLS in a disposable evaluation, set
+`PlaceContext__InternalDataTls__Required=true`. PlaceContext does not issue
+or install upstream certificates.
 
-| Connection | Required with the profile enabled |
+| Connection | Required in production |
 | --- | --- |
 | Platform PostgreSQL, including managed project schemas | TCP to a host named in the server certificate. Set `SSL Mode=VerifyFull;GSS Encryption Mode=Disable` in `PlaceContext__ConnectionString`. Trust the issuing CA through the system store or use `Root Certificate` with a mounted CA file. |
 | Per-project external PostgreSQL | Hostname verification is the default for projects without an explicit mode. An explicitly weaker `PROJECT_DB_SSL_MODE` is rejected. Use `verify-full` and a CA the host trusts (system trust store or `PGSSLROOTCERT`). |
@@ -21,7 +22,7 @@ that a certificate is trusted. Do not disable verification to work around
 certificate expiry or a hostname mismatch. For PostgreSQL details, see
 [Npgsql's security and encryption guide](https://www.npgsql.org/doc/security.html).
 
-The workload dependency cache is disabled in strict mode until its pod-side
+The workload dependency cache is disabled when TLS is required until its pod-side
 downloader can enforce the same redirect policy. Jobs use their normal cold
 dependency setup instead. This feature does not change application or
 customer-supplied outbound traffic.
@@ -33,10 +34,10 @@ customer-supplied outbound traffic.
 2. Stage the PostgreSQL secret, Redis TLS endpoint, and artifact HTTPS
    endpoint. Make the PostgreSQL server refuse plaintext on its named network
    endpoint where the operator controls it.
-3. Enable the profile in an isolated environment first. Check startup,
+3. Validate the production configuration in an isolated environment first. Check startup,
    project queries, an SDK run and artifact reads and writes. Check that
    the database rejects an incorrect hostname or untrusted certificate.
-4. Enable on all replicas only after those checks. Keep the existing cluster
+4. Roll out to all replicas only after those checks. Keep the existing cluster
    policies and identity checks in place; TLS does not replace authorization.
 
 This profile does **not** secure the ingress-to-host hop, worker HTTP traffic,

@@ -9,7 +9,7 @@ internal static class InternalHttpsListener
 {
 	internal static bool Configure(WebApplicationBuilder builder, string? bindUrls)
 	{
-		if (!builder.Configuration.GetValue<bool>(InternalHttpTransport.RequiredKey))
+		if (!InternalTransportRequirements.RequireHttpTls(builder.Configuration))
 			return false;
 
 		if (!ValidBindings(bindUrls) || builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren()

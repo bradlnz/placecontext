@@ -22,7 +22,15 @@ patches:
                 env:
                   - name: ASPNETCORE_URLS
                     value: "https://+:7700"
-                  - name: PlaceContext__InternalHttpTls__Required
+                  - name: PlaceContext__DeploymentProfile
+                    value: production
+                  - name: PlaceContext__PublicBaseUrl
+                    value: "https://__HOSTNAME__"
+                  - name: PLACECONTEXT_HOSTNAME
+                    value: "__HOSTNAME__"
+                  - name: PlaceContext__WorkloadRunner__JobNodeSelector__placecontext-pool
+                    value: shared
+                  - name: PlaceContext__WorkloadRunner__RequireWorkerNodes
                     value: "true"
                   - name: Kestrel__Certificates__Default__Path
                     value: /etc/placecontext/upstream/tls.crt

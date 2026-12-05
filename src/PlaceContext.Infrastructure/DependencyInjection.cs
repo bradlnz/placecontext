@@ -166,13 +166,13 @@ public static class DependencyInjection
         var connectionString = configuration.GetSection("PlaceContext")["ConnectionString"]
             ?? new PlaceContextOptions().ConnectionString;
 		var internalDataTls = new Security.InternalDataTlsPolicy(
-			configuration.GetValue<bool>(Security.InternalDataTlsPolicy.ConfigurationKey));
+			Security.InternalTransportRequirements.RequireDataTls(configuration));
 		var redisConn = configuration["PlaceContext:Redis:ConnectionString"];
 		internalDataTls.ValidatePostgres(connectionString, "PlaceContext:ConnectionString");
 		internalDataTls.ValidateRedis(redisConn);
 		internalDataTls.ValidateObjectStore(configuration["PlaceContext:ObjectStore:Endpoint"]);
 		services.AddSingleton(internalDataTls);
-		if (configuration.GetValue<bool>(Security.InternalHttpTransport.RequiredKey))
+		if (Security.InternalTransportRequirements.RequireHttpTls(configuration))
 			services.PostConfigure<WorkloadRunnerOptions>(options => options.RequireInternalHttps = true);
 		if (internalDataTls.Required)
 		{

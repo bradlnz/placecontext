@@ -384,21 +384,29 @@ deploy_local() {
   install_k3d
   install_kubectl
 
+  local configured_portal_binding
   say "Starting local k3s cluster"
   if k3d cluster list 2>/dev/null | awk 'NR > 1 {print $1}' | grep -qx "$CLUSTER_NAME"; then
+    configured_portal_binding="$(docker inspect --format '{{range index .HostConfig.PortBindings "80/tcp"}}{{println .HostIp .HostPort}}{{end}}' \
+      "k3d-$CLUSTER_NAME-serverlb" 2>/dev/null || true)"
+    [[ "$configured_portal_binding" =~ ^127\.0\.0\.1[[:space:]][0-9]+$ ]] \
+      || die "existing cluster portal is not loopback-only; back up data before creating a new local cluster"
     k3d cluster start "$CLUSTER_NAME" >/dev/null 2>&1 || true
   else
     k3d cluster create "$CLUSTER_NAME" --agents 1 \
       --api-port 127.0.0.1:0 \
-      --port "$PORT:80@loadbalancer" --wait
+      --port "127.0.0.1:$PORT:80@loadbalancer" --wait
   fi
   export KUBECONFIG
   KUBECONFIG="$(k3d kubeconfig write "$CLUSTER_NAME")"
 
-  local api_binding api_port runtime_image
+  local api_binding api_port portal_binding runtime_image
   api_binding="$(docker port "k3d-$CLUSTER_NAME-serverlb" 6443/tcp 2>/dev/null | head -n1 || true)"
   [[ "$api_binding" == 127.0.0.1:* ]] \
     || die "cluster API port is unavailable; rerun with a new PLACECONTEXT_CLUSTER name"
+  portal_binding="$(docker port "k3d-$CLUSTER_NAME-serverlb" 80/tcp 2>/dev/null || true)"
+  [[ "$portal_binding" =~ ^127\.0\.0\.1:[0-9]+$ ]] \
+    || die "local evaluation requires a loopback-only portal binding; back up existing data before creating a new local cluster"
   api_port="${api_binding##*:}"
   [[ "$api_port" =~ ^[1-9][0-9]*$ ]] || die "cluster API port is invalid: $api_binding"
   sed -E "s#server: https://[^:]+:[0-9]+#server: https://127.0.0.1:$api_port#" \

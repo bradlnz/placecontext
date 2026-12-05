@@ -25,8 +25,10 @@ Linux, installs the remaining tools in user space, creates a local
 k3d cluster, pulls the versioned multi-architecture
 [PlaceContext image from GHCR](https://github.com/bradlnz/placecontext/pkgs/container/placecontext),
 and starts the portal. Configure AI providers in **Settings → Models**. The bundle does not include
-an inference worker. This path is deliberately not HA and is not the
-production path. Object storage is disabled unless an operator supplies the optional
+an inference worker. This path is deliberately not HA. New local clusters bind the portal to
+`127.0.0.1` only; the installer will not upgrade an older local cluster whose
+portal is published on another interface. Back up existing data before moving
+to a fresh local cluster or use the production path for shared access. Object storage is disabled unless an operator supplies the optional
 `placecontext-object-store` secret.
 
 CLI-enabled bundles install the [PlaceContext CLI](../../cli/README.md) on Linux and macOS
@@ -83,14 +85,16 @@ Create or sync these secrets in namespace `placecontext` before deployment:
 | `placecontext-dp` | `key` |
 | `placecontext-ca` | `tls.crt`, `tls.key` |
 | your TLS secret | `tls.crt`, `tls.key` |
+| `placecontext-upstream-tls` | `tls.crt`, `tls.key` (internal host certificate and key) |
+| `placecontext-upstream-ca` | `ca.crt` (public upstream CA chain) |
 
 The object-store endpoint must be HTTPS. Do not commit plaintext Secret manifests. Configure SSO,
 trusted OAuth clients, image pull credentials, DNS, and any external AI provider for the environment.
 
-See [Verified TLS for internal data connections](internal-data-tls.md) to
-enforce certificate verification for PostgreSQL, Redis, and artifact storage.
-Use [verified internal HTTP TLS](internal-http-tls.md) for ingress and worker
-connections to the app.
+The production installer requires [verified TLS for PostgreSQL, Redis, and
+artifact storage](internal-data-tls.md), plus [verified TLS for ingress and
+worker connections](internal-http-tls.md). Prepare the upstream host
+certificate and CA secrets before installing or upgrading.
 
 Every release publishes a `PRODUCTION_IMAGE` file containing the immutable multi-architecture GHCR
 digest. Deploy from the verified release bundle:

@@ -22,7 +22,9 @@ mkdir -p -- "$PlaceContext__Bootstrap__DefaultProjectPath"
 export ASPNETCORE_ENVIRONMENT=Production DOTNET_ENVIRONMENT=Production
 
 scheme=http
-if [[ "${PlaceContext__InternalHttpTls__Required:-false}" =~ ^[Tt][Rr][Uu][Ee]$ ]]; then
+profile="${PlaceContext__DeploymentProfile:-}"
+require_https="${PlaceContext__InternalHttpTls__Required:-false}"
+if [[ "${profile,,}" == production || "${require_https,,}" == true ]]; then
   scheme=https
 fi
 export ASPNETCORE_URLS="$scheme://127.0.0.1:$port"
