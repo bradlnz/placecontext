@@ -20,10 +20,12 @@ public sealed class CompatibleObjectStore : IObjectStore, IDisposable
     private readonly AmazonS3Client? _client;
     private static string P => IDataEncryptor.Purpose.ObjectStore;
 
-    public CompatibleObjectStore(IOptions<ObjectStoreOptions> options, IDataEncryptor enc)
+    public CompatibleObjectStore(IOptions<ObjectStoreOptions> options, IDataEncryptor enc,
+		Security.InternalDataTlsPolicy? internalDataTls = null)
     {
         _o = options.Value;
         _enc = enc;
+		internalDataTls?.ValidateObjectStore(_o.Endpoint);
         if (IsEnabled)
         {
             // The SDK picks SigV2 for presigned URLs by default (with a US-East-1 fallback) — the
@@ -35,6 +37,8 @@ public sealed class CompatibleObjectStore : IObjectStore, IDisposable
                 ForcePathStyle = _o.ForcePathStyle, // MinIO: true; S3/DO Spaces: false
                 AuthenticationRegion = _o.Region,
             };
+			if (internalDataTls?.Required == true)
+				cfg.HttpClientFactory = Security.HttpsOnlyS3ClientFactory.Instance;
             _client = new AmazonS3Client(_o.AccessKey, _o.SecretKey, cfg);
         }
     }
@@ -171,7 +175,8 @@ public sealed class CompatibleObjectStore : IObjectStore, IDisposable
             Expires = DateTime.UtcNow.Add(ttl),
             // The SDK otherwise presigns HTTPS regardless of the endpoint — in-cluster MinIO
             // serves plain HTTP, so follow the configured endpoint's scheme.
-            Protocol = _o.Endpoint.StartsWith("https", StringComparison.OrdinalIgnoreCase) ? Protocol.HTTPS : Protocol.HTTP,
+            Protocol = Uri.TryCreate(_o.Endpoint, UriKind.Absolute, out var endpoint) && endpoint.Scheme == Uri.UriSchemeHttps
+				? Protocol.HTTPS : Protocol.HTTP,
         });
     }
 

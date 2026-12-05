@@ -87,6 +87,9 @@ Create or sync these secrets in namespace `placecontext` before deployment:
 The object-store endpoint must be HTTPS. Do not commit plaintext Secret manifests. Configure SSO,
 trusted OAuth clients, image pull credentials, DNS, and any external AI provider for the environment.
 
+See [Verified TLS for internal data connections](internal-data-tls.md) to
+enforce certificate verification for PostgreSQL, Redis, and artifact storage.
+
 Every release publishes a `PRODUCTION_IMAGE` file containing the immutable multi-architecture GHCR
 digest. Deploy from the verified release bundle:
 
