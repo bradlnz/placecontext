@@ -11,12 +11,9 @@
 
 [Get started](#get-started) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
 
-## What platform engineers can build
-
-Turn operational data into workflows your team can run, review, and troubleshoot.
-For example, build a release approval workflow that gathers check results, hands the
-evidence to a reviewer, and follows a different path for approval or decline. The run
-records the inputs, the decision, and the result so operators can see what happened.
+Define jobs in your application or build workflows in the portal. Connect your
+data, route on results, and add agent review or human approval when a decision
+needs it. Each run records the evidence, decision, and outcome.
 
 ## Quick look
 
@@ -34,21 +31,10 @@ The stills show the .NET sample in the current UI. Select one to see it at full 
 
 ## Get started
 
-### Run one .NET job locally
+Try one release approval workflow two ways:
 
-From a clone of this repository, use the [.NET SDK version in global.json](global.json).
-You don't need a PlaceContext server, Docker, or an API key for this command:
-
-```sh
-printf '{}\n' | dotnet run --project sdks/examples/dotnet -- invoke prepare
-```
-
-The job returns `{"customer":"Ada","quantity":2}`. This runs one SDK job from the checkout,
-not the full workflow.
-
-**Run a complete workflow:** the [local release approval walkthrough](sdks/examples/release-approval.md#run-in-a-disposable-placecontext-workspace)
-takes you through approve and decline paths with synthetic data and no LLM account. It
-uses a source host and a local Node.js fixture. Nothing is published or deployed.
+- [Run the C# job locally](sdks/examples/dotnet-release-approval.md#run-the-code-locally). Install the public NuGet package, inspect the workflow definition, and run the first job. No server, Docker, or API key needed.
+- [Run both decisions in the portal](sdks/examples/dotnet-release-approval.md#run-the-workflow-in-the-portal). Connect the same code to a disposable PlaceContext instance and inspect the approval and decline paths. No model account is required, and nothing is published or deployed.
 
 ## How to run PlaceContext
 
