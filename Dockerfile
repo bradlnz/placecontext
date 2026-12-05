@@ -20,7 +20,12 @@ LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" 
       org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
       org.opencontainers.image.licenses="MIT"
 # QEMU uses software emulation by default; prepared desktop images are supplied by the operator.
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 qemu-system-x86 && rm -rf /var/lib/apt/lists/*
+# Refresh installed util-linux packages for Ubuntu USN-9444-1 without changing the pinned base.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libgssapi-krb5-2 qemu-system-x86 && \
+    apt-get install -y --only-upgrade bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libmount1)" ge 2.39.3-9ubuntu6.7 && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/host ./host/
 EXPOSE 7700
