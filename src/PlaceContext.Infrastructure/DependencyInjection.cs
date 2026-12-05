@@ -172,6 +172,8 @@ public static class DependencyInjection
 		internalDataTls.ValidateRedis(redisConn);
 		internalDataTls.ValidateObjectStore(configuration["PlaceContext:ObjectStore:Endpoint"]);
 		services.AddSingleton(internalDataTls);
+		if (configuration.GetValue<bool>(Security.InternalHttpTransport.RequiredKey))
+			services.PostConfigure<WorkloadRunnerOptions>(options => options.RequireInternalHttps = true);
 		if (internalDataTls.Required)
 		{
 			services.AddHttpClient(Storage.HttpPresignedUploadClient.HttpsClientName)

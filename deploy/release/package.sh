@@ -56,7 +56,7 @@ cp "$ROOT/deploy/release/install.sh" "$STAGE/install.sh"
 cp "$ROOT/deploy/release/install-production.sh" "$STAGE/install-production.sh"
 cp -R "$ROOT/deploy/release/pqc" "$STAGE/pqc"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"
-cp "$ROOT/deploy/release/internal-data-tls.md" "$STAGE/internal-data-tls.md"
+cp "$ROOT/deploy/release/"internal-{data,http}-tls.md "$STAGE/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 printf '%s\n' "$IMAGE" > "$STAGE/RUNTIME_IMAGE"
 for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do

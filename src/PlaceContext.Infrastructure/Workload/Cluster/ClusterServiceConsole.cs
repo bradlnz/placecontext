@@ -161,7 +161,7 @@ public sealed partial class ClusterServiceConsole(IKubernetes client, IOptions<W
                 throw new ArgumentException("PLACECONTEXT_ variables are supplied by the platform.");
             }
             env["PLACECONTEXT_API_TOKEN"] = $"pca_{id:N}." + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-            env["PLACECONTEXT_API_URL"] = "http://placecontext.placecontext.svc.cluster.local";
+            env["PLACECONTEXT_API_URL"] = Security.InternalHttpTransport.QueueApiOrigin(options.Value.RequireInternalHttps);
             env["PLACECONTEXT_TENANT_HOST"] = tenant.Slug == "default" ? "localhost" : tenant.Slug + ".placecontext.io";
             env["PLACECONTEXT_QUEUE_IDS"] = string.Join(',', allowedQueues);
             // This identity exists only to authorize/audit queued runs; no human or administrator credential is shared.
@@ -191,6 +191,8 @@ public sealed partial class ClusterServiceConsole(IKubernetes client, IOptions<W
         await client.CoreV1.CreateNamespacedSecretAsync(new V1Secret { Metadata = new() { Name = "app-environment" }, StringData = env.ToDictionary(pair => pair.Key, pair => pair.Value), Type = "Opaque" }, ns.Metadata.Name, cancellationToken: ct);
         await client.NetworkingV1.CreateNamespacedNetworkPolicyAsync(BuildNetworkPolicy(ns.Metadata.Name, service.ContainerPort, [], null, service.Code?.AllowNetworkEgress == true), ns.Metadata.Name, cancellationToken: ct);
         var deployment = BuildDeployment("app", service.Image, service.MemoryMb, service.Cpus, options.Value.RunAsUser, options.Value.RunAsGroup, service.ContainerPort);
+		if (options.Value.RequireInternalHttps && allowedQueues.Count > 0)
+			deployment.Spec.Template.Metadata.Labels[Security.InternalHttpTransport.QueueClientLabel] = "true";
         deployment.Spec.Template.Spec.Containers[0].EnvFrom = [new() { SecretRef = new() { Name = "app-environment" } }];
         if (service.Code is { } source)
         {

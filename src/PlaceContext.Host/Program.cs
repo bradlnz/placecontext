@@ -419,12 +419,17 @@ builder.Services
 // Honor ASPNETCORE_URLS when set (containers bind http://+:7700 so the k8s Service/Ingress can reach
 // the pod); default to 0.0.0.0:7700 so the host is reachable from other machines on the LAN.
 var bindUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+var requireInternalHttps = InternalHttpsListener.Configure(builder, bindUrls);
 builder.WebHost.UseUrls(string.IsNullOrWhiteSpace(bindUrls) ? "http://0.0.0.0:7700" : bindUrls);
 
 var app = builder.Build();
 
 // Validate the vault key and native algorithm at startup, before serving traffic or writing secrets.
 _ = app.Services.GetRequiredService<PlaceContext.Application.Secrets.ISecretProtector>();
+
+// This guard must precede any use of proxy headers. A header is not transport TLS.
+if (requireInternalHttps)
+	app.Use(InternalHttpsListener.RequireTlsAsync);
 
 // UseForwardedHeaders is deprecated in .NET 10 and no longer sets Request.Scheme.
 // Manually read X-Forwarded-Proto from Traefik so the app knows it's HTTPS.
@@ -435,6 +440,12 @@ app.Use(async (ctx, next) =>
     {
         ctx.Request.Scheme = "https";
     }
+	else if (requireInternalHttps && string.Equals(proto, "http", StringComparison.OrdinalIgnoreCase)
+		&& PublicUrl.RequiresHttps(ctx.Request.Host.Host, app.Configuration["PlaceContext:PublicBaseUrl"]))
+	{
+		// TLS was established on this hop; preserve the public HTTP-to-HTTPS redirect.
+		ctx.Request.Scheme = "http";
+	}
     await next();
 });
 // Internal pod/service calls use HTTP; only the configured public host requires HTTPS.

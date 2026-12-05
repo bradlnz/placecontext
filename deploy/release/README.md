@@ -89,6 +89,8 @@ trusted OAuth clients, image pull credentials, DNS, and any external AI provider
 
 See [Verified TLS for internal data connections](internal-data-tls.md) to
 enforce certificate verification for PostgreSQL, Redis, and artifact storage.
+Use [verified internal HTTP TLS](internal-http-tls.md) for ingress and worker
+connections to the app.
 
 Every release publishes a `PRODUCTION_IMAGE` file containing the immutable multi-architecture GHCR
 digest. Deploy from the verified release bundle:

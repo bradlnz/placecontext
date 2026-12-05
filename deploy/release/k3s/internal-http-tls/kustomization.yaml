@@ -1,0 +1,74 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - placecontext.yaml
+  - production-ingress.yaml
+  - upstream.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: placecontext
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: placecontext
+        namespace: placecontext
+      spec:
+        template:
+          spec:
+            containers:
+              - name: host
+                env:
+                  - name: ASPNETCORE_URLS
+                    value: "https://+:7700"
+                  - name: PlaceContext__InternalHttpTls__Required
+                    value: "true"
+                  - name: Kestrel__Certificates__Default__Path
+                    value: /etc/placecontext/upstream/tls.crt
+                  - name: Kestrel__Certificates__Default__KeyPath
+                    value: /etc/placecontext/upstream/tls.key
+                startupProbe:
+                  httpGet:
+                    scheme: HTTPS
+                readinessProbe:
+                  httpGet:
+                    scheme: HTTPS
+                livenessProbe:
+                  httpGet:
+                    scheme: HTTPS
+                volumeMounts:
+                  - name: upstream-tls
+                    mountPath: /etc/placecontext/upstream
+                    readOnly: true
+            volumes:
+              - name: upstream-tls
+                secret:
+                  secretName: placecontext-upstream-tls
+  - target:
+      kind: Service
+      name: placecontext
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value:
+          placecontext.io/internal-http-tls: required
+      - op: add
+        path: /metadata/annotations/traefik.ingress.kubernetes.io~1service.serversscheme
+        value: https
+      - op: add
+        path: /metadata/annotations/traefik.ingress.kubernetes.io~1service.serverstransport
+        value: placecontext-placecontext-upstream@kubernetescrd
+      - op: replace
+        path: /spec/ports
+        value:
+          - name: https
+            port: 443
+            targetPort: 7700
+  - target:
+      kind: Ingress
+      name: placecontext(-http)?
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/http/paths/0/backend/service/port/number
+        value: 443

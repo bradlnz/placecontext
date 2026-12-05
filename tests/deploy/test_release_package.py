@@ -34,6 +34,8 @@ class ReleasePackageTests(unittest.TestCase):
                 names = bundle.getnames()
                 self.assertFalse(any("local-ai" in name for name in names))
                 self.assertIn("placecontext-deploy/internal-data-tls.md", names)
+                self.assertIn("placecontext-deploy/internal-http-tls.md", names)
+                self.assertIn("placecontext-deploy/k3s/internal-http-tls/kustomization.yaml", names)
                 self.assertIn("placecontext-deploy/pqc/Caddyfile", names)
                 self.assertIn("placecontext-deploy/pqc/README.md", names)
                 self.assertTrue(bundle.getmember("placecontext-deploy/pqc/check-tls.sh").mode & 0o111)

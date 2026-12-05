@@ -8,6 +8,7 @@ HOSTNAME=""
 TLS_SECRET=""
 WAIT=1
 MANAGED_CONTROL_PLANE=0
+INTERNAL_HTTP_TLS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -16,13 +17,15 @@ while [[ $# -gt 0 ]]; do
     --tls-secret) TLS_SECRET="$2"; shift 2 ;;
     --no-wait) WAIT=0; shift ;;
     --managed-control-plane) MANAGED_CONTROL_PLANE=1; shift ;;
+    --internal-http-tls) INTERNAL_HTTP_TLS=1; shift ;;
     -h|--help)
       printf '%s\n' \
         'Usage: install-production.sh --image REGISTRY/IMAGE@sha256:DIGEST --hostname HOST --tls-secret SECRET' \
         '' \
         'Use --managed-control-plane for DOKS, EKS, GKE or AKS; otherwise three visible control-plane nodes are required.' \
         'Requires Ready workers labelled placecontext-pool=shared, Traefik, external PostgreSQL,' \
-        'off-cluster S3, TLS, and the secrets documented in README.md.'
+        'off-cluster S3, TLS, and the secrets documented in README.md.' \
+        'Use --internal-http-tls for HTTPS-only app and worker transport behind Traefik.'
       exit 0 ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -46,6 +49,12 @@ fi
 (( ready == total )) || die "all nodes must be Ready ($ready/$total ready)"
 shared="$(kubectl get nodes -l placecontext-pool=shared --no-headers | wc -l | tr -d ' ')"
 (( shared >= 1 )) || die 'label the shared workload pool placecontext-pool=shared before deploying'
+
+if [[ "$INTERNAL_HTTP_TLS" == 0 ]]; then
+  deployed_tls="$(kubectl -n placecontext get service placecontext --ignore-not-found \
+    -o 'jsonpath={.metadata.labels.placecontext\.io/internal-http-tls}')"
+  [[ "$deployed_tls" != required ]] || die 'this deployment requires --internal-http-tls; refusing to downgrade the app Service'
+fi
 
 kubectl apply -f "$ROOT/k3s/namespaces.yaml" >/dev/null
 for secret in placecontext-db placecontext-portal placecontext-oauth placecontext-dp placecontext-ca placecontext-object-store; do
@@ -71,12 +80,36 @@ done
 [[ "$(secret_value placecontext-object-store force-path-style)" =~ ^(true|false)$ ]] \
   || die 'placecontext-object-store/force-path-style must be true or false'
 
+if [[ "$INTERNAL_HTTP_TLS" == 1 ]]; then
+  for item in placecontext-upstream-tls:tls.crt placecontext-upstream-tls:tls.key placecontext-upstream-ca:ca.crt; do
+    secret="${item%%:*}"
+    key="${item#*:}"
+    [[ -n "$(secret_value "$secret" "$key")" ]] || die "$secret/$key is empty or missing"
+  done
+  kubectl get crd serverstransports.traefik.io >/dev/null 2>&1 \
+    || die 'Traefik ServersTransport CRD is required for --internal-http-tls'
+  kubectl explain serverstransports.spec.rootCAsSecrets --api-version=traefik.io/v1alpha1 >/dev/null 2>&1 \
+    || die 'Traefik ServersTransport must support CA secret verification'
+  temp="$(mktemp -d)"
+  trap 'rm -rf -- "$temp"' EXIT
+  cp "$ROOT/k3s/internal-http-tls/"*.yaml "$temp/"
+  sed -e "s|__IMAGE__|$IMAGE|g" -e 's|__IMAGE_PULL_POLICY__|IfNotPresent|g' \
+    "$ROOT/k3s/placecontext.yaml" > "$temp/placecontext.yaml"
+  sed -e "s|__HOSTNAME__|$HOSTNAME|g" -e "s|__TLS_SECRET__|$TLS_SECRET|g" \
+    "$ROOT/k3s/production-ingress.yaml" > "$temp/production-ingress.yaml"
+  kubectl kustomize "$temp" > "$temp/rendered.yaml"
+fi
+
 kubectl apply -f "$ROOT/k3s/network-policies.yaml" >/dev/null
 kubectl apply -f "$ROOT/k3s/hosted-services.yaml" >/dev/null
-sed -e "s|__IMAGE__|$IMAGE|g" -e 's|__IMAGE_PULL_POLICY__|IfNotPresent|g' \
-  "$ROOT/k3s/placecontext.yaml" | kubectl apply -f - >/dev/null
-sed -e "s|__HOSTNAME__|$HOSTNAME|g" -e "s|__TLS_SECRET__|$TLS_SECRET|g" \
-  "$ROOT/k3s/production-ingress.yaml" | kubectl apply -f - >/dev/null
+if [[ "$INTERNAL_HTTP_TLS" == 1 ]]; then
+  kubectl apply -f "$temp/rendered.yaml" >/dev/null
+else
+  sed -e "s|__IMAGE__|$IMAGE|g" -e 's|__IMAGE_PULL_POLICY__|IfNotPresent|g' \
+    "$ROOT/k3s/placecontext.yaml" | kubectl apply -f - >/dev/null
+  sed -e "s|__HOSTNAME__|$HOSTNAME|g" -e "s|__TLS_SECRET__|$TLS_SECRET|g" \
+    "$ROOT/k3s/production-ingress.yaml" | kubectl apply -f - >/dev/null
+fi
 kubectl -n placecontext set env deployment/placecontext \
   PlaceContext__PublicBaseUrl="https://$HOSTNAME" \
   PLACECONTEXT_HOSTNAME="$HOSTNAME" \

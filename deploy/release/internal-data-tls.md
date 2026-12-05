@@ -41,6 +41,6 @@ customer-supplied outbound traffic.
 
 This profile does **not** secure the ingress-to-host hop, worker HTTP traffic,
 cluster-managed application service connections, or arbitrary job and data
-source connectors. For Kubernetes ingress and worker endpoints, use a
-separate verified TLS or mTLS deployment configuration. This is standard
+source connectors. For Kubernetes ingress and worker endpoints, use
+[verified internal HTTP TLS](internal-http-tls.md). This is standard
 certificate-verified TLS, not a post-quantum transport policy.
