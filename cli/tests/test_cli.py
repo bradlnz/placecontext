@@ -110,7 +110,7 @@ class CliTests(unittest.TestCase):
 		result = self.cli("setup", "--output", destination,
 			answers="invalid\nlocal\nsqlite\n\n0\n65536\n7788\nyes\n")
 		self.assertEqual(result.returncode, 0, result.stderr)
-		self.assertIn("Choose: local, production.", result.stdout)
+		self.assertIn("Choose: local, native, production.", result.stdout)
 		self.assertIn("Choose: bundled-postgresql.", result.stdout)
 		self.assertEqual(result.stdout.count("Enter a port from 1 to 65535."), 2)
 		self.assertEqual(yaml.safe_load(destination.read_text()), {
@@ -118,6 +118,32 @@ class CliTests(unittest.TestCase):
 			"deployment": "local", "database": "bundled-postgresql", "port": 7788,
 		})
 		self.assertNotEqual(self.cli("code", "validate", destination).returncode, 0)
+		self.assertEqual(self.server.requests, [])
+
+	def test_setup_native_shows_review_only_docker_free_plan(self):
+		destination = self.work / "native.yaml"
+		result = self.cli("setup", "--output", destination,
+			answers="native\nbundled-postgresql\n\n80\n7788\nyes\n")
+		self.assertEqual(result.returncode, 0, result.stderr)
+		self.assertIn("Choose: dedicated-postgresql.", result.stdout)
+		self.assertIn("Enter a port from 1024 to 65535.", result.stdout)
+		self.assertIn("placecontext install --native --port 7788 --confirm", result.stdout)
+		self.assertIn("Nothing was installed.", result.stdout)
+		self.assertEqual(yaml.safe_load(destination.read_text()), {
+			"apiVersion": "placecontext.io/v1", "kind": "DeploymentSetupPlan",
+			"deployment": "native", "database": "dedicated-postgresql", "port": 7788,
+		})
+		self.assertEqual(self.server.requests, [])
+
+	def test_install_requires_explicit_native_and_confirmation(self):
+		help_result = self.cli("install", "--help")
+		self.assertEqual(help_result.returncode, 0, help_result.stderr)
+		self.assertIn("placecontext install --native", help_result.stdout)
+		self.assertIn("requires --native", self.cli("install", "--confirm").stderr)
+		result = self.cli("install", "--native", "--install-dir", self.work / "must-not-exist")
+		self.assertNotEqual(result.returncode, 0)
+		self.assertIn("nothing downloaded or installed", result.stderr)
+		self.assertEqual(list(self.work.iterdir()), [self.file])
 		self.assertEqual(self.server.requests, [])
 
 	def test_setup_production_requires_safe_names_and_external_postgresql(self):
