@@ -59,8 +59,11 @@ In a mixed cluster, [configure job placement](src/PlaceContext.Host/Wiki/cluster
 to send container jobs to local or cloud workers independently of where the portal runs.
 [Connected SDK workers](sdks/README.md#run-examples) are separate: they run job code inside your own app.
 
+The [current packaged server](https://github.com/bradlnz/placecontext/releases/latest), including
+a [native install on Linux](deploy/release/native-runtime.md), supports SDK workflow sync
+without a server source checkout. The older v0.1.23 package does not.
+
 Developing from a clone? [Run the host from source](CONTRIBUTING.md#development-setup).
-The packaged v0.1.23 server predates SDK workflow sync; use a current source checkout for the connected-worker walkthrough.
 
 ## Workflow execution
 
