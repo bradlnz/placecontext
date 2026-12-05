@@ -33,6 +33,7 @@ class ReleasePackageTests(unittest.TestCase):
             with tarfile.open(archive) as bundle:
                 names = bundle.getnames()
                 self.assertFalse(any("local-ai" in name for name in names))
+                self.assertIn("placecontext-deploy/internal-data-tls.md", names)
                 self.assertIn("placecontext-deploy/pqc/Caddyfile", names)
                 self.assertIn("placecontext-deploy/pqc/README.md", names)
                 self.assertTrue(bundle.getmember("placecontext-deploy/pqc/check-tls.sh").mode & 0o111)
@@ -73,7 +74,9 @@ class ReleasePackageTests(unittest.TestCase):
             self.assertIn("bash ./install.sh --port 7700", setup.stdout)
             self.assertFalse((destination / "k3s").exists())
 
-            cli.write_text("old CLI; replace on upgrade")
+            old_cli = cli.with_name("old-placecontext")
+            old_cli.write_text("old CLI; replace on upgrade")
+            old_cli.replace(cli)
             upgraded = subprocess.run(options, env=env, capture_output=True, text=True)
             self.assertEqual(upgraded.returncode, 0, upgraded.stdout + upgraded.stderr)
             self.assertEqual(cli.read_bytes(), original)
