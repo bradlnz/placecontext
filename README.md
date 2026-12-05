@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>critical work. connected by context.</strong><br>
-  An open-source data platform and agentic workflow orchestration engine you run on your own infrastructure.
+  An open-source data and agentic workflow platform.
 </p>
 
 [Get started](#get-started) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
