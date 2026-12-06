@@ -9,27 +9,35 @@
   An open-source data and agentic workflow platform.
 </p>
 
-[Quickstart](#quickstart) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
+[Quickstart](#quickstart) · [Data platform](#data-platform) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
 
-Connect data, run application code, and route work through agents or people
-when a decision needs review. PlaceContext records the evidence, decision,
-and outcome in an inspectable run.
+Bring data from databases and event feeds into project SQL tables, shape it with
+typed mappings, and explore it through entities, relationships, and charts. Use
+selected data in workflows that run application code, involve agents, or pause for
+human review. Inspect the evidence, decision, and outcome in the same run.
 
 ## Quickstart
 
 ### Run your first job
 
-With Git and the [.NET 10 SDK version in `global.json`](global.json), run a
-sample C# job locally. No PlaceContext server, Docker, or API key is needed.
+Install PlaceContext locally with Bash on Linux or macOS. This starts a local
+Docker-based environment; you don't need to clone the repo or install .NET.
 
-```sh
-git clone https://github.com/bradlnz/placecontext.git
-cd placecontext
-printf '{}\n' | dotnet run --project sdks/examples/dotnet -- invoke prepare
+```bash
+curl -fsSL https://get.placecontext.io/install.sh | bash
 ```
 
-The job returns `{"customer":"Ada","quantity":2}`. This runs the job locally,
-not an entire workflow.
+Open **http://localhost:7700** after the installer finishes. In the portal, go
+to **Jobs → New job**, choose a Python source job, and enter:
+
+```python
+print('{"message":"Hello from PlaceContext"}')
+```
+
+Save the job and click **Run**. Open the run details to see the JSON output.
+No model account is needed. See the [installer guide](deploy/release/README.md#locallab)
+for prerequisites, or the [native Linux guide](deploy/release/native-runtime.md)
+for the Docker-free path.
 
 ### Run a complete workflow
 
@@ -37,6 +45,15 @@ not an entire workflow.
 Start with the public NuGet package, connect it to a disposable PlaceContext
 instance, and run both approval outcomes. Inspect the check results, decision,
 and branch in the portal. No model account is needed.
+
+## Data platform
+
+- **Connect and prepare:** select source fields, set record keys, and hold invalid records out of workflow intake.
+- **Shape and explore:** build project tables, map workflow outputs to typed columns, and browse entities, relationships, and SQL charts.
+- **Use data in workflows:** query selected project data and pass the result to a job, agent, or reviewer.
+
+See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
+[data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.
 
 ## What you can build
 
