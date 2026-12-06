@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Domain.ValueObjects;
+using ProjectJobRunStatus = PlaceContext.Domain.Entities.JobRunStatus;
 using PlaceContext.Host.Components.Pages;
 using PlaceContext.Host.Components.ViewModels;
 
@@ -20,13 +21,22 @@ public sealed partial class BuildChatTests
 		var active = Guid.NewGuid();
 		var retained = Guid.NewGuid();
 		var workflow = Guid.NewGuid();
+		var job = Guid.NewGuid();
+		var safety = Guid.NewGuid();
+		var queued = Guid.NewGuid();
+		var now = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
 		var dispatcher = new ToolDispatcher(f.ProjectId)
 		{
 			Activity =
 			[
-				new(review, workflow, "Review report", ChainRunStatus.AwaitingInput, DateTimeOffset.UtcNow, "Ready to publish?"),
+				new(review, workflow, "Review report", ChainRunStatus.AwaitingInput, now, "Ready to publish?", now.AddMinutes(5)),
 				new(active, workflow, "Build report", ChainRunStatus.Running, DateTimeOffset.UtcNow),
 				new(retained, null, "Archived workflow", ChainRunStatus.Running, DateTimeOffset.UtcNow)
+			],
+			JobActivity =
+			[
+				new(safety, job, "Paused container", ProjectJobRunStatus.Running, now, now.AddMinutes(8)),
+				new(queued, job, "Queued calculation", ProjectJobRunStatus.Queued, now, null)
 			]
 		};
 		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
@@ -37,7 +47,15 @@ public sealed partial class BuildChatTests
 		Assert.Contains("Needs your attention", html);
 		Assert.Contains("Ready to publish?", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{review}", html);
-		Assert.Contains("In progress", html);
+		Assert.Contains("Action Board", html);
+		Assert.Contains("Active workflows", html);
+		Assert.Contains("Active jobs", html);
+		Assert.Contains("Queued calculation", html);
+		Assert.Contains("07 Dec, 00:05 UTC", html);
+		Assert.Contains("07 Dec, 00:08 UTC", html);
+		Assert.Contains("Review execution: Paused container", html);
+		Assert.Contains($"/project/{f.ProjectId}/jobs?job={job}&amp;tab=runs&amp;run={safety}", html);
+		Assert.Contains($"/project/{f.ProjectId}/jobs?job={job}&amp;tab=runs&amp;run={queued}", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{active}", html);
 		Assert.Contains($"/project/{f.ProjectId}/dashboard/runs/{retained}", html);
 		Assert.False(vm.HasSelectedModel);
@@ -46,6 +64,12 @@ public sealed partial class BuildChatTests
 		f.Permissions.Denied = Permission.ChainsManage;
 		await renderer.Dispatcher.InvokeAsync(() => vm.RefreshWorkflowActivityAsync());
 		Assert.Null(vm.WorkflowActivity);
+		Assert.Equal(2, vm.DashboardJobActivity!.Count);
+
+		f.Permissions.Denied = Permission.JobsView;
+		await renderer.Dispatcher.InvokeAsync(() => vm.RefreshWorkflowActivityAsync());
+		Assert.Null(vm.DashboardJobActivity);
+		Assert.NotNull(vm.WorkflowActivity);
 	}
 	[Theory]
 	[InlineData(true)]

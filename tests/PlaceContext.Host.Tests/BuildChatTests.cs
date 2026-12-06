@@ -3067,6 +3067,7 @@ public sealed partial class BuildChatTests
         public int Commands;
         public ChainRunView? Run;
 		public IReadOnlyList<WorkflowActivityView> Activity = [];
+		public IReadOnlyList<DashboardJobActivityView> JobActivity = [];
         public JobChainView? Workflow;
         public JobRunDetailView? JobRun;
         public IReadOnlyList<JobView> Jobs = [];
@@ -3112,6 +3113,7 @@ public sealed partial class BuildChatTests
                 ListSourceQueuesQuery queues when queues.ProjectId == projectId => Array.Empty<ChainQueueDefinition>(),
                 ListChainRunsQuery => Array.Empty<ChainRunView>(),
 				ListWorkflowActivityQuery activity when activity.ProjectId == projectId => Activity,
+				ListDashboardJobActivityQuery jobs when jobs.ProjectId == projectId => JobActivity,
                 GetChainRunQuery => Run!,
                 GetJobRunQuery => JobRun!,
                 ListRunArtifactsQuery artifactQuery => Artifacts.Where(a => a.RunId == artifactQuery.RunId).ToArray(),

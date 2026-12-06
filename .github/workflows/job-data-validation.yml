@@ -64,6 +64,17 @@ jobs:
             --configuration Release --no-restore \
             --filter "FullyQualifiedName~WorkflowReadinessTests|FullyQualifiedName~Updating_a_workflow_rejects_stale_editor_revisions|FullyQualifiedName~Workflow_domain_keeps_its_loaded_revision_across_mutations"
 
+      - name: Verify Action Board permissions, data and dashboard
+        run: |
+          dotnet test tests/PlaceContext.Application.Tests/PlaceContext.Application.Tests.csproj \
+            --configuration Release --no-restore \
+            --filter "FullyQualifiedName~WorkflowActivityTests|FullyQualifiedName~DashboardJobActivityTests"
+          dotnet test tests/PlaceContext.Infrastructure.Tests/PlaceContext.Infrastructure.Tests.csproj \
+            --configuration Release --no-restore --filter FullyQualifiedName~DashboardJobActivityPostgresTests
+          dotnet test tests/PlaceContext.Host.Tests/PlaceContext.Host.Tests.csproj \
+            --configuration Release --no-restore \
+            --filter "FullyQualifiedName~Dashboard_links_to_current_project_responses_and_running_work_without_a_model|FullyQualifiedName~JobsPaneStateTests"
+
       - name: Run SDK nested workflow sync checks
         run: |
           dotnet test tests/PlaceContext.Application.Tests/PlaceContext.Application.Tests.csproj \

@@ -466,7 +466,7 @@ public sealed partial class JobsViewModel
     public void CloseEditor()
     {
         ResetPaneState();
-        var uri = _navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["job"] = null, ["tab"] = null });
+        var uri = _navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["job"] = null, ["tab"] = null, ["run"] = null });
         if (uri != _navigation.Uri)
         {
             _navigation.NavigateTo(uri, replace: true);

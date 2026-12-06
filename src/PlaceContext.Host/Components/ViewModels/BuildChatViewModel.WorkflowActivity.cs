@@ -7,42 +7,66 @@ public sealed partial class BuildChatViewModel
 {
 	private Guid _workflowActivityProject;
 	private IReadOnlyList<WorkflowActivityView>? _workflowActivity;
+	private IReadOnlyList<DashboardJobActivityView>? _dashboardJobActivity;
 	private bool _workflowActivityRefreshing;
 
 	public IReadOnlyList<WorkflowActivityView>? WorkflowActivity
 		=> _workflowActivityProject == Conversation.ProjectId ? _workflowActivity : null;
 
+	public IReadOnlyList<DashboardJobActivityView>? DashboardJobActivity
+		=> _workflowActivityProject == Conversation.ProjectId ? _dashboardJobActivity : null;
+
 	public async Task RefreshWorkflowActivityAsync(CancellationToken ct = default)
 	{
 		var projectId = Conversation.ProjectId;
-		if (projectId == Guid.Empty || Loading || ChatOpen || _workflowActivityRefreshing) return;
+		if (projectId == Guid.Empty || Loading || ChatOpen || _workflowActivityRefreshing)
+			return;
+
 		_workflowActivityRefreshing = true;
 		try
 		{
-			var activity = await permissions.HasAsync(Permission.ChainsManage, ct)
-				? await service.ListWorkflowActivityAsync(projectId, ct) : null;
+			// Use the scoped dispatcher sequentially: its EF context is not thread safe.
+			var workflows = await ReadBoardRowsAsync(Permission.ChainsManage,
+				service.ListWorkflowActivityAsync, projectId, ct);
+			var jobs = await ReadBoardRowsAsync(Permission.JobsView,
+				service.ListDashboardJobActivityAsync, projectId, ct);
 			if (Conversation.ProjectId == projectId && !ct.IsCancellationRequested)
-				SetWorkflowActivity(projectId, activity);
+				SetWorkflowActivity(projectId, workflows, jobs);
 		}
 		catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-		catch (Exception)
-		{
-			// A failed or no-longer-authorized read must never leave approval details visible.
-			if (Conversation.ProjectId == projectId) SetWorkflowActivity(projectId, null);
-		}
 		finally
 		{
 			_workflowActivityRefreshing = false;
 		}
 	}
 
-	private void SetWorkflowActivity(Guid projectId, IReadOnlyList<WorkflowActivityView>? activity)
+	private async Task<IReadOnlyList<T>?> ReadBoardRowsAsync<T>(string permission,
+		Func<Guid, CancellationToken, Task<IReadOnlyList<T>>> read, Guid projectId, CancellationToken ct)
 	{
-		if (_workflowActivityProject == projectId && (ReferenceEquals(_workflowActivity, activity)
-			|| _workflowActivity is not null && activity is not null && _workflowActivity.SequenceEqual(activity)))
+		try
+		{
+			return await permissions.HasAsync(permission, ct) ? await read(projectId, ct) : null;
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			// Drop rows from a failed or no-longer-authorized source; do not hide the other source.
+			return null;
+		}
+	}
+
+	private void SetWorkflowActivity(Guid projectId, IReadOnlyList<WorkflowActivityView>? activity,
+		IReadOnlyList<DashboardJobActivityView>? jobs)
+	{
+		if (_workflowActivityProject == projectId && SameActivity(_workflowActivity, activity)
+			&& SameActivity(_dashboardJobActivity, jobs))
 			return;
+
 		_workflowActivityProject = projectId;
 		_workflowActivity = activity;
+		_dashboardJobActivity = jobs;
 		NotifyStateChanged();
 	}
+
+	private static bool SameActivity<T>(IReadOnlyList<T>? oldRows, IReadOnlyList<T>? newRows)
+		=> ReferenceEquals(oldRows, newRows) || oldRows is not null && newRows is not null && oldRows.SequenceEqual(newRows);
 }

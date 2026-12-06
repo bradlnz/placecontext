@@ -13,6 +13,7 @@ public static class PageRoutes
     public static string WebhookIngestionWiki => WikiArticle("webhook-ingestion");
 
     public static string ProjectJobs(Guid projectId) => $"/project/{projectId}/jobs";
+	public static string JobRun(Guid projectId, Guid jobId, Guid runId) => $"{ProjectJobs(projectId)}?job={jobId}&tab=runs&run={runId}";
     public static string ProjectWorkflows(Guid projectId) => $"/project/{projectId}/workflows";
 	public static string WorkflowRun(Guid projectId, Guid workflowId, Guid runId) =>
 		$"{ProjectWorkflows(projectId)}/{workflowId}/runs/{runId}";

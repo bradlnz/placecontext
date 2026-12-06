@@ -303,6 +303,9 @@ public sealed class PlaceContextService
     public Task<IReadOnlyList<ChainRunReportView>> ListRecentChainRunsAsync(int take = 24, CancellationToken ct = default)
         => _dispatcher.Query(new ListRecentChainRunsQuery(take), ct);
 
+	public Task<IReadOnlyList<DashboardJobActivityView>> ListDashboardJobActivityAsync(Guid projectId, CancellationToken ct = default)
+		=> _dispatcher.Query(new ListDashboardJobActivityQuery(projectId), ct);
+
 	public Task<IReadOnlyList<WorkflowActivityView>> ListWorkflowActivityAsync(Guid projectId, CancellationToken ct = default)
 		=> _dispatcher.Query(new ListWorkflowActivityQuery(projectId), ct);
 

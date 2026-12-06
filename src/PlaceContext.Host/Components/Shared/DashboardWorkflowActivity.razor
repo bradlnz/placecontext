@@ -1,53 +1,112 @@
+@using System.Globalization
 @using PlaceContext.Application.Dtos
 @using PlaceContext.Domain.ValueObjects
 
-<div class="dashboard-workflow-activity" aria-label="Workflow activity">
+<div class="dashboard-workflow-activity" aria-label="Action Board">
+	<header class="board-heading">
+		<h2>Action Board</h2>
+		<p>See what needs a decision and what’s still moving in this project.</p>
+	</header>
+
 	<section aria-label="Needs your attention">
-		<h2>Needs your attention</h2>
-		@if (!Runs.Any(run => run.Status == ChainRunStatus.AwaitingInput))
+		<h3><AppIcon Kind="human" /> Needs your attention</h3>
+		@if (!WorkflowApprovals.Any() && !JobApprovals.Any())
 		{
-			<p>No pending responses in the recent runs checked.</p>
+			<p>No actionable approvals in the recent runs checked.</p>
 		}
 		else
 		{
 			<ul>
-				@foreach (var run in Runs.Where(run => run.Status == ChainRunStatus.AwaitingInput))
+				@foreach (var run in WorkflowApprovals)
 				{
 					<li @key="run.RunId">
-						<div><strong>@run.WorkflowName</strong><p>@run.Question</p></div>
+						<div><strong>@run.WorkflowName</strong><p>Workflow · @run.Question</p>@Deadline(run.ResponseDeadline)</div>
 						<a class="dcbtn primary" href="@RunHref(run)" aria-label="@($"Review and respond: {run.WorkflowName}")">Review and respond</a>
+					</li>
+				}
+				@foreach (var job in JobApprovals)
+				{
+					<li @key="job.RunId">
+						<div><strong>@job.JobName</strong><p>Job · Execution safety approval</p>@Deadline(job.ApprovalDeadline)</div>
+						<a class="dcbtn primary" href="@JobHref(job)" aria-label="@($"Review execution: {job.JobName}")">Review execution</a>
 					</li>
 				}
 			</ul>
 		}
 	</section>
 
-	<section aria-label="In progress">
-		<h2>In progress</h2>
-		@if (!Runs.Any(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting))
+	<div class="board-active">
+		@if (Runs is not null)
 		{
-			<p>No workflow runs in progress.</p>
-		}
-		else
-		{
-			<ul>
-				@foreach (var run in Runs.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting))
+			<section aria-label="Active workflows">
+				<h3><AppIcon Kind="workflow" /> Active workflows</h3>
+				@if (!ActiveWorkflows.Any())
 				{
-					<li @key="run.RunId">
-						<div><strong>@run.WorkflowName</strong><p>@run.Status</p></div>
-						<a class="dcbtn" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run</a>
-					</li>
+					<p>No workflow runs in progress.</p>
 				}
-			</ul>
+				else
+				{
+					<ul>
+						@foreach (var run in ActiveWorkflows)
+						{
+							<li @key="run.RunId">
+								<div><strong>@run.WorkflowName</strong><p class="run-status">@run.Status</p></div>
+								<a class="dcbtn" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run</a>
+							</li>
+						}
+					</ul>
+				}
+				<a class="board-footer" href="@PageRoutes.ProjectWorkflows(ProjectId)">All workflows</a>
+			</section>
 		}
-	</section>
+		@if (Jobs is not null)
+		{
+			<section aria-label="Active jobs">
+				<h3><AppIcon Kind="clock" /> Active jobs</h3>
+				@if (!ActiveJobs.Any())
+				{
+					<p>No queued or running jobs.</p>
+				}
+				else
+				{
+					<ul>
+						@foreach (var job in ActiveJobs)
+						{
+							<li @key="job.RunId">
+								<div><strong>@job.JobName</strong><p class="run-status">@job.Status</p></div>
+								<a class="dcbtn" href="@JobHref(job)" aria-label="@($"View job run: {job.JobName}")">View run</a>
+							</li>
+						}
+					</ul>
+				}
+				<a class="board-footer" href="@PageRoutes.ProjectJobs(ProjectId)">All jobs</a>
+			</section>
+		}
+	</div>
 </div>
 
 @code {
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
-	[Parameter, EditorRequired] public IReadOnlyList<WorkflowActivityView> Runs { get; set; } = [];
+	[Parameter] public IReadOnlyList<WorkflowActivityView>? Runs { get; set; }
+	[Parameter] public IReadOnlyList<DashboardJobActivityView>? Jobs { get; set; }
+
+	private IEnumerable<WorkflowActivityView> WorkflowApprovals => (Runs ?? [])
+		.Where(run => run.Status == ChainRunStatus.AwaitingInput)
+		.OrderBy(run => run.ResponseDeadline ?? DateTimeOffset.MaxValue);
+	private IEnumerable<WorkflowActivityView> ActiveWorkflows => (Runs ?? [])
+		.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting);
+	private IEnumerable<DashboardJobActivityView> JobApprovals => (Jobs ?? []).Where(job => job.ApprovalDeadline is not null);
+	private IEnumerable<DashboardJobActivityView> ActiveJobs => (Jobs ?? []).Where(job => job.ApprovalDeadline is null);
 
 	private string RunHref(WorkflowActivityView run) => run.WorkflowId is { } workflowId
 		? PageRoutes.WorkflowRun(ProjectId, workflowId, run.RunId)
 		: PageRoutes.DashboardRun(ProjectId, run.RunId);
+	private string JobHref(DashboardJobActivityView job) => PageRoutes.JobRun(ProjectId, job.JobId, job.RunId);
+
+	private static RenderFragment Deadline(DateTimeOffset? candidate) => @<text>
+		@if (candidate is { } deadline)
+		{
+			<p>Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
+		}
+	</text>;
 }

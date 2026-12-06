@@ -50,3 +50,42 @@ li > div {
 	overflow-wrap: anywhere;
 	font-size: 13px;
 }
+
+.board-heading h2 {
+	margin: 0 0 3px;
+	font-size: 16px;
+}
+
+h3 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 8px;
+	font-size: 13px;
+}
+
+.board-active {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+	gap: 12px;
+}
+
+.run-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.run-status::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.board-footer {
+	display: inline-block;
+	margin-top: 9px;
+	font-size: 12px;
+}

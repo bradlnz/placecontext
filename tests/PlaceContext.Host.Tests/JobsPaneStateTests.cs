@@ -40,6 +40,23 @@ public sealed class JobsPaneStateTests
         vm.DetachEvents();
     }
 
+	[Fact]
+	public async Task Board_deep_link_rejects_a_run_for_another_job_before_reading_artifacts()
+	{
+		var dispatcher = new DelayedDispatcher();
+		var vm = new JobsViewModel(new PlaceContextService(dispatcher, null!, null!, null!),
+			new OperationCenter(null!, default), null!, new Navigation(), submissions: new UnusedQueue());
+		var otherRun = new JobRunDetailView(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Succeeded",
+			DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [], null, new("code", "python", null, null, null, 1, 1, false));
+		dispatcher.Detail.SetResult(otherRun);
+
+		await vm.OpenRunDetailAsync(otherRun.Id, expectedJobId: Guid.NewGuid());
+
+		Assert.Null(vm.RunDetail);
+		Assert.Equal(0, dispatcher.ArtifactReads);
+		vm.DetachEvents();
+	}
+
     [Fact]
     public void Closing_editor_removes_the_deep_link_and_leaving_clears_transient_panes()
     {
@@ -63,6 +80,7 @@ public sealed class JobsPaneStateTests
 
     private sealed class DelayedDispatcher : IDispatcher
     {
+		public int ArtifactReads { get; private set; }
         public TaskCompletionSource<JobRunDetailView?> Detail { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<T> Send<T>(ICommand<T> command, CancellationToken ct = default) => throw new NotSupportedException();
         public async Task<T> Query<T>(IQuery<T> query, CancellationToken ct = default)
@@ -73,6 +91,7 @@ public sealed class JobsPaneStateTests
             }
             if (typeof(T) == typeof(IReadOnlyList<RunArtifactLinkView>))
             {
+				ArtifactReads++;
                 return (T)(object)Array.Empty<RunArtifactLinkView>();
             }
             throw new NotSupportedException();
