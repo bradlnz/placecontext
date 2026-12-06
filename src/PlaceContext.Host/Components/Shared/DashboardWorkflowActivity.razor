@@ -1,89 +1,119 @@
 @using System.Globalization
 @using PlaceContext.Application.Dtos
 @using PlaceContext.Domain.ValueObjects
+@using DashboardJobStatus = PlaceContext.Domain.Entities.JobRunStatus
 
-<div class="dashboard-workflow-activity" aria-label="Action Board">
+<section class="dashboard-workflow-activity" aria-label="Action Board">
 	<header class="board-heading">
 		<h2>Action Board</h2>
-		<p>See what needs a decision and what’s still moving in this project.</p>
+		<p>Review pending decisions and see what’s running in this project.</p>
 	</header>
 
-	<section aria-label="Needs your attention">
-		<h3><AppIcon Kind="human" /> Needs your attention</h3>
-		@if (!WorkflowApprovals.Any() && !JobApprovals.Any())
-		{
-			<p>No actionable approvals in the recent runs checked.</p>
-		}
-		else
-		{
-			<ul>
-				@foreach (var run in WorkflowApprovals)
-				{
-					<li @key="run.RunId">
-						<div><strong>@run.WorkflowName</strong><p>Workflow · @run.Question</p>@Deadline(run.ResponseDeadline)</div>
-						<a class="dcbtn primary" href="@RunHref(run)" aria-label="@($"Review and respond: {run.WorkflowName}")">Review and respond</a>
-					</li>
-				}
-				@foreach (var job in JobApprovals)
-				{
-					<li @key="job.RunId">
-						<div><strong>@job.JobName</strong><p>Job · Execution safety approval</p>@Deadline(job.ApprovalDeadline)</div>
-						<a class="dcbtn primary" href="@JobHref(job)" aria-label="@($"Review execution: {job.JobName}")">Review execution</a>
-					</li>
-				}
-			</ul>
-		}
-	</section>
+	<div class="board-grid">
+		<section class="board-panel board-attention" aria-label="Needs your attention">
+			<header class="board-panel-heading">
+				<span class="board-icon"><AppIcon Kind="human" /></span>
+				<h3>Needs your attention</h3>
+			</header>
+			@if (!WorkflowApprovals.Any() && !JobApprovals.Any())
+			{
+				<div class="board-empty">
+					<strong>No reviews to show</strong>
+					<p>No approvals found in recent runs.</p>
+				</div>
+			}
+			else
+			{
+				<ul>
+					@foreach (var run in WorkflowApprovals)
+					{
+						<li class="board-row" @key="run.RunId">
+							<div class="board-row-content">
+								<p class="board-kind">Workflow decision</p>
+								<strong>@run.WorkflowName</strong>
+								<p>@run.Question</p>
+								@Deadline(run.ResponseDeadline)
+							</div>
+							<a class="board-link board-review" href="@RunHref(run)" aria-label="@($"Review and respond: {run.WorkflowName}")">Review and respond <AppIcon Kind="arrow-right" /></a>
+						</li>
+					}
+					@foreach (var job in JobApprovals)
+					{
+						<li class="board-row" @key="job.RunId">
+							<div class="board-row-content">
+								<p class="board-kind">Execution safety approval</p>
+								<strong>@job.JobName</strong>
+								@Deadline(job.ApprovalDeadline)
+							</div>
+							<a class="board-link board-review" href="@JobHref(job)" aria-label="@($"Review execution: {job.JobName}")">Review execution <AppIcon Kind="arrow-right" /></a>
+						</li>
+					}
+				</ul>
+			}
+		</section>
 
-	<div class="board-active">
-		@if (Runs is not null)
-		{
-			<section aria-label="Active workflows">
-				<h3><AppIcon Kind="workflow" /> Active workflows</h3>
-				@if (!ActiveWorkflows.Any())
-				{
-					<p>No workflow runs in progress.</p>
-				}
-				else
-				{
-					<ul>
-						@foreach (var run in ActiveWorkflows)
-						{
-							<li @key="run.RunId">
-								<div><strong>@run.WorkflowName</strong><p class="run-status">@run.Status</p></div>
-								<a class="dcbtn" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run</a>
-							</li>
-						}
-					</ul>
-				}
-				<a class="board-footer" href="@PageRoutes.ProjectWorkflows(ProjectId)">All workflows</a>
-			</section>
-		}
-		@if (Jobs is not null)
-		{
-			<section aria-label="Active jobs">
-				<h3><AppIcon Kind="clock" /> Active jobs</h3>
-				@if (!ActiveJobs.Any())
-				{
-					<p>No queued or running jobs.</p>
-				}
-				else
-				{
-					<ul>
-						@foreach (var job in ActiveJobs)
-						{
-							<li @key="job.RunId">
-								<div><strong>@job.JobName</strong><p class="run-status">@job.Status</p></div>
-								<a class="dcbtn" href="@JobHref(job)" aria-label="@($"View job run: {job.JobName}")">View run</a>
-							</li>
-						}
-					</ul>
-				}
-				<a class="board-footer" href="@PageRoutes.ProjectJobs(ProjectId)">All jobs</a>
-			</section>
-		}
+		<div class="board-active">
+			@if (Runs is not null)
+			{
+				<section class="board-panel" aria-label="Active workflows">
+					<header class="board-panel-heading">
+						<span class="board-icon"><AppIcon Kind="workflow" /></span>
+						<h3>Active workflows</h3>
+						<a class="board-link board-section-link" href="@PageRoutes.ProjectWorkflows(ProjectId)">All workflows <AppIcon Kind="arrow-right" /></a>
+					</header>
+					@if (!ActiveWorkflows.Any())
+					{
+						<p class="board-empty">No workflow runs in progress.</p>
+					}
+					else
+					{
+						<ul>
+							@foreach (var run in ActiveWorkflows)
+							{
+								<li class="board-row" @key="run.RunId">
+									<div class="board-row-content">
+										<strong>@run.WorkflowName</strong>
+										<span class="run-status @(run.Status == ChainRunStatus.Running ? "is-running" : "")">@run.Status</span>
+									</div>
+									<a class="board-link" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run <AppIcon Kind="arrow-right" /></a>
+								</li>
+							}
+						</ul>
+					}
+				</section>
+			}
+			@if (Jobs is not null)
+			{
+				<section class="board-panel" aria-label="Active jobs">
+					<header class="board-panel-heading">
+						<span class="board-icon"><AppIcon Kind="clock" /></span>
+						<h3>Active jobs</h3>
+						<a class="board-link board-section-link" href="@PageRoutes.ProjectJobs(ProjectId)">All jobs <AppIcon Kind="arrow-right" /></a>
+					</header>
+					@if (!ActiveJobs.Any())
+					{
+						<p class="board-empty">No queued or running jobs.</p>
+					}
+					else
+					{
+						<ul>
+							@foreach (var job in ActiveJobs)
+							{
+								<li class="board-row" @key="job.RunId">
+									<div class="board-row-content">
+										<strong>@job.JobName</strong>
+										<span class="run-status @(job.Status == DashboardJobStatus.Running ? "is-running" : "")">@job.Status</span>
+									</div>
+									<a class="board-link" href="@JobHref(job)" aria-label="@($"View job run: {job.JobName}")">View run <AppIcon Kind="arrow-right" /></a>
+								</li>
+							}
+						</ul>
+					}
+				</section>
+			}
+		</div>
 	</div>
-</div>
+</section>
 
 @code {
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
@@ -106,7 +136,7 @@
 	private static RenderFragment Deadline(DateTimeOffset? candidate) => @<text>
 		@if (candidate is { } deadline)
 		{
-			<p>Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
+			<p class="board-deadline">Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
 		}
 	</text>;
 }

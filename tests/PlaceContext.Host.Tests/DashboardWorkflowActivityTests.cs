@@ -45,6 +45,11 @@ public sealed partial class BuildChatTests
 		var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BuildChat>(
 			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
 		Assert.Contains("Needs your attention", html);
+		Assert.True(html.IndexOf("Needs your attention", StringComparison.Ordinal) < html.IndexOf("Active workflows", StringComparison.Ordinal));
+		Assert.True(html.IndexOf("Active jobs", StringComparison.Ordinal) < html.IndexOf("Project activity", StringComparison.Ordinal));
+		Assert.Contains("Workflow decision", html);
+		Assert.Contains("run-status is-running", html);
+		Assert.DoesNotContain("No reviews to show", html);
 		Assert.Contains("Ready to publish?", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{review}", html);
 		Assert.Contains("Action Board", html);
@@ -71,6 +76,24 @@ public sealed partial class BuildChatTests
 		Assert.Null(vm.DashboardJobActivity);
 		Assert.NotNull(vm.WorkflowActivity);
 	}
+	[Fact]
+	public async Task Dashboard_distinguishes_recent_review_empty_state_from_an_unavailable_jobs_panel()
+	{
+		await using var f = new Fixture();
+		f.Permissions.Denied = Permission.JobsView;
+		var dispatcher = new ToolDispatcher(f.ProjectId) { Activity = [] };
+		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
+		await using var provider = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BuildChat>(
+			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
+
+		Assert.Contains("No approvals found in recent runs.", html);
+		Assert.Contains("No workflow runs in progress.", html);
+		Assert.DoesNotContain("Active jobs", html);
+		Assert.Equal(0, dispatcher.Commands);
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
