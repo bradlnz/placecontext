@@ -63,6 +63,15 @@ download or install. The cluster installation remains a separate path.
 
 ### Plan your deployment interactively
 
+In a terminal, use the arrow keys (or the option number) to choose, then Enter
+to continue. Press Ctrl+C to cancel. The wizard previews the YAML and gives
+you copyable next steps without applying the plan. When saving a plan, the
+default is **No**.
+
+Use `placecontext setup --plain` for line-by-line prompts in a terminal.
+Piped input and redirected output use that mode automatically. Set
+`NO_COLOR=1` to disable colour without switching modes.
+
 Run `placecontext setup` to choose a local cluster, native Linux evaluation,
 or production Kubernetes. The local cluster uses bundled PostgreSQL, native
 mode requires a dedicated PostgreSQL instance, and production requires external

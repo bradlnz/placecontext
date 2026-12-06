@@ -14,7 +14,7 @@ import (
 )
 
 const usage = `Usage: placecontext [--endpoint ORIGIN] COMMAND
-  setup [--output FILE]
+  setup [--output FILE] [--plain]
   install --native [--version vX.Y.Z] [--install-dir DIR] [--port PORT] --confirm
   deployment status
   project export --project UUID [--output FILE]

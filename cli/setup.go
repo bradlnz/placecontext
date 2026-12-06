@@ -13,7 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const setupUsage = "Usage: placecontext setup [--output FILE]\n"
+const setupUsage = "Usage: placecontext setup [--output FILE] [--plain]\n"
 
 var (
 	errSetupCancelled = errors.New("setup cancelled")
@@ -38,12 +38,14 @@ type setupKubernetes struct {
 type setupPrompter struct {
 	input  *bufio.Scanner
 	output io.Writer
+	ui     *setupTerminal
 }
 
 func runSetup(args []string, input io.Reader, output io.Writer) error {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	destination := flags.String("output", "", "new YAML plan file")
+	plain := flags.Bool("plain", false, "use line-by-line prompts")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		_, err = fmt.Fprint(output, setupUsage)
 		return err
@@ -51,8 +53,17 @@ func runSetup(args []string, input io.Reader, output io.Writer) error {
 		return errors.New("invalid setup arguments; see placecontext setup --help")
 	}
 
-	prompt := setupPrompter{bufio.NewScanner(input), output}
-	if _, err := fmt.Fprintln(output, "PlaceContext setup guide (plan only). Type 'cancel' at any prompt."); err != nil {
+	prompt := setupPrompter{input: bufio.NewScanner(input), output: output}
+	if !*plain {
+		prompt.ui = newSetupTerminal(input, output)
+	}
+	var err error
+	if prompt.ui != nil {
+		err = prompt.ui.header("PlaceContext setup", "Plan a deployment without installing anything.")
+	} else {
+		_, err = fmt.Fprintln(output, "PlaceContext setup guide (plan only). Type 'cancel' at any prompt.")
+	}
+	if err != nil {
 		return err
 	}
 	if err := prompt.plan(*destination); errors.Is(err, errSetupCancelled) {
@@ -116,7 +127,12 @@ func (p setupPrompter) plan(destination string) error {
 	if err != nil {
 		return errors.New("could not serialize the deployment setup plan")
 	}
-	if _, err := fmt.Fprintf(p.output, "\nDeployment plan (not applied):\n%s\n%s\n", data, plan.nextSteps()); err != nil {
+	if p.ui != nil {
+		err = p.ui.preview(data, plan.nextSteps())
+	} else {
+		_, err = fmt.Fprintf(p.output, "\nDeployment plan (not applied):\n%s\n%s\n", data, plan.nextSteps())
+	}
+	if err != nil {
 		return err
 	}
 	if destination == "" {
@@ -168,6 +184,9 @@ func (plan setupPlan) nextSteps() string {
 
 func (p setupPrompter) choice(question, fallback string, alternatives ...string) (string, error) {
 	options := append([]string{fallback}, alternatives...)
+	if p.ui != nil {
+		return p.ui.choose(question, options)
+	}
 	return p.ask(question, fallback, func(input string) bool {
 		for _, option := range options {
 			if input == option {
@@ -179,6 +198,12 @@ func (p setupPrompter) choice(question, fallback string, alternatives ...string)
 }
 
 func (p setupPrompter) ask(question, fallback string, valid func(string) bool, warning string) (string, error) {
+	if p.ui != nil {
+		if err := p.ui.section(question); err != nil {
+			return "", err
+		}
+		question = "Value"
+	}
 	for {
 		label := question
 		if fallback != "" {
