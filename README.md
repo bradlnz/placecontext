@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/placecontext-brand.svg" width="640" alt="PlaceContext logo and wordmark">
+  <img src="docs/images/placecontext-context-logo.svg" width="144" height="144" alt="PlaceContext Context logo">
 </p>
 
 <h1 align="center">PlaceContext</h1>
@@ -9,11 +9,44 @@
   An open-source data and agentic workflow platform.
 </p>
 
-[Get started](#get-started) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases) · [Website](https://placecontext.io)
+[Quickstart](#quickstart) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
 
-Define jobs in your application or build workflows in the portal. Connect your
-data, route on results, and add agent review or human approval when a decision
-needs it. Each run records the evidence, decision, and outcome.
+Connect data, run application code, and route work through agents or people
+when a decision needs review. PlaceContext records the evidence, decision,
+and outcome in an inspectable run.
+
+## Quickstart
+
+### Run your first job
+
+With Git and the [.NET 10 SDK version in `global.json`](global.json), run a
+sample C# job locally. No PlaceContext server, Docker, or API key is needed.
+
+```sh
+git clone https://github.com/bradlnz/placecontext.git
+cd placecontext
+printf '{}\n' | dotnet run --project sdks/examples/dotnet -- invoke prepare
+```
+
+The job returns `{"customer":"Ada","quantity":2}`. This runs the job locally,
+not an entire workflow.
+
+### Run a complete workflow
+
+[Try the .NET release approval walkthrough](sdks/examples/dotnet-release-approval.md).
+Start with the public NuGet package, connect it to a disposable PlaceContext
+instance, and run both approval outcomes. Inspect the check results, decision,
+and branch in the portal. No model account is needed.
+
+## What you can build
+
+| If you need to… | Use PlaceContext to… |
+| --- | --- |
+| Turn source data into a decision | Query project data with SQL, map the fields a step needs, and branch on the result. |
+| Keep workflow logic in your app | Define jobs, workflows, and intake queues with an SDK. Run code in a connected worker or run isolated container jobs on Kubernetes. |
+| Put review at the right step | Add an agent or pause for a human decision. Inspect the inputs and result in the run. |
+| Start work from more than one place | Trigger workflows manually, on a schedule, through a webhook, or from a configured intake queue. |
+| Find out what happened | Open the timeline, logs, outputs, and artifacts to see what ran and what was skipped. |
 
 ## Quick look
 
@@ -28,13 +61,6 @@ in a queryable table.
 | [![SQL query and mapped order result](docs/images/quick-look-query-data.png)](docs/images/quick-look-query-data.png) | [![Workflow waiting for human approval](docs/images/quick-look-review-approve.png)](docs/images/quick-look-review-approve.png) | [![Completed workflow and structured output](docs/images/quick-look-inspect-run.png)](docs/images/quick-look-inspect-run.png) |
 
 The stills show the .NET sample in the current UI. Select one to see it at full size.
-
-## Get started
-
-Try one release approval workflow two ways:
-
-- [Run the C# job locally](sdks/examples/dotnet-release-approval.md#run-the-code-locally). Install the public NuGet package, inspect the workflow definition, and run the first job. No server, Docker, or API key needed.
-- [Run both decisions in the portal](sdks/examples/dotnet-release-approval.md#run-the-workflow-in-the-portal). Connect the same code to a disposable PlaceContext instance and inspect the approval and decline paths. No model account is required, and nothing is published or deployed.
 
 ## How to run PlaceContext
 
@@ -55,41 +81,14 @@ without a server source checkout. The older v0.1.23 package does not.
 
 Developing from a clone? [Run the host from source](CONTRIBUTING.md#development-setup).
 
-## Build and operate workflows
-
-- **Define and trigger.** Keep SDK workflow and queue definitions in Git, or compose Jobs on the portal canvas. Start runs manually, on a schedule, through a webhook, or from a configured intake queue.
-- **Bring data into the run.** Query project data with SQL, validate it, and map the fields the next step needs.
-- **Choose where code runs.** Place container jobs on selected Kubernetes workers, or use a connected SDK worker to run job code in your application.
-- **Review and troubleshoot.** Route on explicit conditions, add agent review or human approval where needed, and inspect run history, logs, outputs, and artifacts from the run.
-
 ## Connect your application with an SDK
 
 PlaceContext supports .NET, Python, Node.js, Ruby, Java and Rust SDKs in the source tree.
 The [SDK guide](sdks/README.md#packages) lists install options and registry availability.
 The [worker examples](sdks/README.md#run-examples) show how to sync your code and run it inside your app.
 
-A small .NET workflow, using a typed result:
-
-```csharp
-// Orders.cs
-using PlaceContext.Sdk;
-
-[Workflow("order")]
-public sealed class Orders
-{
-	[Job("prepare"), Step("prepare", NextStep = "approve")]
-	public static PreparedOrder Prepare() => new("ready_for_approval");
-
-	[HumanInTheLoop("approve", "Approve this order?", "approved", ResponseType = "yesNo")]
-	[Step("approve", NextStep = "$end")]
-	public static void Approve() { }
-}
-
-// PreparedOrder.cs
-public sealed record PreparedOrder(string Status);
-```
-
-See the [complete .NET example](sdks/examples/dotnet/Orders.cs) for the review and decision paths.
+The [complete .NET order example](sdks/examples/dotnet/Orders.cs) shows
+typed inputs, named steps, and review paths.
 
 ## Documentation
 
