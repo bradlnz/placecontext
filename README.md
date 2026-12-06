@@ -9,11 +9,12 @@
   An open-source data and agentic workflow platform.
 </p>
 
-[Quickstart](#quickstart) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
+[Quickstart](#quickstart) · [Data platform](#data-platform) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
 
-Connect data, run application code, and route work through agents or people
-when a decision needs review. PlaceContext records the evidence, decision,
-and outcome in an inspectable run.
+Bring data from databases and event feeds into project SQL tables, shape it with
+typed mappings, and explore it through entities, relationships, and charts. Use
+selected data in workflows that run application code, involve agents, or pause for
+human review. Inspect the evidence, decision, and outcome in the same run.
 
 ## Quickstart
 
@@ -37,6 +38,15 @@ not an entire workflow.
 Start with the public NuGet package, connect it to a disposable PlaceContext
 instance, and run both approval outcomes. Inspect the check results, decision,
 and branch in the portal. No model account is needed.
+
+## Data platform
+
+- **Connect and prepare:** select source fields, set record keys, and hold invalid records out of workflow intake.
+- **Shape and explore:** build project tables, map workflow outputs to typed columns, and browse entities, relationships, and SQL charts.
+- **Use data in workflows:** query selected project data and pass the result to a job, agent, or reviewer.
+
+See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
+[data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.
 
 ## What you can build
 
