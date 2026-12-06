@@ -18,33 +18,40 @@ human review. Inspect the evidence, decision, and outcome in the same run.
 
 ## Quickstart
 
-### Run your first job
+### Run your first workflow
 
-Install PlaceContext locally with Bash on Linux or macOS. This starts a local
-Docker-based environment; you don't need to clone the repo or install .NET.
+Install PlaceContext with Bash on Linux or macOS. The installer starts a local
+Docker-based environment. You don't need to clone the repo or install .NET.
 
 ```bash
 curl -fsSL https://get.placecontext.io/install.sh | bash
 ```
 
-Open **http://localhost:7700** after the installer finishes. In the portal, go
-to **Jobs → New job**, choose a Python source job, and enter:
+Open [localhost:7700](http://localhost:7700), create a project, and configure a
+model under **Settings → Models** to author the workflow. Go to **Workflows →
+New workflow** and give the assistant this example:
 
-```python
-print('{"message":"Hello from PlaceContext"}')
+```text
+Create and save a manual workflow named Release check:
+1. Query data: run SELECT 'demo-release' AS release_id, 3 AS passing_checks.
+   Store the result in evidence.
+2. Add a human Yes/No review: Approve this demo release?
+   Store the decision in approved. Do not deploy or send anything.
 ```
 
-Save the job and click **Run**. Open the run details to see the JSON output.
-No model account is needed. See the [installer guide](deploy/release/README.md#locallab)
-for prerequisites, or the [native Linux guide](deploy/release/native-runtime.md)
-for the Docker-free path.
+Open **Release check** in **Workflows**, click **Run**, then use **Review and
+respond**. In **Outputs**, look for the three passing checks and your recorded
+decision. The model helps author the workflow; these two steps don't call it.
+See the [installer guide](deploy/release/README.md#locallab) for prerequisites
+or the [native Linux guide](deploy/release/native-runtime.md) for the Docker-free
+install.
 
-### Run a complete workflow
+### Run a workflow from .NET without a model
 
 [Try the .NET release approval walkthrough](sdks/examples/dotnet-release-approval.md).
 Start with the public NuGet package, connect it to a disposable PlaceContext
 instance, and run both approval outcomes. Inspect the check results, decision,
-and branch in the portal. No model account is needed.
+and branch in the portal.
 
 ## Data platform
 
