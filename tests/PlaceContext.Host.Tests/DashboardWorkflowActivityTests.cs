@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Dtos;
 using PlaceContext.Domain.ValueObjects;
-using PlaceContext.Domain.Entities;
+using ProjectJobRunStatus = PlaceContext.Domain.Entities.JobRunStatus;
 using PlaceContext.Host.Components.Pages;
 using PlaceContext.Host.Components.ViewModels;
 
@@ -35,8 +35,8 @@ public sealed partial class BuildChatTests
 			],
 			JobActivity =
 			[
-				new(safety, job, "Paused container", JobRunStatus.Running, now, now.AddMinutes(8)),
-				new(queued, job, "Queued calculation", JobRunStatus.Queued, now, null)
+				new(safety, job, "Paused container", ProjectJobRunStatus.Running, now, now.AddMinutes(8)),
+				new(queued, job, "Queued calculation", ProjectJobRunStatus.Queued, now, null)
 			]
 		};
 		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
