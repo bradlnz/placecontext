@@ -71,10 +71,10 @@ class ReleasePackageTests(unittest.TestCase):
             help_result = subprocess.run([str(cli), "--help"], check=True, capture_output=True, text=True)
             self.assertIn("jobs push", help_result.stdout)
             setup = subprocess.run(
-                [str(cli), "setup"], input="\n\n\n", check=True, capture_output=True, text=True,
+                [str(cli), "setup"], input="\n\n\nno\n", check=True, capture_output=True, text=True,
             )
-            self.assertIn("database: bundled-postgresql", setup.stdout)
-            self.assertIn("bash ./install.sh --port 7700", setup.stdout)
+            self.assertIn("Database: bundled-postgresql", setup.stdout)
+            self.assertIn("No installer was started.", setup.stdout)
             self.assertFalse((destination / "k3s").exists())
 
             old_cli = cli.with_name("old-placecontext")

@@ -28,21 +28,15 @@ func TestSetupTerminalKeys(t *testing.T) {
 	}
 }
 
-func TestSetupTerminalPreviewKeepsProductionCommandCopyable(t *testing.T) {
+func TestSetupTerminalSummaryShowsConfirmation(t *testing.T) {
 	var output bytes.Buffer
-	ui := setupTerminal{output: &output, width: 80}
-	plan := setupPlan{Deployment: "production", Kubernetes: &setupKubernetes{
-		ControlPlane: "managed", Hostname: "example.test", TLSSecret: "placecontext-tls",
-	}}
-	if err := ui.preview([]byte("deployment: production\n"), plan.nextSteps()); err != nil {
+	ui := setupTerminal{output: &output, width: 54}
+	if err := ui.summary([]string{"Database: bundled PostgreSQL", "This description should wrap at word boundaries in narrow terminals."}); err != nil {
 		t.Fatal(err)
 	}
-	command := `    ./install-production.sh \
-      --image "$(cat PRODUCTION_IMAGE)" \
-      --hostname example.test \
-      --tls-secret placecontext-tls \
-      --managed-control-plane`
-	if !strings.Contains(output.String(), command) {
-		t.Fatalf("missing copyable command in:\n%s", output.String())
+	for _, value := range []string{"Review installation", "Confirm to run the installer.", "Database: bundled PostgreSQL", "narrow terminals."} {
+		if !strings.Contains(output.String(), value) {
+			t.Fatalf("missing %q in:\n%s", value, output.String())
+		}
 	}
 }

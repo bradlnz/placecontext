@@ -22,8 +22,10 @@ the cluster version.
    ```
 
    With a CLI that supports native installs, the equivalent command is
-   `placecontext install --native --confirm`. Or run `placecontext setup`
-   and choose `native` to preview a plan without installing anything.
+   `placecontext install --native --confirm`. In a CLI with guided
+   installation support, run `placecontext setup`, choose Native, and confirm
+   to install the host and CLI. Set the PostgreSQL connection and Data Protection
+   key privately before running the launcher.
 
    The installer verifies the release checksum and installs without root privileges.
    Use `--port` to choose a different unprivileged local port or

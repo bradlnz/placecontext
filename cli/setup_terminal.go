@@ -51,25 +51,16 @@ func (t *setupTerminal) section(question string) error {
 	return err
 }
 
-func (t *setupTerminal) preview(data []byte, steps string) error {
-	if err := t.header("Review your plan", "Preview only. Nothing has been applied."); err != nil {
+func (t *setupTerminal) summary(lines []string) error {
+	if err := t.header("Review installation", "Nothing has started. Confirm to run the installer."); err != nil {
 		return err
 	}
-	steps = strings.Replace(steps, "Next steps:", t.accent("Next steps"), 1)
-	// Keep each flag on a copyable continuation line, rather than wrapping it mid-word.
-	const command = "    ./install-production.sh "
-	before, args, hasCommand := strings.Cut(steps, command)
-	before = strings.TrimSuffix(before, "\n")
-	lines := strings.Split(before, "\n")
-	for i := 1; i < len(lines); i++ {
-		lines[i] = wrapSetupLine(lines[i], t.width-2)
+	for _, line := range lines {
+		if _, err := fmt.Fprintln(t.output, wrapSetupLine(line, t.width-2)); err != nil {
+			return err
+		}
 	}
-	steps = strings.Join(lines, "\n")
-	if hasCommand {
-		steps += "\n" + strings.TrimRight(command, " ") + strings.ReplaceAll(" "+args, " --", " \\\n      --")
-	}
-	_, err := fmt.Fprintf(t.output, "%s\n%s\n", data, steps)
-	return err
+	return nil
 }
 
 func wrapSetupLine(line string, limit int) string {

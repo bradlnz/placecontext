@@ -9,11 +9,11 @@ curl -fsSL https://get.placecontext.io/install.sh | bash -s -- --cli-only
 The public v0.1.23 bundle is an exception: it does not include the Go CLI or
 support `--cli-only`. Use the [current release](https://github.com/bradlnz/placecontext/releases/latest).
 
-Run `placecontext setup` after installing the CLI to choose local/lab or
-production Kubernetes and plan your PostgreSQL setup. The guide prints the
-matching install steps without running them or asking for credentials. Use
-`placecontext setup --output deployment.plan.yaml` to optionally save a new
-review-only plan.
+With a CLI that supports guided installation, `placecontext setup` asks where
+to install PlaceContext and which PostgreSQL setup applies, then runs the matching
+installer only after confirmation. It does not write a plan file or collect
+credentials. Production setup requires an existing cluster and a checksum-verified
+extracted release bundle. See the [CLI setup guide](../../cli/README.md#install-interactively).
 
 ## Local/lab
 
