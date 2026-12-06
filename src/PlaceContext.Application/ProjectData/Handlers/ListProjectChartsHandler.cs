@@ -39,7 +39,7 @@ public sealed class ListProjectChartsHandler(
                 var data = await reader.QueryAsync(q.ProjectId, sql, ct);
                 var name = isSql ? chart.TableName[SaveSqlChartHandler.Prefix.Length..] : chart.TableName;
                 var type = definition?["type"]?.GetValue<string>() ?? "bar";
-                var html = SqlChartDefinition.Build(name, sql, type, data);
+                var html = SqlChartDefinition.Build(name, sql, type, data, sampled: !isSql);
                 result.Add(view with { Html = html, GeneratedAt = clock.UtcNow, IsLive = true });
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

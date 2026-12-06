@@ -5,9 +5,18 @@ namespace PlaceContext.Application.Features;
 
 public static class SqlChartDefinition
 {
-    public static string Build(string name, string sql, string type, ProjectQueryResult result)
+    public static string Build(string name, string sql, string type, ProjectQueryResult result, bool sampled = false)
     {
-        var spec = ChartSpec.FromSample(name, result);
+		if (!sampled && result.Truncated)
+		{
+			throw new InvalidOperationException("The chart query was truncated. Aggregate or narrow the result in SQL.");
+		}
+		if (!sampled && result.Rows.Count > ChartSpec.MaxLabels)
+		{
+			throw new InvalidOperationException($"Return at most {ChartSpec.MaxLabels} categories. Aggregate or limit the result in SQL.");
+		}
+
+		var spec = ChartSpec.FromSample(name, result, requireCompleteNumbers: !sampled);
         if (result.Rows.Count == 0)
         {
             spec = new ChartSpec(type, name, [], []);

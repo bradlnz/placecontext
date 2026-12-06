@@ -91,7 +91,7 @@ public sealed record ChartSpec(
     /// become series over the first text column's labels; a table with no numeric column becomes a
     /// bar chart of its leading column's value counts. Null when nothing chartable exists.
     /// </summary>
-    public static ChartSpec? FromSample(string tableName, ProjectQueryResult result)
+    public static ChartSpec? FromSample(string tableName, ProjectQueryResult result, bool requireCompleteNumbers = false)
     {
         if (result.Columns.Count == 0 || result.Rows.Count == 0)
         {
@@ -108,7 +108,7 @@ public sealed record ChartSpec(
             {
                 continue;
             }
-            var parsed = cells.Count(v => double.TryParse(v, out _));
+            var parsed = cells.Count(v => TryReadNumber(v, out _));
             if (parsed >= cells.Count * 0.8)
             {
                 numericCols.Add(c);
@@ -126,14 +126,19 @@ public sealed record ChartSpec(
             var labels = rows.Select((r, i) =>
                 labelCol >= 0 && labelCol < r.Count && !string.IsNullOrWhiteSpace(r[labelCol])
                     ? r[labelCol]! : (i + 1).ToString()).ToList();
+			if (requireCompleteNumbers && numericCols.Take(3).Any(c =>
+				rows.Any(r => c >= r.Count || !TryReadNumber(r[c], out _))))
+			{
+				throw new InvalidOperationException("A chart value is missing or invalid. Handle missing values explicitly in SQL.");
+			}
             var series = numericCols.Take(3).Select(c => new ChartSeries(
                 result.Columns[c],
-                rows.Select(r => c < r.Count && double.TryParse(r[c], out var v) ? v : 0d).ToList()
+                rows.Select(r => c < r.Count && TryReadNumber(r[c], out var v) ? v : 0d).ToList()
             )).ToList();
             return new ChartSpec("bar", tableName, labels, series);
         }
 
-        if (labelCol >= 0)
+        if (labelCol >= 0 && !requireCompleteNumbers)
         {
             var counts = result.Rows
                 .Select(r => labelCol < r.Count ? (r[labelCol] ?? "∅") : "∅")
@@ -151,6 +156,9 @@ public sealed record ChartSpec(
 
         return null;
     }
+
+	private static bool TryReadNumber(string? value, out double result)
+		=> double.TryParse(value, out result) && double.IsFinite(result);
 
     // Model output arrives as bare JSON, fenced JSON, or JSON with prose around it — take the
     // fenced block when present, else the outermost braces.
