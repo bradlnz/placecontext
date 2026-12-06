@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/placecontext-brand.svg" width="640" alt="PlaceContext logo and wordmark">
+  <img src="docs/images/placecontext-context-logo.svg" width="144" height="144" alt="PlaceContext Context logo">
 </p>
 
 <h1 align="center">PlaceContext</h1>
