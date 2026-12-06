@@ -213,6 +213,25 @@ public class ProjectAnalyticsTests
         Assert.Equal(2, store.QueryCalls);
     }
 
+	[Fact]
+	public async Task Invalid_live_result_retains_the_saved_snapshot_and_reports_the_error()
+	{
+		var (projects, project) = await WorldAsync();
+		var store = new FakeStore();
+		var charts = new InMemoryChartRepository();
+		var saved = await new SaveSqlChartHandler(store, charts, new RecordingUnitOfWork(), new FakeClock(T0))
+			.HandleAsync(new(project.Id.Value, "Orders", "SELECT day, amount FROM orders"));
+		store.Result = new ProjectQueryResult(["day", "amount"], [["Monday", "24"]], 0, true);
+
+		var handler = new ListProjectChartsHandler(projects, charts, store, new FakeClock(T0.AddMinutes(1)));
+		var chart = Assert.Single(await handler.HandleAsync(new(project.Id.Value, Live: true)));
+
+		Assert.False(chart.IsLive);
+		Assert.Contains("truncated", chart.Error);
+		Assert.Equal(saved.Html, chart.Html);
+		Assert.Equal(T0, chart.GeneratedAt);
+	}
+
     [Fact]
     public async Task Snapshot_without_sql_is_explicit_and_empty_live_results_clear_old_data()
     {

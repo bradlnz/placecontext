@@ -43,7 +43,9 @@ or narrow the query instead of passing incomplete data into a decision. A query 
 Open **Data → Analytics** and add a **SQL chart**. Return a label column and numeric values;
 aggregate and order the results in SQL before charting. Saving reads the current editor contents.
 The chart query runs in a read-only project transaction with a 10-second statement timeout and a
-500-row result limit; charts display up to 24 labels.
+500-row result limit. SQL charts reject truncated results, more than 24 categories,
+and missing or invalid values in numeric series. Aggregate or limit the query and
+handle missing values explicitly in SQL instead of treating them as zero.
 
 Analytics refreshes queries every 10 seconds while open. This is
 polling, so changes appear on the next completed refresh. In Analytics, turn off **Live** to pause
