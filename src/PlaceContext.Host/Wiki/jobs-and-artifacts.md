@@ -5,6 +5,15 @@
 In **Observability → Job history**, running jobs have **Cancel run** controls in the list
 and run details. Cancellation requires permission to run jobs and refreshes the recorded status.
 
+## Action Board
+
+The project dashboard shows **Needs your attention** above active workflows and jobs.
+Open a pending workflow response or job safety approval to review its evidence and act
+in the existing run view. The board shows deadlines when available. Pending job safety
+approvals appear only for job managers; workflow responses require the existing workflow
+and run permissions. The board is a bounded view of recent activity, not run history.
+Use **All workflows** or **All jobs** for the full project views.
+
 ## Jobs
 
 A job uses either source code or a container image. Code jobs support Python, Node.js, Go, Ruby,

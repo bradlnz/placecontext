@@ -1048,6 +1048,7 @@ else
 @code {
     [Parameter] public Guid ProjectId { get; set; }
     [SupplyParameterFromQuery(Name = "job")] public Guid? JobId { get; set; }
+    [SupplyParameterFromQuery(Name = "run")] public Guid? JobRunId { get; set; }
     [SupplyParameterFromQuery(Name = "tab")] public string? PageTab { get; set; }
 
     protected override void OnInitialized()
@@ -1064,7 +1065,7 @@ else
         try { await Vm.AfterRenderAsync(); } catch { }
     }
 
-    protected override Task OnParametersSetAsync() => Vm.LoadPageAsync(ProjectId, JobId, PageTab);
+    protected override Task OnParametersSetAsync() => Vm.LoadPageAsync(ProjectId, JobId, PageTab, JobRunId);
 
     public void Dispose()
     {

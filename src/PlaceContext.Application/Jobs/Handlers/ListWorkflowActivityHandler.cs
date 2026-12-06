@@ -44,7 +44,7 @@ public sealed class ListWorkflowActivityHandler(IChainRunRepository runs, IPermi
 			var question = request.Instructions?.Trim();
 			if (string.IsNullOrWhiteSpace(question)) question = "Review the workflow and respond.";
 			if (question.Length > 160) question = question[..160] + "…";
-			return ToView(row, question);
+			return ToView(row, question) with { ResponseDeadline = request.ResponseDeadline };
 		}
 		catch (JsonException)
 		{

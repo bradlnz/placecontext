@@ -376,13 +376,26 @@ public sealed partial class JobsViewModel
         NotifyStateChanged();
     }
 
-    public async Task OpenRunDetailAsync(Guid runId)
+    public async Task OpenRunDetailAsync(Guid runId, Guid? expectedJobId = null)
     {
         InvalidateRunRequests();
         var version = _paneVersion;
+		var projectId = ProjectId;
         try
         {
             var detail = await _svc.GetJobRunAsync(runId);
+			if (expectedJobId is { } jobId && (detail?.ProjectId != projectId || detail.JobId != jobId))
+			{
+				if (version == _paneVersion)
+				{
+					RunDetail = null;
+					RunArtifacts = null;
+					Message = "This run is unavailable for the selected job.";
+					NotifyStateChanged();
+				}
+				return;
+			}
+
             var artifacts = await _svc.ListRunArtifactsAsync(runId);
             if (version != _paneVersion)
             {

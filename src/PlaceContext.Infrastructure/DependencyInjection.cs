@@ -459,6 +459,7 @@ public static class DependencyInjection
         // a short tick, so the bell reflects finish/fail the moment the row commits — independent of
         // the (slow, best-effort) in-process enrichment and of which replica executed the run.
         services.AddScoped<IRunStatusReader, DbRunStatusReader>();
+		services.AddScoped<IDashboardJobActivityReader, DbDashboardJobActivityReader>();
         services.AddScoped<Scheduling.DbRunStatusReconciler>();
         services.AddHostedService<Scheduling.FailedRunReconciliationBackgroundService>();
         services.AddSingleton<IRunStatusNotifier, Operations.OperationCenterRunStatusNotifier>();

@@ -270,7 +270,7 @@ public sealed partial class JobsViewModel : PageViewModel
         McpOAuthCompleted += OnMcpOAuthCompleted;
     }
 
-    public async Task LoadPageAsync(Guid projectId, Guid? jobId, string? tab)
+    public async Task LoadPageAsync(Guid projectId, Guid? jobId, string? tab, Guid? runId = null)
     {
         Initialize(projectId);
         var version = _paneVersion;
@@ -285,6 +285,11 @@ public sealed partial class JobsViewModel : PageViewModel
             {
                 await OpenJobAsync(job);
             }
+			if (ProjectId == projectId && ShowEditor && EditJobId == id && tab == "runs" && runId is { } requestedRunId)
+			{
+				EditorTab = "runs";
+				await OpenRunDetailAsync(requestedRunId, id);
+			}
             if (ShowEditor && EditJobId == id && tab == "triggers")
             {
                 EditorTab = "triggers";
