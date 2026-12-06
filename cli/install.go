@@ -39,8 +39,8 @@ func runInstall(args []string, output io.Writer) error {
 	if !*confirm {
 		return errors.New("nothing downloaded or installed; add --confirm to run the official installer")
 	}
-	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
-		return errors.New("native installation requires Linux x64 or ARM64")
+	if err := checkNativeInstallPlatform(); err != nil {
+		return err
 	}
 	if *version != "latest" && !stableInstallVersion.MatchString(*version) {
 		return errors.New("choose latest or a stable release tag such as v0.1.25")
@@ -53,14 +53,21 @@ func runInstall(args []string, output io.Writer) error {
 	if *destination != "" {
 		installerArgs = append(installerArgs, "--install-dir", *destination)
 	}
-	return installNativeRelease(installerArgs, output)
+	return installOfficialRelease("native", installerArgs, os.Stdin, output)
+}
+
+func checkNativeInstallPlatform() error {
+	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
+		return errors.New("native installation requires Linux x64 or ARM64")
+	}
+	return nil
 }
 
 func validNativeInstallPort(port int) bool {
 	return port >= 1024 && port <= 65535
 }
 
-func installNativeRelease(args []string, output io.Writer) error {
+func installOfficialRelease(mode string, args []string, input io.Reader, output io.Writer) error {
 	if _, err := exec.LookPath("bash"); err != nil {
 		return errors.New("bash is required to run the PlaceContext installer")
 	}
@@ -80,9 +87,9 @@ func installNativeRelease(args []string, output io.Writer) error {
 	}
 
 	install := exec.Command("bash", append([]string{script}, args...)...)
-	install.Stdout, install.Stderr = output, os.Stderr
+	install.Stdin, install.Stdout, install.Stderr = input, output, os.Stderr
 	if err := install.Run(); err != nil {
-		return fmt.Errorf("native installer did not complete: %w", err)
+		return fmt.Errorf("%s installer did not complete: %w", mode, err)
 	}
 	return nil
 }

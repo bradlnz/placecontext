@@ -1,5 +1,6 @@
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import tempfile
@@ -95,44 +96,56 @@ class CliTests(unittest.TestCase):
 		return subprocess.run([executable, *map(str, args)], cwd=self.work,
 			env=env or self.env, input=answers, text=True, capture_output=True, timeout=5)
 
-	def test_setup_local_defaults_and_with_no_side_effects(self):
-		result = self.cli("setup", answers="\n\n\n")
+	def installer_fixture(self):
+		bin_dir = self.work / "fixture-bin"
+		bin_dir.mkdir()
+		record = self.work / "installer-args"
+		curl = bin_dir / "curl"
+		curl.write_text("""#!/bin/sh
+while [ "$1" != --output ]; do shift; done
+printf '#!/bin/sh\\nprintf "%%s\\\\n" "$@" > "$PC_FIXTURE_ARGS"\\n' > "$2"
+""")
+		curl.chmod(0o700)
+		return dict(self.env, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
+					PC_FIXTURE_ARGS=str(record)), record
+
+	def test_setup_local_defaults_and_declines_with_no_side_effects(self):
+		env, record = self.installer_fixture()
+		result = self.cli("setup", answers="\n\n\n\n", env=env)
 		self.assertEqual(result.returncode, 0, result.stderr)
-		self.assertIn("Deployment plan (not applied):", result.stdout)
-		self.assertIn("database: bundled-postgresql", result.stdout)
-		self.assertIn("bash ./install.sh --port 7700", result.stdout)
+		self.assertIn("Review installation (not started):", result.stdout)
+		self.assertIn("Database: bundled-postgresql", result.stdout)
+		self.assertIn("Portal port: 7700", result.stdout)
 		self.assertNotIn(KEY, result.stdout + result.stderr)
-		self.assertEqual(list(self.work.iterdir()), [self.file])
+		self.assertFalse(record.exists())
 		self.assertEqual(self.server.requests, [])
 
-	def test_setup_reprompts_and_saves_only_after_confirmation(self):
-		destination = self.work / "deployment.yaml"
-		result = self.cli("setup", "--output", destination,
-			answers="invalid\nlocal\nsqlite\n\n0\n65536\n7788\nyes\n")
+	def test_setup_reprompts_then_installs_local_after_confirmation(self):
+		env, record = self.installer_fixture()
+		destination = self.work / "test install"
+		result = self.cli("setup", "--install-dir", destination, "--version", "v0.1.26", "--plain",
+			answers="invalid\nlocal\nsqlite\n\n0\n65536\n7788\nyes\n", env=env)
 		self.assertEqual(result.returncode, 0, result.stderr)
 		self.assertIn("Choose: local, native, production.", result.stdout)
 		self.assertIn("Choose: bundled-postgresql.", result.stdout)
 		self.assertEqual(result.stdout.count("Enter a port from 1 to 65535."), 2)
-		self.assertEqual(yaml.safe_load(destination.read_text()), {
-			"apiVersion": "placecontext.io/v1", "kind": "DeploymentSetupPlan",
-			"deployment": "local", "database": "bundled-postgresql", "port": 7788,
-		})
-		self.assertNotEqual(self.cli("code", "validate", destination).returncode, 0)
+		self.assertEqual(record.read_text().splitlines(),
+						 ["--version", "v0.1.26", "--port", "7788", "--install-dir", str(destination)])
+		self.assertFalse(list(self.work.glob("deployment*.yaml")))
 		self.assertEqual(self.server.requests, [])
 
-	def test_setup_native_shows_review_only_docker_free_plan(self):
-		destination = self.work / "native.yaml"
-		result = self.cli("setup", "--output", destination,
-			answers="native\nbundled-postgresql\n\n80\n7788\nyes\n")
+	def test_setup_native_dispatches_existing_linux_installer(self):
+		env, record = self.installer_fixture()
+		result = self.cli("setup", answers="native\nbundled-postgresql\n\n80\n7788\nyes\n", env=env)
+		if platform.system() != "Linux":
+			self.assertIn("native installation requires Linux x64 or ARM64", result.stderr)
+			self.assertFalse(record.exists())
+			return
 		self.assertEqual(result.returncode, 0, result.stderr)
 		self.assertIn("Choose: dedicated-postgresql.", result.stdout)
 		self.assertIn("Enter a port from 1024 to 65535.", result.stdout)
-		self.assertIn("placecontext install --native --port 7788 --confirm", result.stdout)
-		self.assertIn("Nothing was installed.", result.stdout)
-		self.assertEqual(yaml.safe_load(destination.read_text()), {
-			"apiVersion": "placecontext.io/v1", "kind": "DeploymentSetupPlan",
-			"deployment": "native", "database": "dedicated-postgresql", "port": 7788,
-		})
+		self.assertIn("does not start the portal", result.stdout)
+		self.assertEqual(record.read_text().splitlines(), ["--version", "latest", "--port", "7788", "--native"])
 		self.assertEqual(self.server.requests, [])
 
 	def test_install_requires_explicit_native_and_confirmation(self):
@@ -146,46 +159,59 @@ class CliTests(unittest.TestCase):
 		self.assertEqual(list(self.work.iterdir()), [self.file])
 		self.assertEqual(self.server.requests, [])
 
-	def test_setup_production_requires_safe_names_and_external_postgresql(self):
-		result = self.cli("setup", answers=(
-			"production\nbundled-postgresql\nself-operated-postgresql\nself-operated\n"
+	def test_setup_production_installs_only_against_confirmed_context(self):
+		env, record = self.installer_fixture()
+		kubectl = self.work / "fixture-bin" / "kubectl"
+		kubectl.write_text("""#!/bin/sh
+if [ "$1 $2" = 'config current-context' ]; then
+	echo fixture-context
+else
+	printf '%s\\n' "$@" > "$PC_FIXTURE_ARGS.context"
+fi
+""")
+		kubectl.chmod(0o700)
+		bundle = self.work / "verified bundle"
+		bundle.mkdir()
+		image = "ghcr.io/bradlnz/placecontext@sha256:" + "a" * 64
+		(bundle / "RUNTIME_IMAGE").write_text(image + "\n")
+		(bundle / "install-production.sh").write_text("""#!/bin/sh
+printf '%s\\n' "$@" > "$PC_FIXTURE_ARGS"
+kubectl get nodes
+""")
+		answers = ("production\nbundled-postgresql\nself-operated-postgresql\n\n"
 			"https://unsafe.example/path\nplacecontext..example\nplacecontext.example.com\n"
-			"secret;echo-invalid\nproduction-tls\n"
-		))
+			"secret;echo-invalid\nproduction-tls\n")
+		declined = self.cli("setup", "--release-bundle", bundle, answers=answers + "\n", env=env)
+		self.assertEqual(declined.returncode, 0, declined.stderr)
+		self.assertFalse(record.exists())
+		result = self.cli("setup", "--release-bundle", bundle, answers=answers + "yes\n", env=env)
 		self.assertEqual(result.returncode, 0, result.stderr)
-		self.assertIn("database: self-operated-postgresql", result.stdout)
-		self.assertIn("at least three Ready control-plane nodes", result.stdout)
-		self.assertIn("external HA PostgreSQL", result.stdout)
-		self.assertIn(' --hostname placecontext.example.com --tls-secret production-tls', result.stdout)
-		self.assertNotIn("--managed-control-plane", result.stdout)
+		self.assertIn("External PostgreSQL: self-operated-postgresql", result.stdout)
+		self.assertIn('Kubernetes context: "fixture-context"', result.stdout)
 		self.assertNotIn("echo-invalid", result.stdout)
+		self.assertEqual(record.read_text().splitlines(), [
+			"--image", image, "--hostname", "placecontext.example.com", "--tls-secret", "production-tls", "--managed-control-plane",
+		])
+		self.assertEqual(Path(str(record) + ".context").read_text().splitlines(),
+						 ["--context", "fixture-context", "get", "nodes"])
 		self.assertEqual(self.server.requests, [])
 
-		managed = self.cli("setup", answers="production\n\n\nplacecontext.example.com\n\n")
-		self.assertEqual(managed.returncode, 0, managed.stderr)
-		self.assertIn("database: managed-postgresql", managed.stdout)
-		self.assertIn("--tls-secret placecontext-tls --managed-control-plane", managed.stdout)
-		self.assertEqual(self.server.requests, [])
+	def test_setup_rejects_missing_production_bundle_before_installer(self):
+		env, record = self.installer_fixture()
+		result = self.cli("setup", "--release-bundle", self.work / "missing",
+						  answers="production\n\n\nplacecontext.example.com\n\nyes\n", env=env)
+		self.assertNotEqual(result.returncode, 0)
+		self.assertIn("checksum-verified extracted release bundle", result.stderr)
+		self.assertFalse(record.exists())
 
-	def test_setup_cancel_decline_and_eof_do_not_save(self):
+	def test_setup_cancel_decline_and_eof_never_start_installer(self):
+		env, record = self.installer_fixture()
 		for answers in ("cancel\n", "production\n", "\n\n\n", "\n\n\nno\n"):
 			with self.subTest(answers=answers):
-				destination = self.work / "deployment.yaml"
-				result = self.cli("setup", "--output", destination, answers=answers)
+				result = self.cli("setup", answers=answers, env=env)
 				self.assertEqual(result.returncode, 0, result.stderr)
-				self.assertFalse(destination.exists())
-		self.assertEqual(self.server.requests, [])
-
-	def test_setup_output_never_overwrites_existing_plan_or_symlink(self):
-		symlink = self.work / "link.yaml"
-		symlink.symlink_to(self.file)
-		for path in (self.file, symlink):
-			with self.subTest(path=path):
-				result = self.cli("setup", "--output", path, answers="\n\n\nyes\n")
-				self.assertNotEqual(result.returncode, 0)
-				self.assertIn("existing files are never replaced", result.stderr)
-				self.assertEqual(self.file.read_text(), MANIFEST)
-		self.assertTrue(symlink.is_symlink())
+				self.assertIn("No installer was started.", result.stdout)
+				self.assertFalse(record.exists())
 		self.assertEqual(self.server.requests, [])
 
 	def test_export_preserves_topology_and_excludes_all_unlisted_fields(self):

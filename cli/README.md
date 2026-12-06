@@ -61,24 +61,26 @@ native-capable release, `--install-dir DIR` to choose a location, and
 `--port PORT` to choose a loopback port. Omit `--confirm` to prevent any
 download or install. The cluster installation remains a separate path.
 
-### Plan your deployment interactively
+### Install interactively
 
-Run `placecontext setup` to choose a local cluster, native Linux evaluation,
-or production Kubernetes. The local cluster uses bundled PostgreSQL, native
-mode requires a dedicated PostgreSQL instance, and production requires external
-HA PostgreSQL (managed or self-operated). The
-wizard asks for the portal port or production DNS and Kubernetes settings,
-then prints a plan and the matching installer command.
+Run `placecontext setup`. In a terminal, use arrow keys (or the option number)
+and Enter; Ctrl+C cancels. The wizard reviews your answers and starts the
+matching installer only after you choose **Yes**. It does not generate a plan
+file. Use `--plain` for line-by-line prompts; pipes and redirects use that mode
+automatically. Set `NO_COLOR=1` to disable colour.
 
-```sh
-placecontext setup
-placecontext setup --output deployment.plan.yaml
-```
+| Mode | Database and prerequisites | What setup installs |
+| --- | --- | --- |
+| Local lab | Bundled PostgreSQL; the lab installer may require Docker or Linux sudo | Local k3d cluster, database and loopback portal |
+| Native Linux | Your dedicated PostgreSQL and ASP.NET Core Runtime 10 | Host and CLI; set the database and Data Protection environment privately before starting the printed launcher |
+| Production | Existing Kubernetes cluster, external PostgreSQL with verified TLS, TLS and object storage and the required secrets | PlaceContext resources in the selected Kubernetes context; requires a checksum-verified extracted release bundle |
 
-For `--output`, review the plan and confirm saving to a new file. Existing
-files are never replaced. The wizard does not contact a deployment, ask for
-credentials, install infrastructure, or apply the plan. The YAML is for
-review, not an SDK code-sync manifest. Type `cancel` at any prompt to stop.
+Use `--version` and `--install-dir` for local or native installs. For production,
+see the [production checklist](../deploy/release/README.md#production-on-kubernetes)
+and pass `--release-bundle DIR` or enter the extracted bundle directory at
+the prompt. Choose managed or self-operated PostgreSQL to describe what is
+already configured; the production installer uses the existing
+`placecontext-db` Kubernetes secret. Do not enter credentials in the wizard.
 
 ### Review a project in Git
 
