@@ -93,8 +93,8 @@ SELECT sum(quantity) AS units,
 FROM mapped_orders;
 ```
 
-The demo batch totals 119 units, so the gauge sits in the warning band. Expand
-the chart to see the three bands and compare against the capacity of 160 units.
+The demo batch totals 119 of 160 units, putting the dashboard gauge in the
+warning band alongside the order counts.
 
 ## Generate an order summary from the mapped order
 

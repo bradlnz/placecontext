@@ -66,7 +66,7 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 
 **From a queue to a dashboard.** Live terminal requests send 24 synthetic orders
 from four regions through a .NET workflow. The demo adds charts from the field
-picker and SQL, then opens a threshold gauge to inspect the 119 units received.
+picker and SQL, with a heatmap and threshold gauge alongside the order counts.
 A demo adapter posts an entity event to a second queue. The .NET worker creates
 a branded order summary you can open as a PDF in the run’s **Artifacts** tab.
 
