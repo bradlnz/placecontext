@@ -132,6 +132,10 @@
                                 </article>
                             }
                             </div>
+							@if (!Vm.HasSelectedModel && Vm.Conversation.ProjectId == ProjectId)
+							{
+								<DashboardJobMetricsPanel Metrics="Vm.JobMetrics" Unavailable="Vm.JobMetricsUnavailable" />
+							}
                         }
                     </div>
                 }

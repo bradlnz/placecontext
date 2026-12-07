@@ -2,25 +2,17 @@ using PlaceContext.Application.Build;
 using PlaceContext.Application.Features;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.ProjectData;
+using PlaceContext.Host.Components.Models;
 using System.Text.Json;
 
 namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed partial class BuildChatViewModel
 {
-    private readonly DashboardLayout _jobRunTiles = new()
-    {
-        Actions = [],
-        HiddenTiles = ["workflow", "chat", "chart"],
-        Charts =
-        [
-            new(new ChartSpec("bar", "Job run status", ["Running", "Queued", "Failed (24h)", "Succeeded (24h)"],
-                [new("Runs", [0, 0, 0, 0])]).ToJson(), "Current running and queued jobs; failed and succeeded jobs in the last 24 hours.") { Live = true },
-            new(new ChartSpec("pie", "Job outcomes (24 hours)", ["Failed (24h)", "Succeeded (24h)"],
-                [new("Runs", [0, 0])]).ToJson(), "Failed and succeeded jobs in the last 24 hours.") { Live = true }
-        ]
-    };
-    public DashboardLayout DisplayedTiles => HasSelectedModel ? Tiles : _jobRunTiles;
+	private readonly DashboardLayout _noModelTiles = new() { Actions = [], HiddenTiles = ["workflow", "chat", "chart"] };
+	public DashboardLayout DisplayedTiles => HasSelectedModel ? Tiles : _noModelTiles;
+	public DashboardJobMetrics? JobMetrics { get; private set; }
+	public bool JobMetricsUnavailable { get; private set; }
     public string AddModelHref => Connections.Any(connection => connection.Models.Count > 0)
         ? $"/project/{Conversation.ProjectId}/dashboard/settings/agent" : "/settings/models";
 
@@ -110,6 +102,8 @@ public sealed partial class BuildChatViewModel
         ++_chartVersion;
         ChartsRefreshing = false;
         DashboardChartResults.Clear();
+		JobMetrics = null;
+		JobMetricsUnavailable = false;
         EditingChart = null;
         ChartQuerySaving = false;
     }
@@ -124,20 +118,20 @@ public sealed partial class BuildChatViewModel
     public async Task RefreshDashboardChartsAsync(CancellationToken ct = default)
     {
         var layout = DisplayedTiles;
-        if (ChartsRefreshing || ChartQuerySaving || layout.Charts.Count == 0) return;
+		var showJobMetrics = !HasSelectedModel;
+		if (ChartsRefreshing || ChartQuerySaving || (!showJobMetrics && layout.Charts.Count == 0)) return;
         ChartsRefreshing = true;
         var version = _chartVersion;
         var projectId = Conversation.ProjectId;
         try
         {
-            var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
-            if (ReferenceEquals(layout, _jobRunTiles))
-            {
-                if (visibleCharts.Length > 0)
-                    await RefreshJobRunTilesAsync(visibleCharts, projectId, version, ct);
-                return;
-            }
+			if (showJobMetrics)
+			{
+				await RefreshJobMetricsAsync(projectId, version, ct);
+				return;
+			}
 
+			var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
             foreach (var chart in visibleCharts)
             {
                 ct.ThrowIfCancellationRequested();
@@ -176,46 +170,23 @@ public sealed partial class BuildChatViewModel
         }
     }
 
-    private async Task RefreshJobRunTilesAsync(DashboardChart[] visibleCharts, Guid projectId,
-        int version, CancellationToken ct)
-    {
-        var statusChart = _jobRunTiles.Charts[0];
-        var outcomesChart = _jobRunTiles.Charts[1];
-        DashboardChartResult status;
-        DashboardChartResult outcomes;
-        try
-        {
-            ct.ThrowIfCancellationRequested();
-            var statusDefinition = ChartSpec.TryParse(statusChart.ChartJson)!;
-            var outcomesDefinition = ChartSpec.TryParse(outcomesChart.ChartJson)!;
-            // Both charts are views of the same job counts and must use one snapshot.
-            var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
-                statusDefinition.Title!, statusDefinition.Type, sql: null, ct);
-            var updatedAt = DateTimeOffset.UtcNow;
-            status = new(spec, updatedAt);
-            outcomes = new(spec is null ? null : outcomesDefinition with
-            {
-                Labels = spec.Labels.Skip(2).ToArray(),
-                Series = [new(spec.Series[0].Name, spec.Series[0].Values.Skip(2).ToArray())]
-            }, updatedAt);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception)
-        {
-            status = outcomes = new(null, null,
-                "Could not refresh this chart. Check data access and the query; it will retry automatically.");
-        }
+	private async Task RefreshJobMetricsAsync(Guid projectId, int version, CancellationToken ct)
+	{
+		DashboardJobMetrics? snapshot;
+		try
+		{
+			var counts = await DashboardChartData.ReadJobCountsAsync(service, permissions, projectId, ct);
+			snapshot = new(counts.GetValueOrDefault("Running"), counts.GetValueOrDefault("Queued"),
+				counts.GetValueOrDefault("Succeeded"), counts.GetValueOrDefault("Failed"), DateTimeOffset.UtcNow);
+		}
+		catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+		catch (Exception)
+		{
+			snapshot = null;
+		}
 
-        if (version != _chartVersion || ct.IsCancellationRequested || !ReferenceEquals(DisplayedTiles, _jobRunTiles))
-            return;
-
-        foreach (var chart in visibleCharts)
-        {
-            var result = chart == outcomesChart ? outcomes : status;
-            DashboardChartResults[chart.Id] = result;
-            if (ExpandedDashboardChartId == chart.Id && result.Spec is { } current)
-                PreviewChart = new(current, chart.Source, chart.Live, chart.Sql);
-        }
-        // The caller's final notification publishes both tiles together.
-    }
+		if (version != _chartVersion || ct.IsCancellationRequested || HasSelectedModel) return;
+		JobMetrics = snapshot;
+		JobMetricsUnavailable = snapshot is null;
+	}
 }

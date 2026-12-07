@@ -1,0 +1,50 @@
+@using System.Globalization
+
+<section class="job-metrics" aria-label="Live job metrics">
+	@if (Metrics is not { } metrics)
+	{
+		<p class="metrics-message" role="status">@(Unavailable ? "Job metrics are unavailable." : "Loading job metrics…")</p>
+	}
+	else
+	{
+		<div class="job-metrics-grid">
+			<section class="metric-panel" aria-label="Work right now">
+				<header class="metric-header">
+					<h3>Work right now</h3>
+					<span class="live-label"><span aria-hidden="true"></span> Live</span>
+				</header>
+				<dl class="current-counts">
+					<div class="count-tile"><dt>Running</dt><dd>@FormatCount(metrics.Running)</dd></div>
+					<div class="count-tile"><dt>Queued</dt><dd>@FormatCount(metrics.Queued)</dd></div>
+				</dl>
+				<p class="metric-caption">Updated <time datetime="@metrics.UpdatedAt.ToString("O", CultureInfo.InvariantCulture)">@metrics.UpdatedAt.ToUniversalTime().ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</time></p>
+			</section>
+
+			<section class="metric-panel" aria-label="Job outcomes">
+				<header class="metric-header">
+					<h3>Job outcomes</h3>
+					<span class="time-label">Last 24 hours</span>
+				</header>
+				<ul class="outcome-counts">
+					@Outcome("Succeeded", metrics.Succeeded, metrics.OutcomeCount, "succeeded")
+					@Outcome("Failed", metrics.Failed, metrics.OutcomeCount, "failed")
+				</ul>
+				<p class="metric-caption">@(metrics.OutcomeCount == 0 ? "No succeeded or failed runs in this window." : "Counts runs started in this window.")</p>
+			</section>
+		</div>
+	}
+</section>
+
+@code {
+	[Parameter] public DashboardJobMetrics? Metrics { get; set; }
+	[Parameter] public bool Unavailable { get; set; }
+
+	private static string FormatCount(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
+
+	private static RenderFragment Outcome(string label, int count, long total, string cssClass) => @<li class="outcome-row @cssClass">
+		<div class="outcome-value"><span>@label</span><strong>@FormatCount(count)</strong></div>
+		<div class="outcome-track" aria-hidden="true">
+			<div class="outcome-fill" style="width: @((total > 0 ? (double)count / total : 0).ToString("0.##%", CultureInfo.InvariantCulture))"></div>
+		</div>
+	</li>;
+}

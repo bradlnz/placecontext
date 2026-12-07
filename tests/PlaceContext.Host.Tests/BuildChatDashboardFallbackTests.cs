@@ -19,7 +19,7 @@ public sealed partial class BuildChatTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Dashboard_without_a_selected_model_shows_live_job_charts_and_preserves_saved_tiles(bool noConnections)
+    public async Task Dashboard_without_a_selected_model_shows_live_job_metrics_and_preserves_saved_tiles(bool noConnections)
     {
         await using var fixture = new Fixture();
         await fixture.SeedAsync();
@@ -41,27 +41,23 @@ public sealed partial class BuildChatTests
         await vm.LoadAsync(fixture.ProjectId);
         vm.Conversation.Model = "";
         var readsBeforeRefresh = counting.CountReads;
-        var visibleChartCountsAtRender = new List<int>();
+        var visibleMetricsAtRender = new List<bool>();
         vm.Attach(() =>
         {
-            visibleChartCountsAtRender.Add(vm.DisplayedTiles.Charts.Count(chart => vm.DashboardChartResults.ContainsKey(chart.Id)));
+            visibleMetricsAtRender.Add(vm.JobMetrics is not null);
             return Task.CompletedTask;
         });
         await vm.RefreshDashboardChartsAsync();
         vm.Detach();
         Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
-        Assert.Equal(new[] { 2 }, visibleChartCountsAtRender);
+        Assert.True(Assert.Single(visibleMetricsAtRender));
         Assert.False(vm.HasSelectedModel);
         Assert.False(vm.CanStartChat);
-        Assert.Equal(2, vm.DashboardTileKeys.Count());
+        Assert.Empty(vm.DashboardTileKeys);
         Assert.Equal(savedChart, Assert.Single(vm.Tiles.Charts));
-        var charts = vm.DisplayedTiles.Charts;
-        Assert.Equal(new double[] { 3, 0, 2, 7 }, vm.DashboardChartResults[charts[0].Id].Spec!.Series[0].Values);
-        Assert.Equal(new[] { "Failed (24h)", "Succeeded (24h)" }, vm.DashboardChartResults[charts[1].Id].Spec!.Labels);
-        Assert.Equal(new double[] { 2, 7 }, vm.DashboardChartResults[charts[1].Id].Spec!.Series[0].Values);
-        Assert.Equal("pie", vm.DashboardChartResults[charts[1].Id].Spec!.Type);
-        Assert.Equal("Job outcomes (24 hours)", vm.DashboardChartResults[charts[1].Id].Spec!.Title);
-        Assert.Equal(vm.DashboardChartResults[charts[0].Id].UpdatedAt, vm.DashboardChartResults[charts[1].Id].UpdatedAt);
+		var snapshot = Assert.IsType<PlaceContext.Host.Components.Models.DashboardJobMetrics>(vm.JobMetrics);
+		Assert.Equal((3, 0, 7, 2), (snapshot.Running, snapshot.Queued, snapshot.Succeeded, snapshot.Failed));
+		Assert.Equal(9, snapshot.OutcomeCount);
         Assert.Equal(noConnections ? "/settings/models" : $"/project/{fixture.ProjectId}/dashboard/settings/agent", vm.AddModelHref);
 
         await using var provider = PageServices(vm).BuildServiceProvider();
@@ -70,8 +66,12 @@ public sealed partial class BuildChatTests
             (await renderer.RenderComponentAsync<PlaceContext.Host.Components.Pages.BuildChat>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }))).ToHtmlString());
         Assert.Contains("Add a model", html);
-        Assert.Contains("Job run status", html);
-        Assert.Contains("Job outcomes (24 hours)", html);
+		Assert.Contains("Work right now", html);
+		Assert.Contains("Job outcomes", html);
+		Assert.Contains("Last 24 hours", html);
+		Assert.Contains("width: 77.78%", html);
+		Assert.Contains("width: 22.22%", html);
+		Assert.DoesNotContain("pc-chart", html);
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 
@@ -79,12 +79,14 @@ public sealed partial class BuildChatTests
         readsBeforeRefresh = counting.CountReads;
         await vm.RefreshDashboardChartsAsync();
         Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
-        Assert.All(charts, chart => Assert.All(vm.DashboardChartResults[chart.Id].Spec!.Series[0].Values, value => Assert.Equal(0, value)));
+		Assert.Equal(0, vm.JobMetrics!.OutcomeCount);
+		Assert.False(vm.JobMetricsUnavailable);
         fixture.Permissions.Denied = Permission.JobsView;
         readsBeforeRefresh = counting.CountReads;
         await vm.RefreshDashboardChartsAsync();
         Assert.Equal(readsBeforeRefresh, counting.CountReads);
-        Assert.All(charts, chart => { Assert.Null(vm.DashboardChartResults[chart.Id].Spec); Assert.NotNull(vm.DashboardChartResults[chart.Id].Error); });
+		Assert.Null(vm.JobMetrics);
+		Assert.True(vm.JobMetricsUnavailable);
         fixture.Permissions.Denied = null;
         Assert.Equal(savedChart, Assert.Single((await fixture.Store.GetSettingsAsync(fixture.ProjectId)).Charts));
         Assert.Empty(vm.Conversation.Messages);
