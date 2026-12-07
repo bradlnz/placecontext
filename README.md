@@ -64,7 +64,7 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 
 [![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
 
-**Queue to Artifacts.** Live terminal requests send 24 synthetic orders
+**From queue to artifacts.** Live terminal requests send 24 synthetic orders
 from four regions through a .NET workflow. The demo adds charts from the field
 picker, including Count and Gauge, and uses SQL for the review heatmap.
 A demo adapter posts an entity event to a second queue. The .NET worker creates

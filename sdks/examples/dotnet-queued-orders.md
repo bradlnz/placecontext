@@ -1,4 +1,4 @@
-# Queue to Artifacts with the .NET SDK
+# From queue to artifacts
 
 This demo uses a disposable PlaceContext project. A .NET SDK workflow takes
 synthetic orders from a named queue, tags each order, and writes the mapped
