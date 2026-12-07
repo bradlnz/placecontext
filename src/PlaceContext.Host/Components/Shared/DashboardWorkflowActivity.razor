@@ -34,7 +34,7 @@
 			}
 			else if (_drawerRows.Count > 0)
 			{
-				@Rows(_drawerRows)
+				@DrawerRows(_drawerRows)
 				@if (_mayBeCapped)
 				{
 					<p class="board-drawer-note">Showing up to 25 from each source.</p>
@@ -49,7 +49,7 @@
 </section>
 
 @code {
-	private const int PreviewSize = 3;
+	private const int ActivePreviewSize = 3;
 	private const int ExpandedLimit = 25;
 
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
@@ -78,6 +78,7 @@
 		</header>
 		@{
 			var rows = Entries(section, new(Runs, Jobs));
+			var previewSize = section == DashboardActivitySection.Attention ? 1 : ActivePreviewSize;
 		}
 		@if (rows.Count == 0)
 		{
@@ -85,8 +86,8 @@
 		}
 		else
 		{
-			@Rows(rows.Take(PreviewSize))
-			@if (rows.Count > PreviewSize)
+			@Rows(rows.Take(previewSize))
+			@if (rows.Count > previewSize)
 			{
 				<button type="button" class="board-link board-more" aria-haspopup="dialog"
 					aria-label="@($"View more: {Title(section)}")" @onclick="() => OpenAsync(section)">
@@ -122,6 +123,43 @@
 				</div>
 				<a class="board-link @(row.ReviewType is not null ? "board-review" : null)" href="@row.Route"
 					aria-label="@($"{row.LinkLabel}: {row.Name}")">@(row.ReviewType is null ? "View run" : row.LinkLabel) <AppIcon Kind="arrow-right" /></a>
+			</li>
+		}
+	</ul>;
+
+	private static RenderFragment DrawerRows(IEnumerable<DashboardActivityEntry> rows) => @<ul class="dc-run-list board-drawer-list">
+		@foreach (var row in rows)
+		{
+			<li class="dc-run-row board-drawer-row" @key="(row.RunId, row.Route)">
+				@if (row.ReviewType is not null)
+				{
+					<span class="board-review-status">Pending</span>
+				}
+				else
+				{
+					<RunStatusBadge Status="@row.Status" />
+				}
+				<div class="board-drawer-entry">
+					<strong class="dc-run-name" title="@row.Name">@row.Name</strong>
+					<p class="board-drawer-meta">
+						@if (row.ReviewType is not null)
+						{
+							@row.ReviewType
+							@if (row.DueAt is { } due)
+							{
+								<span> · Due <time datetime="@IsoTime(due)">@DisplayTime(due)</time></span>
+							}
+						}
+						else
+						{
+							<time datetime="@IsoTime(row.StartedAt)">@DisplayTime(row.StartedAt)</time>
+						}
+					</p>
+				</div>
+				<a class="board-link board-review" href="@row.Route"
+					aria-label="@($"{(row.ReviewType is not null ? "Review" : row.LinkLabel)}: {row.Name}")">
+					@(row.ReviewType is not null ? "Review" : "View run") <AppIcon Kind="arrow-right" />
+				</a>
 			</li>
 		}
 	</ul>;

@@ -292,3 +292,36 @@ strong {
 .board-drawer-note {
 	margin-top: 12px;
 }
+
+.board-drawer-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--card);
+}
+
+.board-drawer-row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+}
+
+.board-drawer-entry {
+	min-width: 0;
+}
+
+.board-drawer-entry .dc-run-name {
+	display: block;
+}
+
+.board-drawer-meta {
+	margin-top: 2px;
+	font-size: 11.5px;
+}
+
+.board-drawer-row .board-link {
+	white-space: nowrap;
+}

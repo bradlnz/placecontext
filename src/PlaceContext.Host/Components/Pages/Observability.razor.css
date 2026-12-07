@@ -92,19 +92,7 @@
 .suite-caret { color: var(--brand-2) !important; }
 .suite-result { flex: none; }
 
-.run-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.run-row {
-    padding: 13px 14px;
-    border-bottom: 1px solid var(--border);
-    cursor: pointer;
-}
-
-.run-row:last-child { border-bottom: 0; }
-.run-row:hover { background: color-mix(in srgb, var(--card-2) 45%, transparent); }
+.run-row { cursor: pointer; }
 
 .workflow-run-row {
 	border: 0;
@@ -137,15 +125,6 @@
 
 .flex-fill {
     min-width: 0;
-}
-
-.job-name {
-    overflow: hidden;
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 580;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .project-name {

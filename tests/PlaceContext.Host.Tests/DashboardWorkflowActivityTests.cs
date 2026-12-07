@@ -61,9 +61,8 @@ public sealed partial class BuildChatTests
 		Assert.Contains("Active jobs", html);
 		Assert.Contains("Queued calculation", html);
 		Assert.Contains("07 Dec, 00:05 UTC", html);
-		Assert.Contains("07 Dec, 00:08 UTC", html);
-		Assert.Contains("Review execution: Paused container", html);
-		Assert.Contains($"/project/{f.ProjectId}/jobs?job={job}&amp;tab=runs&amp;run={safety}", html);
+		Assert.DoesNotContain("Review execution: Paused container", html);
+		Assert.Contains("View more: Needs your attention", html);
 		Assert.Contains($"/project/{f.ProjectId}/jobs?job={job}&amp;tab=runs&amp;run={queued}", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{active}", html);
 		Assert.Contains($"/project/{f.ProjectId}/dashboard/runs/{retained}", html);
@@ -126,6 +125,40 @@ public sealed partial class BuildChatTests
 		var expanded = await vm.LoadMoreDashboardActivityAsync(includeWorkflows: true, includeJobs: false, default);
 		Assert.Null(expanded.Workflows);
 		Assert.Null(expanded.Jobs);
+	}
+
+	[Fact]
+	public async Task Attention_previews_only_the_earliest_due_review()
+	{
+		await using var f = new Fixture();
+		var now = DateTimeOffset.UtcNow;
+		var workflow = Guid.NewGuid();
+		var job = Guid.NewGuid();
+		var dispatcher = new ToolDispatcher(f.ProjectId)
+		{
+			Activity =
+			[
+				new(Guid.NewGuid(), workflow, "Later workflow decision", ChainRunStatus.AwaitingInput,
+					now, "Ready to publish?", now.AddMinutes(20)),
+				new(Guid.NewGuid(), workflow, "Untimed workflow decision", ChainRunStatus.AwaitingInput,
+					now, "Ready to continue?")
+			],
+			JobActivity =
+			[
+				new(Guid.NewGuid(), job, "Urgent execution review", ProjectJobRunStatus.Running,
+					now, now.AddMinutes(2))
+			]
+		};
+		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
+		await using var provider = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BuildChat>(
+			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
+
+		Assert.Contains("Urgent execution review", html);
+		Assert.DoesNotContain("Later workflow decision", html);
+		Assert.DoesNotContain("Untimed workflow decision", html);
+		Assert.Contains("View more: Needs your attention", html);
 	}
 
 	[Theory]
