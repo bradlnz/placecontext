@@ -7,6 +7,14 @@ and simulated Noul scores. For live verification, store the Jev API token as
 `TYPESAFE_API_KEY` in the project vault and configure the
 [host’s Jev settings](../../docs/job-chain-inputs.md).
 
+Create a .NET 10 console project and add the SDK:
+
+```sh
+dotnet new console -n OrdersDemo
+cd OrdersDemo
+dotnet add package PlaceContext.Sdk --version 0.5.0
+```
+
 **`Orders.cs`**
 
 ```csharp
@@ -44,7 +52,23 @@ and `OrderRecorded.cs` declares
 
 In `Program.cs`, run
 `await new PlaceContextApp("orders-dotnet").Register<Orders>().RunAsync(args);`
-with `using PlaceContext.Sdk;`. Follow the
+with `using PlaceContext.Sdk;`.
+
+## Try the first job without a model
+
+From your .NET console project, pass a synthetic order to the validation job:
+
+```sh
+printf '%s\n' '{"orderId":"ORD-1042","region":"Brisbane","category":"Workshop","orderedOn":"2026-11-16","quantity":7}' \
+  | dotnet run -- invoke validate-order
+```
+
+The job returns the order with `"proposedLabel":"needs-review"`. This command
+does not call Jev, submit queue work, or write to PlaceContext.
+
+## Run the queued workflow
+
+Follow the
 [.NET worker setup](dotnet-release-approval.md#run-the-workflow-in-the-portal)
 to sync the package and start its worker.
 
