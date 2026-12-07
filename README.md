@@ -97,7 +97,23 @@ The stills show the .NET sample in the current UI. Select one to see it at full 
 | **Local evaluation** | Portal and jobs on one machine, using Docker and a local k3d cluster. | [Local installer](deploy/release/README.md#locallab) |
 | **Native evaluation (opt-in)** | A Linux host with PostgreSQL and the ASP.NET Core Runtime. Runs built-in steps and connected SDK jobs without Docker or Kubernetes. | [Native installer](deploy/release/native-runtime.md) |
 | **Self-hosted cluster** | Run the portal on your own Kubernetes cluster. Add worker nodes on your servers or VMs for container jobs. | [Cluster and nodes](src/PlaceContext.Host/Wiki/cluster-and-nodes.md) |
-| **Cloud deployment** | Deploy PlaceContext on Kubernetes in your cloud account, such as DigitalOcean Kubernetes. Container jobs run on your configured worker pool. | [Cloud deployment guide](deploy/release/README.md#digitalocean-first-portable-runtime) |
+| **Cloud deployment** | Run PlaceContext on managed Kubernetes in your own cloud account. | [Cloud deployment options](#deploy-in-your-cloud) |
+
+### Deploy in your cloud
+
+**DigitalOcean.** Deploy on DigitalOcean Kubernetes with managed PostgreSQL
+and Spaces (or another S3-compatible object store).
+[Deploy on DigitalOcean](deploy/release/README.md#digitalocean-first-portable-runtime).
+
+**AWS, Azure, or Google Cloud.** Bring an existing
+[Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/getting-started.html),
+[Azure AKS](https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli),
+or [Google Kubernetes Engine](https://cloud.google.com/kubernetes-engine/docs/how-to/creating-a-zonal-cluster)
+cluster and follow the
+[production Kubernetes guide](deploy/release/README.md#production-on-kubernetes).
+You provide workers, PostgreSQL, S3-compatible storage, TLS, and the required
+cluster add-ons. The installer deploys PlaceContext; it does not provision
+cloud infrastructure. One-click provider templates are not included.
 
 In a mixed cluster, [configure job placement](src/PlaceContext.Host/Wiki/cluster-and-nodes.md#job-placement)
 to send container jobs to local or cloud workers independently of where the portal runs.
