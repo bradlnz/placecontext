@@ -260,12 +260,35 @@ test('heatmaps show a green-to-red magnitude scale with exact labelled values', 
 test('a count gauge uses its scale and keeps the actual red value visible over the maximum', () => {
 	const h = setup(), host = h.host('chart');
 	h.api.render('chart', { type: 'gauge', title: 'Failures', labels: ['Today'],
-		series: [{ name: 'Failures', values: [28] }], indicators: { gaugeMax: 25 }, indicatorLevel: 'Critical' }, true);
+		series: [{ name: 'Failures', values: [28] }], indicators: { gaugeMax: 25, warningAt: 5, criticalAt: 20 }, indicatorLevel: 'Critical' }, true);
 	assert.match(host.find('svg')[0].getAttribute('aria-label'), /28, range 0–25, Critical/);
-	assert.equal(host.find('path')[1].getAttribute('stroke'), 'var(--chart-high)');
-	const [filled, total] = host.find('path')[1].getAttribute('stroke-dasharray').split(' ');
-	assert.equal(filled, total);
+	const paths = host.find('path');
+	const bands = paths.filter(path => path.getAttribute('data-threshold'));
+	assert.deepEqual(bands.map(path => path.getAttribute('stroke')), [
+		'var(--chart-low)', 'var(--chart-mid)', 'var(--chart-high)',
+	]);
+	assert.deepEqual(bands.map(path => path.getAttribute('data-threshold')), ['Normal', 'Warning', 'Critical']);
+	assert.match(host.find('svg')[0].getAttribute('aria-label'), /warning at 5, critical at 20/);
+	const progress = paths.find(path => path.getAttribute('data-gauge-value') === '');
+	assert.equal(progress.getAttribute('stroke'), 'var(--chart-high)');
+	assert.equal(progress.getAttribute('d'), paths[3].getAttribute('d'));
 	assert.ok(host.find('text').some(text => text.textContent === '28'));
 	h.api.render('chart', { type: 'gauge', labels: ['Today'], series: [{ name: 'Rate', values: [90] }] }, true);
 	assert.ok(host.find('text').some(text => text.textContent === '90%'));
+});
+
+test('heatmap rows fill the available height with the legend anchored near the bottom', () => {
+	const h = setup(), host = h.host('chart');
+	const spec = { type: 'heatmap', labels: ['A', 'B'], series: [{ name: 'Metric', values: [0, 10] }] };
+	host.clientHeight = 340;
+	h.api.render('chart', spec, true);
+	const findMarks = () => host.find('rect').filter(rect => rect.getAttribute('role') === 'img');
+	assert.ok(Number(findMarks()[0].getAttribute('height')) > 230);
+	let highLabel = host.find('text').find(text => text.textContent === 'High · 10');
+	assert.equal(+highLabel.getAttribute('y'), 333);
+	host.clientHeight = 230;
+	h.resize(host, 260);
+	assert.ok(Number(findMarks()[0].getAttribute('height')) < 180);
+	highLabel = host.find('text').find(text => text.textContent === 'High · 10');
+	assert.equal(+highLabel.getAttribute('y'), 223);
 });

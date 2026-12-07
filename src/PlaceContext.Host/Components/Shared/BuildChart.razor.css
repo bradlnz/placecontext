@@ -47,3 +47,5 @@ th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); 
 	font-size:12px; font-weight:650;
 }
 .chart-stat-status::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+
+.switchable-chart .pc-chart { height:100%; }

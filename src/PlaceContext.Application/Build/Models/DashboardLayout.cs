@@ -27,7 +27,14 @@ public class DashboardLayout
 
     public IEnumerable<string> TileKeys() => new[] { "workflow" }.Concat(Actions.Select(a => a.Id.ToString())).Append("chat").Append("chart").Concat(Charts.Select(c => c.Id.ToString()));
     public IReadOnlyList<string> OrderedTiles() => TileOrder.Concat(TileKeys()).Distinct().Intersect(TileKeys()).Except(HiddenTiles).ToArray();
-    public string TileSize(string key) => TileSizes.GetValueOrDefault(key) ?? (Charts.Any(c => c.Id.ToString() == key) ? "large" : "square");
+	public string TileSize(string key)
+	{
+		if (TileSizes.TryGetValue(key, out var selected))
+			return selected;
+
+		var chart = Charts.FirstOrDefault(item => item.Id.ToString() == key);
+		return chart is null || ChartSpec.TryParse(chart.ChartJson)?.Type == "gauge" ? "square" : "large";
+	}
     public DashboardAction? TileAction(string key) => BuiltInTiles.GetValueOrDefault(key) ?? Actions.FirstOrDefault(a => a.Id.ToString() == key);
 
     public void ValidateLayout()

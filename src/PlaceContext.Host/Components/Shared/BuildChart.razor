@@ -2,7 +2,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime Js
 
-<figure class="build-chart @(Switchable ? "switchable-chart" : null)">
+<figure class="build-chart @(Switchable ? "switchable-chart" : null)" data-view="@(Switchable ? View : Spec.Type)">
 	@if (Switchable)
 	{
 		<div class="chart-view-control">

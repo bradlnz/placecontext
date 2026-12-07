@@ -80,7 +80,8 @@ health. Use the labelled cells or Table view to inspect exact values.
 For a **Stat** or **Gauge**, return optional `warning_at` and `critical_at` columns
 alongside one non-negative numeric value. Values below warning are green (Normal),
 values at or above warning are amber (Warning), and values at or above critical are
-red (Critical). Without thresholds, the count is not assigned a status. A gauge
+red (Critical). A compact gauge shows the current value on its inner arc and these
+thresholds on the outer ring. Without thresholds, the count is not assigned a status. A gauge
 defaults to 0–100% when no `gauge_max` is set. Set `gauge_max` to use counts instead;
 values over its maximum remain visible as numbers even though the arc is full.
 

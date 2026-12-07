@@ -320,3 +320,5 @@
 	color:var(--text-2); cursor:pointer;
 }
 .chart-action:hover,.chart-action:focus-visible { border-color:var(--border-2); background:var(--hover); color:var(--text); }
+
+.sql-chart-card ::deep .build-chart[data-view="gauge"] .chart-plot { height:165px; }

@@ -57,6 +57,8 @@ window.pcchart = (() => {
         type: spec.type, title: String(spec.title || 'Chart'),
         gaugeMax: typeof spec.indicators?.gaugeMax === 'number' && Number.isFinite(spec.indicators.gaugeMax)
           && spec.indicators.gaugeMax > 0 ? spec.indicators.gaugeMax : null,
+        warningAt: Number.isFinite(spec.indicators?.warningAt) ? spec.indicators.warningAt : null,
+        criticalAt: Number.isFinite(spec.indicators?.criticalAt) ? spec.indicators.criticalAt : null,
         indicatorLevel: Object.hasOwn(INDICATOR_COLORS, spec.indicatorLevel) ? spec.indicatorLevel : null,
         labels: spec.labels.map(value => String(value ?? '')),
         series: spec.series.map(series => ({ name: String(series.name || 'Value'), values: [...series.values] })),
@@ -247,27 +249,52 @@ window.pcchart = (() => {
 		return { ...spec, type: 'bar', labels, series: [{ name: 'Samples', values: bins }] };
 	}
 
-	function gauge(svg, spec, palette, width, bottom) {
+	function gaugePoint(x, y, radius, fraction) {
+		const angle = Math.PI * fraction;
+		return [x - radius * Math.cos(angle), y - radius * Math.sin(angle)];
+	}
+
+	function gaugeArc(x, y, radius, start, end) {
+		return `M ${gaugePoint(x, y, radius, start).join(' ')} A ${radius} ${radius} 0 0 1 ${gaugePoint(x, y, radius, end).join(' ')}`;
+	}
+
+	function gauge(svg, spec, palette, width, height) {
 		const value = spec.series[0].values[0];
 		const max = spec.gaugeMax ?? 100;
 		const suffix = spec.gaugeMax === null ? '%' : '';
-		const radius = Math.min(width * 0.31, bottom * 0.58);
-		const x = width / 2, y = bottom * 0.79;
-		const track = `M ${x - radius} ${y} a ${radius} ${radius} 0 0 1 ${radius * 2} 0`;
-		const dash = Math.PI * radius;
-		const attrs = { d: track, fill: 'none', 'stroke-width': 13, 'stroke-linecap': 'round' };
+		const radius = Math.min(78, width * 0.34, Math.max(26, (height - 45) * 0.8));
+		const x = width / 2, y = (height - 26 + radius) / 2;
 		const tone = INDICATOR_COLORS[spec.indicatorLevel] || palette[0];
 		const valueLabel = `${suffix || !Number.isSafeInteger(value) || Math.abs(value) >= 1e9 ? number(value) : value.toLocaleString()}${suffix}`;
 		const scaleLabel = `0${suffix}–${number(max)}${suffix}`;
-		svg.setAttribute('aria-label', `${spec.title}: ${valueLabel}, range ${scaleLabel}${spec.indicatorLevel ? ', ' + spec.indicatorLevel : ''}`);
-		svg.appendChild(node('path', { ...attrs, stroke: 'var(--dashboard-grid)' }));
-		if (value > 0) svg.appendChild(node('path', { ...attrs, stroke: tone,
-			'stroke-dasharray': `${dash * Math.min(1, value / max)} ${dash}` }));
-		label(svg, x, y - (spec.indicatorLevel ? 20 : 10), valueLabel,
-			{ 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 650, ...(spec.indicatorLevel ? { fill: tone } : {}) });
-		if (spec.indicatorLevel) label(svg, x, y, spec.indicatorLevel, { 'text-anchor': 'middle', fill: tone });
-		label(svg, x - radius, y + 26, `0${suffix}`, { 'text-anchor': 'middle' });
-		label(svg, x + radius, y + 26, `${number(max)}${suffix}`, { 'text-anchor': 'middle' });
+		const hasThresholds = spec.warningAt !== null && spec.criticalAt !== null
+			&& spec.warningAt >= 0 && spec.warningAt < spec.criticalAt && spec.criticalAt <= max;
+		const cutoffs = hasThresholds ? `, warning at ${number(spec.warningAt)}${suffix}, critical at ${number(spec.criticalAt)}${suffix}` : '';
+		svg.setAttribute('aria-label', `${spec.title}: ${valueLabel}, range ${scaleLabel}${spec.indicatorLevel ? ', ' + spec.indicatorLevel : ''}${cutoffs}`);
+		if (hasThresholds) {
+			const boundaries = [0, spec.warningAt, spec.criticalAt, max];
+			Object.entries(INDICATOR_COLORS).forEach(([level, color], index) => {
+				const start = boundaries[index] / max;
+				const end = boundaries[index + 1] / max;
+				if (end <= start) return;
+				const inset = Math.min(0.008, (end - start) / 4);
+				svg.appendChild(node('path', {
+					d: gaugeArc(x, y, radius + 8, start + inset, end - inset),
+					fill: 'none', stroke: color, 'stroke-width': 3, 'data-threshold': level,
+				}));
+			});
+		}
+		const track = { fill: 'none', 'stroke-width': 7, 'stroke-linecap': 'round' };
+		svg.appendChild(node('path', { ...track, d: gaugeArc(x, y, radius, 0, 1), stroke: 'var(--dashboard-grid)' }));
+		if (value > 0) svg.appendChild(node('path', { ...track,
+			d: gaugeArc(x, y, radius, 0, Math.min(1, value / max)), stroke: tone, 'data-gauge-value': '',
+		}));
+		label(svg, x, y - (spec.indicatorLevel ? 13 : 4), valueLabel,
+			{ 'text-anchor': 'middle', 'font-size': radius < 50 ? 20 : 26, 'font-weight': 650,
+				...(spec.indicatorLevel ? { fill: tone } : {}) });
+		if (spec.indicatorLevel) label(svg, x, y + 1, spec.indicatorLevel, { 'text-anchor': 'middle', fill: tone });
+		label(svg, x - radius, y + 17, `0${suffix}`, { 'text-anchor': 'middle' });
+		label(svg, x + radius, y + 17, `${number(max)}${suffix}`, { 'text-anchor': 'middle' });
 	}
 
 	function barGauge(svg, spec, palette, width, bottom) {
@@ -311,7 +338,8 @@ window.pcchart = (() => {
 		const colors = statusPalette(palette);
 		const max = Math.max(0, ...spec.series.flatMap(series => series.values));
 		const left = Math.min(105, width * 0.32), slot = (width - left - 16) / spec.labels.length;
-		const h = Math.min(40, (bottom - (states ? 20 : 52)) / spec.series.length);
+		const h = states ? Math.min(40, (bottom - 20) / spec.series.length)
+			: (bottom - 46) / spec.series.length;
 		const stride = Math.max(1, Math.ceil(65 / slot));
 		spec.series.forEach((series, row) => {
 			const y = 16 + row * h;
@@ -331,7 +359,7 @@ window.pcchart = (() => {
 			if (i % stride === 0) label(svg, left + (i + 0.5) * slot, 32 + spec.series.length * h,
 				shorten(axisLabel(name, spec.labels), 10), { 'text-anchor': 'middle' });
 		});
-		if (!states) heatScale(svg, left, width - 16, 47 + spec.series.length * h, max);
+		if (!states) heatScale(svg, left, width - 16, bottom + 2, max);
 	}
 
   function draw(state) {
@@ -343,7 +371,7 @@ window.pcchart = (() => {
     const names = composition ? spec.labels : statePlot ? STATE_NAMES
       : (!matrix && spec?.type !== 'candlestick' && spec?.series.length > 1 ? spec.series.map(series => series.name) : []);
     const legendHeight = Math.ceil(names.length / Math.max(1, Math.floor((width - 24) / 160))) * 20;
-    const height = Math.max(180 + legendHeight, element.clientHeight || 280);
+    const height = Math.max(spec?.type === 'gauge' ? 100 : 180 + legendHeight, element.clientHeight || 280);
     const svg = node('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', height, role: 'img',
       'aria-label': spec?.title || 'Chart unavailable', style: 'display:block;font:11px var(--font-sans, sans-serif)' });
     svg.appendChild(node('title', {}, spec?.title || 'Chart unavailable'));
@@ -357,7 +385,7 @@ window.pcchart = (() => {
       svg.setAttribute('data-chart-view', spec.type);
       if (composition) pie(svg, spec, palette, width, bottom);
       else if (matrix) grid(svg, spec, palette, width, bottom);
-      else if (spec.type === 'gauge') gauge(svg, spec, palette, width, bottom);
+      else if (spec.type === 'gauge') gauge(svg, spec, palette, width, height);
       else if (spec.type === 'bar-gauge') barGauge(svg, spec, palette, width, bottom);
       else cartesian(svg, spec.type === 'histogram' ? histogram(spec) : spec, palette, width, bottom, state.dashboard);
       legend(svg, names, statePlot ? statusPalette(palette) : palette, width, height - legendHeight + 12);
