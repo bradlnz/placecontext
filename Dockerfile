@@ -18,7 +18,7 @@ RUN arch="$TARGETARCH"; [ "$arch" != amd64 ] || arch=x64; \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" \
       org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="Apache-2.0"
 # QEMU uses software emulation by default; prepared desktop images are supplied by the operator.
 # Refresh installed util-linux packages for Ubuntu USN-9444-1 without changing the pinned base.
 RUN apt-get update && \
@@ -28,6 +28,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/host ./host/
+COPY LICENSE NOTICE THIRD-PARTY-NOTICES.md /usr/share/doc/placecontext/
 EXPOSE 7700
 USER $APP_UID
 ENTRYPOINT ["dotnet", "host/PlaceContext.Host.dll"]

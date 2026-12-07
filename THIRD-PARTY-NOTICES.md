@@ -1,6 +1,6 @@
 # Third-party notices
 
-PlaceContext is open-source software licensed under the MIT License
+PlaceContext is open-source software licensed under Apache License 2.0
 (see [LICENSE](LICENSE)). Instance data and jobs remain the operator's property.
 It builds on the following third-party software. Each component is the property of
 its respective authors and is used under the license noted. Version numbers track

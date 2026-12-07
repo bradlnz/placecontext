@@ -2,13 +2,13 @@
 name = "placecontext-sdk"
 version = "0.3.0"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 description = "Define PlaceContext workflows and run connected jobs in Rust applications"
 repository = "https://github.com/bradlnz/placecontext"
 readme = "README.md"
 keywords = ["workflow", "jobs", "automation"]
 categories = ["api-bindings"]
-include = ["Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "src/**", "tests/**"]
+include = ["Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "README.md", "src/**", "tests/**"]
 
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

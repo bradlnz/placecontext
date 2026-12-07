@@ -64,8 +64,8 @@ Dir.mktmpdir('placecontext-rubygems-') do |work|
 	gem_file = File.join(work, gem_name)
 	system('gem', 'build', 'placecontext.gemspec', '--output', gem_file, chdir: __dir__, exception: true)
 	package = Gem::Package.new(gem_file)
-	unless package.spec.full_name == spec.full_name && package.spec.license == 'MIT' &&
-		package.contents.sort == %w[LICENSE README.md lib/placecontext.rb lib/placecontext/queue_client.rb]
+	unless package.spec.full_name == spec.full_name && package.spec.license == 'Apache-2.0' &&
+		package.contents.sort == %w[LICENSE NOTICE README.md lib/placecontext.rb lib/placecontext/queue_client.rb]
 		abort 'Unexpected candidate gem metadata or files'
 	end
 	verify_consumer(gem_file, spec, work)
