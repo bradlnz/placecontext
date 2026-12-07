@@ -119,9 +119,10 @@ public sealed class EfChainRunRepository : IChainRunRepository
     }
 
 	public async Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(
-		Guid projectId, bool includeInput, CancellationToken ct = default)
+		Guid projectId, bool includeInput, CancellationToken ct = default, int take = 5)
 	{
 		await _db.EnsureProjectAccessAsync(projectId, ct);
+		take = Math.Clamp(take, 1, 25);
 		var projectRuns = _db.ChainRuns.AsNoTracking()
 			.Where(run => run.ProjectId == projectId && run.FinishedAt == null)
 			.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
@@ -133,7 +134,7 @@ public sealed class EfChainRunRepository : IChainRunRepository
 			.Select(run => new ChainRunActivity(run.Id, workflowIds.Contains(run.ChainId) ? run.ChainId : (Guid?)null, run.ChainName,
 				run.Status == nameof(ChainRunStatus.Running) ? ChainRunStatus.Running : ChainRunStatus.Waiting,
 				run.StartedAt, null))
-			.Take(5).ToListAsync(ct);
+			.Take(take).ToListAsync(ct);
 
 		if (includeInput)
 		{
@@ -142,7 +143,7 @@ public sealed class EfChainRunRepository : IChainRunRepository
 					&& (run.Status == nameof(ChainRunStatus.AwaitingInput) || run.Status == ChainRunRow.AwaitingTimedInput))
 				.Select(run => new { run.Id, WorkflowId = workflowIds.Contains(run.ChainId) ? run.ChainId : (Guid?)null,
 					run.ChainName, run.StartedAt, run.InputRequest })
-				.Take(30).ToListAsync(ct);
+				.Take(Math.Max(30, take * 6)).ToListAsync(ct);
 			activity.AddRange(candidates.Select(run => new ChainRunActivity(
 				run.Id, run.WorkflowId, run.ChainName, ChainRunStatus.AwaitingInput, run.StartedAt, DecryptNullable(run.InputRequest))));
 		}

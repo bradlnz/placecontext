@@ -69,9 +69,8 @@ public sealed partial class BuildChatTests
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<PlaceContext.Host.Components.Pages.BuildChat>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }))).ToHtmlString());
-        Assert.Contains("Add a model", html);
-        Assert.Contains("Job run status", html);
-        Assert.Contains("Job outcomes (24 hours)", html);
+        Assert.DoesNotContain("Add a model", html);
+		Assert.DoesNotContain("Project activity", html);
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 

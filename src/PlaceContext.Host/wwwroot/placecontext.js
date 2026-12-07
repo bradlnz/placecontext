@@ -1,5 +1,8 @@
 // PlaceContext portal: theme persistence + animated meters (bars/rings).
 window.placecontext = {
+  showDialog(dialog) {
+    if (dialog?.isConnected && !dialog.open) dialog.showModal();
+  },
   initTheme() {
     let t = 'dark';
     try {

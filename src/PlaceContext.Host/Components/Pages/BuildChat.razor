@@ -82,16 +82,9 @@
                         {
 							@if (Vm.Conversation.ProjectId == ProjectId && (Vm.WorkflowActivity is not null || Vm.DashboardJobActivity is not null))
 							{
-								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" />
+								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
-                            @if (!Vm.HasSelectedModel)
-                            {
-                                <div class="dashboard-model-prompt">
-                                    <div><h2>Job activity</h2><p>Add a model to ask questions and customize your dashboard with the assistant.</p></div>
-                                    <a class="dcbtn primary" href="@Vm.AddModelHref"><AppIcon Kind="plus" /> Add a model</a>
-                                </div>
-                            }
-                            <p class="dashboard-layout-status" role="status" aria-live="polite"></p>
+							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">
                             @foreach (var key in Vm.DashboardTileKeys)
                             {

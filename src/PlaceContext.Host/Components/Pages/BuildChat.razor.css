@@ -1,4 +1,5 @@
 .build-chat { --chat-bg: var(--panel); --chat-surface: color-mix(in srgb, var(--panel) 96%, var(--text)); display: flex; height: 100%; min-height: 0; position: relative; background: var(--chat-bg); color: var(--text); }
+.dashboard-landing { --font-sans:var(--font-workspace); font-family:var(--font-sans); }
 .chat-main { container-type: inline-size; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .chat-header { flex: none; min-height: 64px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; }
 .chat-header-start,.chat-header-actions { display: flex; align-items: center; gap: 8px; }
@@ -227,17 +228,12 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 .dashboard-tile.tile-dragging { border:2px dashed var(--brand); background:var(--brand-bg); }
 .dashboard-tile.tile-dragging > * { opacity:0; }
 .dashboard-drag-ghost { position:fixed; z-index:10000; pointer-events:none; margin:0; box-sizing:border-box; box-shadow:0 12px 32px #0005; opacity:.95; cursor:grabbing; }
-.chat-welcome .dashboard-layout-status { min-height:20px; margin:0 0 8px; font-size:12px; line-height:20px; }
 
 .dashboard-tile.tile-row-start { grid-column-start:1; }
 .dashboard-dragging .dashboard-actions { padding-bottom:236px; }
 
 .dashboard-tile.tile-resizing { box-sizing:border-box; z-index:2; box-shadow:0 0 0 2px var(--brand); }
 
-.dashboard-model-prompt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
-.dashboard-model-prompt h2 { margin:0; font-size:20px; }
-.chat-welcome .dashboard-model-prompt p { margin:6px 0 0; }
-.dashboard-model-prompt .dcbtn { flex:none; }
 
 .dcmodal-overlay.workflow-human-input-overlay { align-items:center; justify-content:center; padding:16px; }
 .dcmodal-overlay.workflow-human-input-overlay > .dcmodal { width:640px; max-width:100%; height:auto; max-height:calc(100dvh - 32px); border:1px solid var(--border-2); border-radius:12px; box-shadow:0 24px 80px rgba(0,0,0,.4); }
