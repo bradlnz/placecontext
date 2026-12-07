@@ -30,8 +30,8 @@ GROUP BY status
 ORDER BY status;
 ```
 
-The first column supplies labels and numeric columns supply the series. Charts can be displayed
-as bar, line, or pie charts in Analytics.
+Analytics uses the same visualization options as the Dashboard below. Pick the saved default
+in the SQL editor, or switch views on a chart without rerunning its query.
 
 Charts load their renderer on demand. Keep queries small and aggregate the data before charting it;
 the page can display the chart as soon as its data and renderer are ready.

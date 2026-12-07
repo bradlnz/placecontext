@@ -36,9 +36,9 @@ public sealed class SaveSqlChartHandler : ICommandHandler<SaveSqlChartCommand, P
             throw new ArgumentException("A SQL query is required.");
         }
         var chartType = (command.ChartType ?? "bar").Trim().ToLowerInvariant();
-        if (chartType is not ("bar" or "line" or "pie"))
+        if (!ChartViews.IsKnown(chartType))
         {
-            throw new ArgumentException("Chart type must be bar, line, or pie.");
+            throw new ArgumentException("Choose a supported visualization.");
         }
         var result = await _store.QueryAsync(command.ProjectId, command.Sql, ct);
         var html = SqlChartDefinition.Build(name, command.Sql, chartType, result);

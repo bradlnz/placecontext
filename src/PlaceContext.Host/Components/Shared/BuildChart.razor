@@ -38,12 +38,13 @@
     [Parameter, EditorRequired] public ChartSpec Spec { get; set; } = null!;
     [Parameter, EditorRequired] public string Source { get; set; } = "";
 	[Parameter] public bool Switchable { get; set; }
+	[Parameter] public bool DefaultSingleValueToStat { get; set; } = true;
 	private readonly string _id = "build-chart-" + Guid.NewGuid().ToString("N");
 	private string? _selectedView;
 	private string? _rendered, _error;
 	private string View => _selectedView is { } selected && ChartViews.Accepts(selected, Spec)
 		? selected
-		: Spec.Type == "line" && Spec.SingleValue is not null ? "number"
+		: DefaultSingleValueToStat && Spec.Type == "line" && Spec.SingleValue is not null ? "number"
 		: ChartViews.Accepts(Spec.Type, Spec) ? Spec.Type : "table";
 	private bool ShowingTable => Switchable && View == "table";
 	private bool ShowingNumber => Switchable && View == "number";

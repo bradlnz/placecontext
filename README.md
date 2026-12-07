@@ -59,6 +59,11 @@ and branch in the portal.
 - **Shape and explore:** build project tables, map workflow outputs to typed columns, and browse entities, relationships, and SQL charts.
 - **Use data in workflows:** query selected project data and pass the result to a job, agent, or reviewer.
 
+**Data → Analytics** turns read-only SQL into charts. This sample sales dashboard
+shows monthly revenue, revenue share by category, and units sold by channel.
+
+[![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
+
 See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
 [data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.
 

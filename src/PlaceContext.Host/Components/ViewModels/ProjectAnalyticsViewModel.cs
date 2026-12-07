@@ -163,7 +163,7 @@ public sealed class ProjectAnalyticsViewModel(
         }
         var entries = new List<object>();
         var rendered = new List<(string Id, string Html)>();
-        foreach (var chart in Charts.Where(IsSpec))
+        foreach (var chart in Charts.Where(chart => IsSpec(chart) && !IsSqlChart(chart)))
         {
             var id = CanvasId(chart.TableName);
             if (_rendered.TryGetValue(id, out var html) && html == chart.Html)
@@ -198,13 +198,16 @@ public sealed class ProjectAnalyticsViewModel(
 
     public IReadOnlyList<ProjectChartView> SqlCharts() =>
         Charts
-            .Where(chart => chart.TableName.StartsWith("sql:", StringComparison.Ordinal))
+            .Where(IsSqlChart)
             .ToList();
 
     public ProjectChartView? ChartFor(string table) =>
         Charts.FirstOrDefault(chart =>
             string.Equals(chart.TableName, table, StringComparison.OrdinalIgnoreCase)
         );
+
+	private static bool IsSqlChart(ProjectChartView chart) =>
+		chart.TableName.StartsWith(SaveSqlChartHandler.Prefix, StringComparison.Ordinal);
 
     public static bool IsSpec(ProjectChartView chart) => chart.Html.TrimStart().StartsWith('{');
 
@@ -263,17 +266,6 @@ public sealed class ProjectAnalyticsViewModel(
         await Task.CompletedTask;
     }
 
-    public async Task SwitchTypeAsync(ProjectChartView chart, string type)
-    {
-        if (StoredSql(chart) is { } sql && StoredType(chart) != type)
-        {
-            await service.SaveSqlChartAsync(ProjectId, chart.TableName["sql:".Length..], sql, type);
-            await ReloadAsync();
-        }
-    }
-
-    public Task RefreshSqlAsync(ProjectChartView chart) => ReloadAsync();
-
     public async Task DeleteSqlAsync(ProjectChartView chart)
     {
         await service.DeleteSqlChartAsync(ProjectId, chart.TableName["sql:".Length..]);
@@ -294,11 +286,6 @@ public sealed class ProjectAnalyticsViewModel(
     }
 
     public static string StoredType(ProjectChartView chart) => Read(chart, "type") ?? "bar";
-
-    public string ChartTypeStyle(ProjectChartView chart, string type) =>
-        StoredType(chart) == type
-            ? "color:var(--brand-2); border-color:var(--brand-2)"
-            : string.Empty;
 
     public static string? StoredSql(ProjectChartView chart) => Read(chart, "sql");
 

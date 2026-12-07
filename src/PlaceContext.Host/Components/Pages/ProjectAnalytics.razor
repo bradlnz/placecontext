@@ -40,13 +40,13 @@
     @* ── Charts: user-defined queries → charts (isolated to this project's schema/role) ── *@
     <div class="section-head">
         <span class="section-title">Charts</span>
-        <button class="dcbtn btn-sql" @onclick="Vm.ToggleSqlEditor">＋ SQL chart</button>
+        <button class="dcbtn btn-sql" @onclick="Vm.ToggleSqlEditor">Add SQL chart</button>
     </div>
 
     @if (Vm.ShowSqlEditor)
     {
         <div class="dccard sql-editor">
-            <input class="dcinput sql-name-input" placeholder="chart name (e.g. sales per city)" @bind="Vm.SqlName" />
+            <input aria-label="Chart name" class="dcinput sql-name-input" placeholder="chart name (e.g. sales per city)" @bind="Vm.SqlName" />
             @if (Vm.SqlMonaco)
             {
                 <div id="@ProjectAnalyticsViewModel.SqlEditorId" class="sql-monaco"></div>
@@ -58,17 +58,17 @@
                           class="sql-textarea"></textarea>
             }
             <div class="sql-actions">
-                <select class="dcinput sql-type-select" @bind="Vm.SqlType">
-                    <option value="bar">bar</option>
-                    <option value="line">line</option>
-                    <option value="pie">pie</option>
+                <select aria-label="Visualization" class="dcinput sql-type-select" @bind="Vm.SqlType">
+					@foreach (var view in ChartViews.All)
+					{
+						<option value="@view.Key">@view.Label</option>
+					}
                 </select>
                 <button class="dcbtn primary btn-run-save" disabled="@Vm.SqlBusy" @onclick="Vm.SaveSqlAsync">
                     <AppIcon Kind="play" /> @(Vm.SqlBusy ? "Running…" : "Run & save")
                 </button>
                 <span class="dchint hint-flush">
-                    First text column = labels, numeric columns = series. The query runs as this project's own
-                    database role — it cannot see any other project's data.
+                    Use a read-only SELECT. @ChartViews.QueryShape(Vm.SqlType)
                 </span>
                 @if (Vm.SqlError is not null)
                 {
@@ -83,31 +83,31 @@
         <div class="sql-chart-grid">
             @foreach (var chart in sqlCharts)
             {
-                <div class="dccard chart-card" @key="chart.TableName">
-                    <div class="chart-card-head">
-                        <span class="chart-name">@chart.TableName["sql:".Length..]</span>
-                        <span class="sql-badge">@(chart.IsLive ? "Live" : "Snapshot")</span>
-                        <span class="type-switch">
-                            @foreach (var t in new[] { "bar", "line", "pie" })
-                            {
-                                <button class="dcbtn btn-type" style="@(Vm.ChartTypeStyle(chart, t))"
-                                        disabled="@(Vm.SqlBusy || ProjectAnalyticsViewModel.StoredSql(chart) is null)" title="Switch to @t" @onclick="@(() => Vm.SwitchTypeAsync(chart, t))">@t</button>
-                            }
-                        </span>
-                        <span class="spacer"></span>
-                        <span class="chart-time">Updated @Vm.Presentation.DateTime(chart.GeneratedAt)</span>
-                        <button class="dcbtn btn-sm" disabled="@Vm.Refreshing" @onclick="@(() => Vm.RefreshSqlAsync(chart))"><AppIcon Kind="refresh" /> refresh</button>
-                        <button class="dcbtn btn-sm" @onclick="@(() => Vm.EditSql(chart))">edit</button>
-                        <button aria-label="Remove" class="dcbtn btn-sm" @onclick="@(() => Vm.DeleteSqlAsync(chart))"><AppIcon Kind="close" /></button>
-                    </div>
+                <article class="dccard chart-card sql-chart-card" @key="chart.TableName">
+					@{ var title = chart.TableName[SaveSqlChartHandler.Prefix.Length..]; }
+					<div class="chart-card-head">
+						<div class="chart-meta">
+							<h3 class="chart-name">@title</h3>
+							<small class="chart-time">Updated @Vm.Presentation.DateTime(chart.GeneratedAt)</small>
+						</div>
+						<button class="chart-action" type="button" aria-label="@($"Edit {title}")" title="Edit chart"
+								@onclick="@(() => Vm.EditSql(chart))"><AppIcon Kind="edit" /></button>
+						<button class="chart-action" type="button" aria-label="@($"Remove {title}")" title="Remove chart"
+								@onclick="@(() => Vm.DeleteSqlAsync(chart))"><AppIcon Kind="trash" /></button>
+					</div>
                     @if (chart.Error is not null)
                     {
                         <p class="error-msg" role="status">@chart.Error Last saved result is shown below.</p>
                     }
-                    <div class="chart-canvas-box">
-                        <div class="pc-chart" id="@ProjectAnalyticsViewModel.CanvasId(chart.TableName)"></div>
-                    </div>
-                </div>
+					@if (ChartSpec.TryParse(chart.Html) is { } spec)
+					{
+						<BuildChart Spec="spec" Source="" Switchable="true" DefaultSingleValueToStat="false" />
+					}
+					else
+					{
+						<p class="chart-empty">No chart data.</p>
+					}
+				</article>
             }
         </div>
     }
