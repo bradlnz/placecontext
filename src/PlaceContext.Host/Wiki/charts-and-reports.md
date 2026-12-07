@@ -67,7 +67,7 @@ their SQL on refresh.
 | Stat, Gauge, Bar gauge | Stat shows one number. Gauge takes one percentage (0–100). Bar gauge takes one percentage per label. |
 | Pie, Donut | Return one non-negative value per category. |
 | Histogram | Return one column of raw numeric samples. The chart counts values into equal-width buckets. |
-| Heatmap | Return a time bucket and numeric series. All non-negative cells share the same intensity scale. |
+| Heatmap | Return a time bucket or category label and non-negative numeric series. All cells share the same intensity scale. |
 | State timeline, Status history | Return ordered, evenly spaced time buckets and state codes: 0 down, 1 degraded, 2 healthy. Timeline joins adjacent identical states; Status history shows each bucket. |
 | Trend, XY scatter | Return a numeric X column first, followed by numeric Y columns. Order by X for a connected trend line. |
 | Candlestick | Return a label, then numeric columns named `open`, `high`, `low`, and `close` in that order. |
@@ -78,6 +78,9 @@ three numeric series, except Candlestick, which takes four. Do not replace missi
 zero unless zero is the intended business value.
 
 ### Heatmap colours and count thresholds
+
+**Add chart → Heatmap** starts with record counts by day for date and timestamp fields,
+or by value for categorical fields.
 
 Heatmaps use green for low values, amber for the midpoint, and red for high values on
 the panel's visible 0-to-maximum scale. Colour represents relative magnitude, not
