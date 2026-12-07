@@ -7,14 +7,15 @@ public sealed record DashboardTilePosition(int Column, int Row);
 public class DashboardLayout
 {
 	public const int MaxCharts = 45;
+	public const string StartChatTitle = "Start a chat";
 	public const int MaxActions = 8;
 	public const int MaxTileRow = 128;
 	private const int MaxTiles = MaxCharts + MaxActions + 3;
 
     public Dictionary<string, DashboardAction> BuiltInTiles { get; set; } = new()
     {
-        ["workflow"] = new("Run a workflow", "") { Id = Guid.Empty, Description = "Choose a saved workflow and run it with the assistant." },
-        ["chat"] = new("Ask a question", "") { Id = Guid.Empty, Description = "Ask about your project or get help with a task." },
+        ["workflow"] = new("Run a workflow", "") { Id = Guid.Empty, Description = "Choose a saved workflow to run." },
+        ["chat"] = new(StartChatTitle, "") { Id = Guid.Empty, Description = "Ask about your project or get help with a task." },
         ["chart"] = new("Add chart", "Help me create a live chart for my dashboard. Ask what I want to see, then create a chart I can preview and pin.")
             { Id = Guid.Empty, Description = "Create a chart with the assistant and pin it to your dashboard." }
     };
@@ -41,7 +42,11 @@ public class DashboardLayout
 		var chart = Charts.FirstOrDefault(item => item.Id.ToString() == key);
 		return chart is null || ChartSpec.TryParse(chart.ChartJson)?.Type == "gauge" ? "square" : "large";
 	}
-    public DashboardAction? TileAction(string key) => BuiltInTiles.GetValueOrDefault(key) ?? Actions.FirstOrDefault(a => a.Id.ToString() == key);
+	public DashboardAction? TileAction(string key)
+	{
+		var action = BuiltInTiles.GetValueOrDefault(key) ?? Actions.FirstOrDefault(a => a.Id.ToString() == key);
+		return key == "chat" && action is { Title: "Ask a question" } ? action with { Title = StartChatTitle } : action;
+	}
 
     public void ValidateLayout()
     {

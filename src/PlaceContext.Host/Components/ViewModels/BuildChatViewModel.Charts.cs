@@ -2,6 +2,7 @@ using PlaceContext.Application.Build;
 using PlaceContext.Application.Features;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.ProjectData;
+using PlaceContext.Host.Components.Models;
 using System.Text.Json;
 
 namespace PlaceContext.Host.Components.ViewModels;
@@ -49,45 +50,80 @@ public sealed partial class BuildChatViewModel
 
 	public bool CanAddDashboardChart => CanUseSqlCharts && !Locked && !AgentLoading && !ChartQuerySaving
 		&& Tiles.Charts.Count < DashboardLayout.MaxCharts;
-	public bool CanDraftDashboardChart => CanAddDashboardChart && CanStartChat && string.IsNullOrWhiteSpace(Draft);
+	private IReadOnlyList<DashboardChartSource> _chartSources = [];
 
-	public Task NewDashboardChartAsync(string description = "", string chartType = "line")
+	public async Task<IReadOnlyList<DashboardChartSource>> LoadDashboardChartSourcesAsync(CancellationToken ct)
 	{
-		if (!CanAddDashboardChart || !ChartViews.IsKnown(chartType) || description.Trim().Length > 200)
-			return Task.CompletedTask;
+		_chartSources = [];
+		var version = _chartVersion;
+		var projectId = Conversation.ProjectId;
+		if (!CanAddDashboardChart || !await CanReadDashboardChartDataAsync(ct))
+			return [];
 
-		var chart = new DashboardChart(ChartDefinition("New chart", chartType).ToJson(), "Tenant SQL");
-		return OpenChartQueryAsync(chart, creating: true, description.Trim());
+		var schemas = await service.ListProjectTableSchemasAsync(projectId, ct);
+		var entities = await service.ListDataEntitiesAsync(projectId, ct);
+		if (_disposed || version != _chartVersion || ct.IsCancellationRequested)
+			return [];
+
+		var byTable = schemas.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
+		var entitySources = entities.Where(entity => byTable.ContainsKey(entity.TableName))
+			.OrderBy(entity => entity.Name, StringComparer.OrdinalIgnoreCase)
+			.Select(entity => new DashboardChartSource($"entity:{entity.Id:N}", entity.Name, byTable[entity.TableName], true))
+			.ToArray();
+		var mappedTables = entitySources.Select(source => source.Schema.Name).ToHashSet(StringComparer.Ordinal);
+		var tableSources = schemas.Where(schema => !mappedTables.Contains(schema.Name))
+			.OrderBy(schema => schema.Name, StringComparer.OrdinalIgnoreCase)
+			.Select(schema => new DashboardChartSource($"table:{schema.Name}", schema.Name, schema, false));
+		_chartSources = [.. entitySources, .. tableSources];
+		return _chartSources;
 	}
 
-	public bool DraftDashboardChartWithAssistant(string description, string chartType)
-	{
-		var title = description.Trim();
-		if (!CanDraftDashboardChart || title.Length is < 1 or > 200 || !ChartViews.IsKnown(chartType))
-			return false;
+	private async Task<bool> CanReadDashboardChartDataAsync(CancellationToken ct = default) =>
+		await permissions.HasAsync(Permission.ProjectsView, ct) && await permissions.HasAsync(Permission.DataRead, ct);
 
-		var label = ChartViews.All.First(view => view.Key == chartType).Label;
-		return ApplyTaskHint($"Help me draft a {label} chart for: {title}. Use the show_live_chart tool with type {chartType} and read-only SQL scoped to this project. {ChartViews.QueryShape(chartType)} Show a preview without pinning it.");
+	public async Task UseDashboardChartRecipeAsync(string sourceKey, string fieldName, string chartType)
+	{
+		if (!CanAddDashboardChart)
+			return;
+
+		var version = _chartVersion;
+		if (!await CanReadDashboardChartDataAsync() || version != _chartVersion || _disposed)
+			return;
+		var source = _chartSources.FirstOrDefault(source => source.Key == sourceKey);
+		if (source is null || DashboardChartRecipes.Create(source.Schema, source.DisplayName, fieldName, chartType) is not { } recipe)
+			return;
+
+		var chart = new DashboardChart(ChartDefinition("New chart", recipe.Type).ToJson(), "Tenant SQL");
+		await OpenChartQueryAsync(chart, creating: true, recipe.Title[..Math.Min(recipe.Title.Length, 200)], recipe.Sql);
+	}
+
+	public Task NewDashboardChartAsync()
+	{
+		if (!CanAddDashboardChart)
+			return Task.CompletedTask;
+
+		var chart = new DashboardChart(ChartDefinition("New chart").ToJson(), "Tenant SQL");
+		return OpenChartQueryAsync(chart, creating: true);
 	}
 
 	public Task EditChartQueryAsync(DashboardChart chart)
 		=> Locked || AgentLoading || ChartQuerySaving || !Tiles.Charts.Contains(chart)
 			? Task.CompletedTask : OpenChartQueryAsync(chart, creating: false);
 
-	private async Task OpenChartQueryAsync(DashboardChart chart, bool creating, string initialTitle = "")
+	private async Task OpenChartQueryAsync(DashboardChart chart, bool creating, string initialTitle = "", string? initialSql = null)
 	{
 		EditingChart = chart;
 		CreatingDashboardChart = creating;
 		var definition = ChartSpec.TryParse(chart.ChartJson);
 		ChartTitleDraft = creating ? initialTitle : definition?.Title ?? "Chart";
 		ChartViewDraft = definition?.Type ?? "line";
-		ChartSqlDraft = chart.Sql ?? "";
+		ChartSqlDraft = initialSql ?? chart.Sql ?? "";
         ChartQueryError = null;
         ChartQueryTables = [];
         var projectId = Conversation.ProjectId;
         try
         {
-            if (!await permissions.HasAsync(Permission.ProjectsView) || !await permissions.HasAsync(Permission.DataRead))
+            if (!await CanReadDashboardChartDataAsync())
                 throw new UnauthorizedAccessException();
             var tables = await service.ListProjectTableSchemasAsync(projectId);
             if (Conversation.ProjectId == projectId && EditingChart == chart) ChartQueryTables = tables;
@@ -164,6 +200,7 @@ public sealed partial class BuildChatViewModel
     private void ResetDashboardCharts()
     {
         ++_chartVersion;
+		_chartSources = [];
 		_loadedDashboardChartLimit = DashboardChartPageSize;
         ChartsRefreshing = false;
         DashboardChartResults.Clear();

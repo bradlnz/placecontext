@@ -49,10 +49,11 @@ or change your live-refresh preference.
 
 ## Dashboard counts and charts
 
-Choose **Dashboard → Add chart**. The previews use the same renderer as saved charts,
-with sample data. Describe what the chart should display and pick a visualization. Choose **Continue to SQL** to enter a read-only query against this
-project; the description becomes the starting title. If a model is connected,
-**Draft with assistant** puts an unsent request into the composer instead. The chosen visualization is saved with
+Choose **Dashboard → Add chart**, then select an entity or table and a field. The
+picker offers compatible chart types based on the field's database type. Its
+miniatures use sample data. **Continue to SQL** opens an editable read-only
+starter query without running it. Use **Write SQL instead** for custom queries
+or chart types. The chosen visualization is saved with
 the query. The view menu on the tile switches to other compatible views without rerunning
 the query or changing the saved default. A dashboard shows the first 15 unhidden charts
 in the saved order. Scroll to the bottom or choose **Load more charts** for the next

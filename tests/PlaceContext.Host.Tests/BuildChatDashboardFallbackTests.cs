@@ -7,6 +7,7 @@ using PlaceContext.Application;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Build;
 using PlaceContext.Application.Features;
+using PlaceContext.Application.ProjectData;
 using PlaceContext.Host.Components.ViewModels;
 using PlaceContext.Infrastructure.Persistence;
 
@@ -65,7 +66,8 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("dashboard-resize", html);
 
 		Assert.Contains("Add chart", html);
-		Assert.Contains("What should this chart display?", html);
+		Assert.Contains("Entity or table", html);
+		Assert.Contains("Write SQL instead", html);
 		Assert.Contains("Continue to SQL", html);
 		Assert.DoesNotContain("Draft with assistant", html);
 		Assert.Contains("Chart view: Orders per hour", html);
@@ -117,56 +119,74 @@ public sealed partial class BuildChatTests
 		await vm.DisposePageAsync();
 	}
 
+
 	[Fact]
-	public async Task Chart_picker_keeps_the_description_and_visualization_for_manual_SQL_without_querying()
+	public async Task Chart_picker_uses_schema_entities_and_prepares_editable_SQL_without_querying()
 	{
 		await using var fixture = new Fixture();
 		await fixture.SeedAsync();
-		var dispatcher = new ToolDispatcher(fixture.ProjectId);
+		var entityId = Guid.NewGuid();
+		var dispatcher = new ToolDispatcher(fixture.ProjectId)
+		{
+			TableSchemas =
+			[
+				new("order\"", [new("status", "text", true, false)]),
+				new("metrics", [new("date", "date", true, false)])
+			],
+			DataEntities =
+			[
+				new(entityId, fixture.ProjectId, "Customer orders", "order\"", null, [], [], DateTimeOffset.UtcNow),
+				new(Guid.NewGuid(), fixture.ProjectId, "Missing relation", "missing", null, [], [], DateTimeOffset.UtcNow)
+			]
+		};
 		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
 			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
 		await vm.LoadAsync(fixture.ProjectId);
 		await vm.RefreshDashboardChartsAsync();
 		vm.Conversation.Model = "";
 
-		Assert.False(vm.DraftDashboardChartWithAssistant("Failed jobs by hour", "heatmap"));
-		await vm.NewDashboardChartAsync("Failed jobs by hour", "unknown");
+		var sources = await vm.LoadDashboardChartSourcesAsync(default);
+		Assert.Collection(sources,
+			source => { Assert.Equal("Customer orders", source.DisplayName); Assert.True(source.IsEntity); },
+			source => { Assert.Equal("metrics", source.DisplayName); Assert.False(source.IsEntity); });
+		await vm.UseDashboardChartRecipeAsync(sources[0].Key, "unknown", "pie");
+		await vm.UseDashboardChartRecipeAsync(sources[0].Key, "status", "gauge");
 		Assert.Null(vm.EditingChart);
-		await vm.NewDashboardChartAsync("  Failed jobs by hour  ", "heatmap");
+		await vm.UseDashboardChartRecipeAsync(sources[0].Key, "status", "pie");
 		Assert.NotNull(vm.EditingChart);
-		Assert.Equal("Failed jobs by hour", vm.ChartTitleDraft);
-		Assert.Equal("heatmap", vm.ChartViewDraft);
-		Assert.Empty(vm.ChartSqlDraft);
+		Assert.Equal("pie", vm.ChartViewDraft);
+		Assert.Contains("Customer orders", vm.ChartTitleDraft);
+		Assert.Contains("FROM \"order\"\"\"", vm.ChartSqlDraft);
+		Assert.Contains("LIMIT 12", vm.ChartSqlDraft);
 		Assert.Empty(vm.Tiles.Charts);
 		Assert.Equal(0, dispatcher.DataQueries);
+
+		await vm.SaveChartQueryAsync(vm.ChartSqlDraft);
+		Assert.Null(vm.ChartQueryError);
+		Assert.Equal("pie", ChartSpec.TryParse(Assert.Single(vm.Tiles.Charts).ChartJson)!.Type);
+		Assert.Equal(1, dispatcher.DataQueries);
 		await vm.DisposePageAsync();
 	}
 
 	[Fact]
-	public async Task Chart_picker_prepares_an_assistant_draft_without_sending_or_saving_it()
+	public async Task Chart_picker_refuses_sources_and_previously_loaded_recipes_without_data_access()
 	{
-		var model = new ScriptedModel();
-		await using var fixture = new Fixture(model);
+		await using var fixture = new Fixture();
 		await fixture.SeedAsync();
-		var agent = new BuildChatAgent(fixture.Store, model, fixture.Service, fixture.Permissions, fixture.Tenant);
-		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, agent, new(), new NoJs(),
-			fixture.Service, fixture.Permissions);
+		var dispatcher = new ToolDispatcher(fixture.ProjectId)
+		{
+			TableSchemas = [new("orders", [new("status", "text", true, false)])]
+		};
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
 		await vm.LoadAsync(fixture.ProjectId);
-		await vm.RefreshDashboardChartsAsync();
-
-		Assert.True(vm.HasSelectedModel);
-		Assert.False(vm.DraftDashboardChartWithAssistant("", "pie"));
-		Assert.True(vm.DraftDashboardChartWithAssistant("Revenue by region", "pie"));
-		Assert.True(vm.ChatOpen);
-		Assert.Contains("Pie chart", vm.Draft);
-		Assert.Contains("Revenue by region", vm.Draft);
-		Assert.Contains("read-only SQL", vm.Draft);
-		Assert.Empty(vm.Conversation.Messages);
-		Assert.Empty(vm.Tiles.Charts);
-		Assert.False(vm.DraftDashboardChartWithAssistant("Existing draft is not replaced", "bar"));
-		Assert.Contains("Revenue by region", vm.Draft);
-		Assert.Equal(0, model.Requests);
+		var source = Assert.Single(await vm.LoadDashboardChartSourcesAsync(default));
+		fixture.Permissions.Denied = Permission.DataRead;
+		await vm.UseDashboardChartRecipeAsync(source.Key, "status", "pie");
+		Assert.Null(vm.EditingChart);
+		Assert.Empty(await vm.LoadDashboardChartSourcesAsync(default));
+		Assert.Equal(1, dispatcher.TableSchemaReads);
+		Assert.Equal(0, dispatcher.DataQueries);
 		await vm.DisposePageAsync();
 	}
-
 }

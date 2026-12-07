@@ -1,93 +1,172 @@
+@using PlaceContext.Application.ProjectData
 @using PlaceContext.Host.Components.Models
+@implements IDisposable
 @inject IJSRuntime Js
 
 <dialog class="chart-picker" @ref="_dialog" aria-labelledby="@(_id + "-title")">
 	<header class="picker-header">
 		<div>
 			<h2 id="@(_id + "-title")">Add chart</h2>
-			<p>Choose a visualization and describe what it should show.</p>
+			<p>Choose the data to plot.</p>
 		</div>
 		<form method="dialog">
 			<button type="submit" class="picker-close" aria-label="Close add chart"><AppIcon Kind="close" /></button>
 		</form>
 	</header>
-	<div class="picker-body">
-		<div class="picker-field">
-			<label for="@(_id + "-description")">What should this chart display?</label>
-			<input id="@(_id + "-description")" class="dcinput" placeholder="e.g. Failed jobs by hour" maxlength="200"
-				   @bind="_description" @bind:event="oninput" autofocus />
+	<div class="picker-body" aria-busy="@(_loading ? "true" : "false")">
+		<div class="picker-fields">
+			<div class="picker-field">
+				<label for="@(_id + "-source")">Entity or table</label>
+				<select id="@(_id + "-source")" class="dcinput" @bind:get="_sourceKey" @bind:set="SelectSource" autofocus>
+					<option value="">@(_loading ? "Loading data sources…" : "Choose a data source")</option>
+					@if (_sources.Any(source => source.IsEntity))
+					{
+						<optgroup label="Entities">
+							@foreach (var source in _sources.Where(source => source.IsEntity))
+							{
+								<option value="@source.Key">@source.DisplayName</option>
+							}
+						</optgroup>
+					}
+					@if (_sources.Any(source => !source.IsEntity))
+					{
+						<optgroup label="Project tables">
+							@foreach (var source in _sources.Where(source => !source.IsEntity))
+							{
+								<option value="@source.Key">@source.DisplayName</option>
+							}
+						</optgroup>
+					}
+				</select>
+			</div>
+			<div class="picker-field">
+				<label for="@(_id + "-field")">Field</label>
+				<select id="@(_id + "-field")" class="dcinput" disabled="@(SelectedSource is null)"
+						@bind:get="_fieldName" @bind:set="SelectField">
+					<option value="">Choose a field</option>
+					@foreach (var field in SelectedSource?.Schema.Columns ?? [])
+					{
+						<option value="@field.Name">@field.Name (@field.Type)</option>
+					}
+				</select>
+			</div>
 		</div>
-		@if (_showExamples)
+		@if (_error)
 		{
-			<div class="picker-example-label">Chart previews · sample data</div>
-			<div class="picker-options" role="group" aria-label="Popular chart types">
-				@foreach (var option in PopularOptions)
-				{
-					<div class="picker-option" @key="option.Type">
-						<button type="button" aria-pressed="@(_chartType == option.Type ? "true" : "false")"
-								@onclick="() => _chartType = option.Type">@option.Label</button>
-						<div class="picker-preview" aria-hidden="true" inert>
-							<BuildChart Spec="@DashboardChartExamples.For(option.Type)" Source="" PreviewOnly="true" />
+			<p class="picker-hint" role="status">Could not load the project’s data sources. You can still open the SQL editor.</p>
+		}
+		else if (!_loading && _sources.Count == 0)
+		{
+			<p class="picker-hint">No project data sources yet. Add a table or write a query directly.</p>
+		}
+		else if (SelectedField is { } selected)
+		{
+			var options = DashboardChartRecipes.CompatibleViews(selected);
+			@if (options.Count == 0)
+			{
+				<p class="picker-hint">No starter chart for this field type. Use SQL to shape the data first.</p>
+			}
+			else
+			{
+				<div class="picker-example-label">Compatible charts · sample previews</div>
+				<div class="picker-options" role="group" aria-label="Compatible chart types">
+					@foreach (var option in ChartViews.All.Where(view => options.Contains(view.Key)))
+					{
+						<div class="picker-option" @key="option.Key">
+							<button type="button" aria-pressed="@(_chartType == option.Key ? "true" : "false")"
+									@onclick="() => _chartType = option.Key">@option.Label</button>
+							<div class="picker-preview" aria-hidden="true" inert>
+								<BuildChart Spec="@DashboardChartExamples.For(option.Key)" Source="" PreviewOnly="true" />
+							</div>
 						</div>
-					</div>
-				}
-			</div>
+					}
+				</div>
+			}
 		}
-		<div class="picker-field">
-			<label for="@(_id + "-type")">Chart type</label>
-			<select id="@(_id + "-type")" class="dcinput" @bind="_chartType">
-				@foreach (var view in ChartViews.All)
-				{
-					<option value="@view.Key">@view.Label</option>
-				}
-			</select>
-		</div>
-		@if (_showExamples && PopularOptions.All(option => option.Type != _chartType))
+		@if (SelectedField is { } compatible && DashboardChartRecipes.CompatibleViews(compatible).Count > 0)
 		{
-			<div class="picker-option picker-extra-preview" aria-hidden="true" inert>
-				<BuildChart @key="_chartType" Spec="@DashboardChartExamples.For(_chartType)" Source="" PreviewOnly="true" />
-			</div>
+			<p class="picker-hint">Review or edit the starter query in the SQL editor before saving.</p>
 		}
-		<p class="picker-hint">@(CanDraft
-			? "Write a read-only query, or draft a request to review and send to the assistant."
-			: "Enter a read-only SQL query in the next step. No model is needed.")</p>
 	</div>
 	<form class="picker-actions" method="dialog">
 		<button type="submit" class="dcbtn">Cancel</button>
-		@if (CanDraft)
-		{
-			<button type="submit" class="dcbtn" disabled="@string.IsNullOrWhiteSpace(_description)" @onclick="DraftAsync">Draft with assistant</button>
-		}
-		<button type="submit" class="dcbtn primary" @onclick="ContinueAsync">Continue to SQL <AppIcon Kind="arrow-right" /></button>
+		<button type="submit" class="dcbtn" @onclick="WriteSql">Write SQL instead</button>
+		<button type="submit" class="dcbtn primary" disabled="@(string.IsNullOrEmpty(_chartType))"
+				@onclick="ContinueAsync">Continue to SQL <AppIcon Kind="arrow-right" /></button>
 	</form>
 </dialog>
 
 @code {
-	[Parameter] public bool CanDraft { get; set; }
-	[Parameter, EditorRequired] public EventCallback<(string Description, string ChartType)> ContinueToSql { get; set; }
-	[Parameter, EditorRequired] public EventCallback<(string Description, string ChartType)> DraftWithAssistant { get; set; }
-
-	private static readonly (string Type, string Label)[] PopularOptions =
-	[
-		("line", "Line"), ("bar", "Bars"), ("pie", "Pie"),
-		("number", "Stat"), ("gauge", "Gauge"), ("heatmap", "Heatmap")
-	];
+	[Parameter, EditorRequired] public Func<CancellationToken, Task<IReadOnlyList<DashboardChartSource>>> LoadSourcesAsync { get; set; } = null!;
+	[Parameter, EditorRequired] public EventCallback<(string SourceKey, string FieldName, string ChartType)> UseRecipe { get; set; }
+	[Parameter, EditorRequired] public EventCallback WriteSql { get; set; }
 
 	private readonly string _id = $"chart-picker-{Guid.NewGuid():N}";
 	private ElementReference _dialog;
-	private bool _showExamples;
-	private string _description = "";
-	private string _chartType = "line";
+	private CancellationTokenSource? _load;
+	private IReadOnlyList<DashboardChartSource> _sources = [];
+	private bool _loading;
+	private bool _error;
+	private string _sourceKey = "";
+	private string _fieldName = "";
+	private string _chartType = "";
+
+	private DashboardChartSource? SelectedSource => _sources.FirstOrDefault(source => source.Key == _sourceKey);
+	private ProjectColumnInfo? SelectedField => SelectedSource?.Schema.Columns.FirstOrDefault(column => column.Name == _fieldName);
 
 	public async Task ShowAsync()
 	{
-		_description = "";
-		_chartType = "line";
-		_showExamples = true;
+		_load?.Cancel();
+		using var load = new CancellationTokenSource();
+		_load = load;
+		_sources = [];
+		SelectSource("");
+		_error = false;
+		_loading = true;
 		StateHasChanged();
-		await Js.InvokeVoidAsync("placecontext.showDialog", _dialog);
+		try
+		{
+			await Js.InvokeVoidAsync("placecontext.showDialog", load.Token, _dialog);
+			var sources = await LoadSourcesAsync(load.Token);
+			if (ReferenceEquals(_load, load) && !load.IsCancellationRequested)
+				_sources = sources;
+		}
+		catch (OperationCanceledException) when (load.IsCancellationRequested) { }
+		catch (JSDisconnectedException) { }
+		catch (Exception)
+		{
+			if (ReferenceEquals(_load, load))
+				_error = true;
+		}
+		finally
+		{
+			if (ReferenceEquals(_load, load))
+			{
+				_load = null;
+				_loading = false;
+				StateHasChanged();
+			}
+		}
 	}
 
-	private Task ContinueAsync() => ContinueToSql.InvokeAsync((_description, _chartType));
-	private Task DraftAsync() => DraftWithAssistant.InvokeAsync((_description, _chartType));
+	private void SelectSource(string? key)
+	{
+		_sourceKey = key ?? "";
+		SelectField("");
+	}
+
+	private void SelectField(string? columnName)
+	{
+		_fieldName = columnName ?? "";
+		_chartType = SelectedField is { } selected ? DashboardChartRecipes.CompatibleViews(selected).FirstOrDefault() ?? "" : "";
+	}
+
+	private Task ContinueAsync() => UseRecipe.InvokeAsync((_sourceKey, _fieldName, _chartType));
+
+	public void Dispose()
+	{
+		var load = _load;
+		_load = null;
+		load?.Cancel();
+	}
 }

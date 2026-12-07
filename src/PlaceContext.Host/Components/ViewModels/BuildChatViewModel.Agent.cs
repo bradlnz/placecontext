@@ -23,8 +23,8 @@ public sealed partial class BuildChatViewModel
 		{
 			var layout = DisplayedTiles;
 			var loaded = LoadedDashboardChartKeys;
-			return layout.OrderedTiles().Where(key => key is not ("chat" or "chart")
-				&& (layout.IsChartKey(key) ? loaded.Contains(key) : HasSelectedModel));
+			return layout.OrderedTiles().Where(key => key != "chart"
+				&& (layout.IsChartKey(key) ? loaded.Contains(key) : key is "chat" or "workflow" || HasSelectedModel));
 		}
 	}
     public DashboardLayout DraftTiles => AgentDraft.ForAgent(Conversation.AgentId);

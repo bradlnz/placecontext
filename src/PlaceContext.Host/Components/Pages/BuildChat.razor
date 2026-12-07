@@ -47,8 +47,9 @@
 				{
 					<button type="button" class="chat-toolbar-button dashboard-add-chart" aria-label="Add chart" title="Add chart" aria-haspopup="dialog" disabled="@(!Vm.CanAddDashboardChart)"
 							@onclick="OpenDashboardChartPickerAsync"><AppIcon Kind="plus" /><span>Add chart</span></button>
-					<DashboardChartPicker @key="(ProjectId, Vm.Conversation.AgentId)" @ref="_chartPicker" CanDraft="@Vm.CanDraftDashboardChart"
-										  ContinueToSql="ContinueDashboardChartToSqlAsync" DraftWithAssistant="DraftDashboardChartWithAssistant" />
+					<DashboardChartPicker @key="(ProjectId, Vm.Conversation.AgentId)" @ref="_chartPicker"
+										  LoadSourcesAsync="Vm.LoadDashboardChartSourcesAsync" UseRecipe="UseDashboardChartRecipeAsync"
+										  WriteSql="() => Vm.NewDashboardChartAsync()" />
 				}
                 <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
@@ -98,9 +99,10 @@
                                 var action = Vm.DisplayedTiles.TileAction(key);
                                 var chart = Vm.DisplayedTiles.Charts.FirstOrDefault(c => c.Id.ToString() == key);
                                 var chartResult = chart is null ? null : Vm.DashboardChartResults.GetValueOrDefault(chart.Id);
-                                var title = action?.Title ?? (chart is null ? null : PlaceContext.Application.Features.ChartSpec.TryParse(chart.ChartJson)?.Title) ?? (key == "workflow" ? "Run a workflow" : key == "chat" ? "Ask a question" : key == "chart" ? "Add chart" : "Chart");
+                                var quickAction = key is "chat" or "workflow";
+                                var title = action?.Title ?? (chart is null ? null : PlaceContext.Application.Features.ChartSpec.TryParse(chart.ChartJson)?.Title) ?? (key == "workflow" ? "Run a workflow" : key == "chat" ? DashboardLayout.StartChatTitle : key == "chart" ? "Add chart" : "Chart");
                                 var layoutDisabled = !Vm.HasSelectedModel || Vm.Locked || Vm.AgentLoading || Vm.AgentOpen;
-                                <article class="dashboard-tile tile-@Vm.DisplayedTiles.TileSize(key) @(Vm.DisplayedTiles.TileRowStarts.Contains(key) ? "tile-row-start" : "") @(chart is not null ? "dashboard-chart" : "")" @key="key" data-tile="@key" data-tile-size="@Vm.DisplayedTiles.TileSize(key)" data-tile-column="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Column" data-tile-row="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Row"
+                                <article class="dashboard-tile tile-@Vm.DisplayedTiles.TileSize(key) @(Vm.DisplayedTiles.TileRowStarts.Contains(key) ? "tile-row-start" : "") @(chart is not null ? "dashboard-chart" : quickAction ? "dashboard-quick-action" : "")" @key="key" data-tile="@key" data-tile-size="@Vm.DisplayedTiles.TileSize(key)" data-tile-column="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Column" data-tile-row="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Row"
                                          data-move-enabled="@(!layoutDisabled ? "true" : "false")">
                                     @if (Vm.HasSelectedModel)
                                     {
@@ -125,10 +127,24 @@
                                             else { <p role="status">@(chartResult is null ? "Loading…" : "No data.")</p> }
                                         </div>
                                     }
+									else if (quickAction)
+									{
+										var workflow = key == "workflow";
+										var icon = workflow ? "play" : "message";
+										var descriptionId = $"{Vm.ViewId}-{key}-description";
+										<div class="dashboard-chart-heading"><h2>@title</h2></div>
+										<div class="dashboard-chart-content dashboard-quick-action-content">
+											<p id="@descriptionId">@(!workflow && !Vm.HasSelectedModel ? "Choose an agent with a configured model to start chatting." : action?.Description ?? action?.Prompt)</p>
+											<button type="button" class="dcbtn dashboard-quick-launch" aria-describedby="@descriptionId"
+													disabled="@(Vm.NavigationLocked || (!workflow && !Vm.CanStartChat))" @onclick="() => LaunchDashboardTileAsync(key, action)">
+												<span aria-hidden="true"><AppIcon Kind="@icon" /></span>@(workflow ? "Choose workflow" : "Start chat")
+											</button>
+										</div>
+									}
                                     else
                                     {
-                                        <button type="button" class="dashboard-action" disabled="@(Vm.NavigationLocked || (key != "workflow" && key != "chat" && key != "chart" && !Vm.CanStartChat))" @onclick="() => LaunchDashboardTileAsync(key, action)">
-                                            <span class="dashboard-action-icon"><AppIcon Kind="@(key == "workflow" ? "play" : key == "chart" ? "data.graph" : "message")" /></span>
+                                        <button type="button" class="dashboard-action" disabled="@(Vm.NavigationLocked || !Vm.CanStartChat)" @onclick="() => LaunchDashboardTileAsync(key, action)">
+                                            <span class="dashboard-action-icon"><AppIcon Kind="message" /></span>
                                             <span><strong>@title</strong><small>@(action?.Description ?? action?.Prompt)</small></span>
                                         </button>
                                     }
@@ -649,15 +665,13 @@
 	private DashboardChartPicker? _chartPicker;
 	private Task OpenDashboardChartPickerAsync() => Vm.CanAddDashboardChart && _chartPicker is not null
 		? _chartPicker.ShowAsync() : Task.CompletedTask;
-	private Task ContinueDashboardChartToSqlAsync((string Description, string ChartType) choice)
-		=> Vm.NewDashboardChartAsync(choice.Description, choice.ChartType);
-	private void DraftDashboardChartWithAssistant((string Description, string ChartType) choice)
-		=> _focusComposer = Vm.DraftDashboardChartWithAssistant(choice.Description, choice.ChartType);
+	private Task UseDashboardChartRecipeAsync((string SourceKey, string FieldName, string ChartType) choice)
+		=> Vm.UseDashboardChartRecipeAsync(choice.SourceKey, choice.FieldName, choice.ChartType);
     private async Task SaveChartQueryAsync() => await Vm.SaveChartQueryAsync(_chartQueryEditor is null ? Vm.ChartSqlDraft : await _chartQueryEditor.ReadAsync());
     private async Task LaunchDashboardTileAsync(string key, DashboardAction? action)
     {
         if (key == "workflow") await Vm.StartWorkflowChatAsync();
-        else if (key is "chat" or "chart") { Vm.OpenChat(); if (!string.IsNullOrWhiteSpace(action?.Prompt)) Vm.ApplyTaskHint(action.Prompt); _focusComposer = true; }
+        else if (key == "chat") { if (!Vm.CanStartChat) return; Vm.OpenChat(); if (!string.IsNullOrWhiteSpace(action?.Prompt)) Vm.ApplyTaskHint(action.Prompt); _focusComposer = true; }
         else if (action is not null) await Vm.StartDashboardActionAsync(action.Prompt);
     }
     private void PrepareBranch(Action action)

@@ -714,11 +714,13 @@ public sealed partial class BuildChatTests
         await fixture.SeedAsync();
         var settings = new DashboardSettings { TileOrder = ["chat", "workflow", "chart"] };
         settings.TileSizes["chat"] = "wide";
-        settings.TilePositions["chat"] = new(4, 6);
+        settings.TilePositions["chart"] = new(4, 6);
         await fixture.Store.SaveSettingsAsync(fixture.ProjectId, settings);
         var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(), fixture.Service, fixture.Permissions);
         await vm.LoadAsync(fixture.ProjectId);
-        var visible = vm.Tiles.OrderedTiles().Where(key => key is not ("chat" or "chart")).ToArray();
+        var visible = vm.DashboardTileKeys.ToArray();
+        Assert.Contains("chat", visible);
+        Assert.DoesNotContain("chart", visible);
         var moved = visible[^1];
         var expected = new[] { moved }.Concat(visible.Where(key => key != moved)).ToArray();
         var positions = expected.Select((key, index) => (key, cell: new DashboardTilePosition(index + 1, 1)))
@@ -726,10 +728,10 @@ public sealed partial class BuildChatTests
 
         Assert.True(await vm.MoveDashboardTileAsync(moved, 0, column: 1, row: 1, positions: positions));
         var saved = await fixture.Store.GetSettingsAsync(fixture.ProjectId);
-        Assert.Equal(expected, saved.OrderedTiles().Where(key => key is not ("chat" or "chart")));
+        Assert.Equal(expected, saved.OrderedTiles().Where(key => key != "chart"));
         foreach (var (key, cell) in positions) Assert.Equal(cell, saved.TilePositions[key]);
         Assert.Equal("wide", saved.TileSize("chat"));
-        Assert.Equal(new DashboardTilePosition(4, 6), saved.TilePositions["chat"]);
+        Assert.Equal(new DashboardTilePosition(4, 6), saved.TilePositions["chart"]);
 
         positions.Remove(visible[0]);
         Assert.False(await vm.MoveDashboardTileAsync(moved, 1, column: 2, row: 1, positions: positions));
@@ -1706,7 +1708,8 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("Arrange tiles", html);
         Assert.DoesNotContain("aria-label=\"Agent settings\"", html);
         Assert.Contains("Job statistics", html);
-        Assert.DoesNotContain("data-tile=\"chat\"", html);
+        Assert.Contains("data-tile=\"chat\"", html);
+        Assert.Contains("Start a chat", html);
         Assert.DoesNotContain("Customize dashboard", html);
         Assert.DoesNotContain("data-tile=\"chart\"", html);
         Assert.DoesNotContain("thinking-dots", html);
@@ -3063,6 +3066,9 @@ public sealed partial class BuildChatTests
         public PlaceContext.Application.ProjectData.ProjectQueryResult Data = new(["status", "total"], [["Ready", "2"]], 0, false);
         public TaskCompletionSource<PlaceContext.Application.ProjectData.ProjectQueryResult>? PendingData;
         public int DataQueries;
+		public int TableSchemaReads;
+		public IReadOnlyList<PlaceContext.Application.ProjectData.ProjectTableSchema> TableSchemas = [];
+		public IReadOnlyList<DataEntityView> DataEntities = [];
         public Guid DataProject;
         public string? DataSql;
         public string? DataError;
@@ -3085,6 +3091,8 @@ public sealed partial class BuildChatTests
         }
         public async Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken ct = default)
         {
+			if (query is ListProjectTableSchemasQuery)
+				TableSchemaReads++;
             if (query is QueryProjectDataQuery dataQuery)
             {
                 ++DataQueries;
@@ -3108,7 +3116,8 @@ public sealed partial class BuildChatTests
                 GetProjectByIdQuery => new ProjectSummaryView(projectId, "test", "/tmp", "Registered", false, 0, 0, 0),
                 ListJobsQuery => Jobs,
                 GetProjectRunCountsQuery => Counts,
-                ListProjectTableSchemasQuery => Array.Empty<PlaceContext.Application.ProjectData.ProjectTableSchema>(),
+                ListProjectTableSchemasQuery => TableSchemas,
+				ListDataEntitiesQuery => DataEntities,
                 ListJobChainsQuery => Workflow is null ? Array.Empty<JobChainView>() : new[] { Workflow },
                 GetJobChainQuery => Workflow!,
                 ListTriggersQuery => Array.Empty<TriggerView>(),

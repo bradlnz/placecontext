@@ -1,0 +1,59 @@
+using PlaceContext.Application.Features;
+using PlaceContext.Application.ProjectData;
+
+namespace PlaceContext.Application.Tests;
+
+public sealed class DashboardChartRecipeTests
+{
+	[Theory]
+	[InlineData("character varying(20)", "pie", "gauge")]
+	[InlineData("boolean", "donut", "histogram")]
+	[InlineData("numeric(12,2)", "histogram", "pie")]
+	[InlineData("timestamp(3) with time zone", "line", "pie")]
+	public void View_choices_follow_the_column_type(string type, string allowed, string inapplicable)
+	{
+		var column = new ProjectColumnInfo("value", type, true, false);
+		var table = new ProjectTableSchema("sample", [column]);
+
+		Assert.Contains(allowed, DashboardChartRecipes.CompatibleViews(column));
+		Assert.DoesNotContain(inapplicable, DashboardChartRecipes.CompatibleViews(column));
+		Assert.Null(DashboardChartRecipes.Create(table, "Sample", "value", inapplicable));
+		Assert.Null(DashboardChartRecipes.Create(table, "Sample", "not-a-column", allowed));
+	}
+
+	[Fact]
+	public void A_category_recipe_quotes_identifiers_and_caps_results()
+	{
+		var table = new ProjectTableSchema("order \"inbox", [new("order\"status", "text", true, false)]);
+		var recipe = DashboardChartRecipes.Create(table, "Orders", "order\"status", "pie");
+
+		Assert.NotNull(recipe);
+		Assert.Equal("pie", recipe.Type);
+		Assert.Contains(""" "order""status"::text AS chart_label""", recipe.Sql);
+		Assert.Contains("""FROM "order ""inbox" WHERE "order""status" IS NOT NULL""", recipe.Sql);
+		Assert.EndsWith("LIMIT 12", recipe.Sql);
+	}
+
+	[Fact]
+	public void Numeric_looking_category_values_remain_labels_in_a_pie()
+	{
+		var result = new ProjectQueryResult(["chart_label", "records"], [["12", "40"], ["1", "10"]], 0, false);
+		var spec = ChartSpec.TryParse(SqlChartDefinition.Build("Categories", "SELECT 1", "pie", result));
+
+		Assert.NotNull(spec);
+		Assert.Equal(new[] { "12", "1" }, spec.Labels);
+		Assert.Equal(new[] { 40d, 10d }, Assert.Single(spec.Series).Values);
+	}
+
+	[Fact]
+	public void A_timestamp_recipe_buckets_in_UTC_then_keeps_only_recent_days()
+	{
+		var table = new ProjectTableSchema("events", [new("Recorded", "timestamp(3) with time zone", true, false)]);
+		var recipe = DashboardChartRecipes.Create(table, "Events", "Recorded", "time-bars");
+
+		Assert.NotNull(recipe);
+		Assert.Contains("\"Recorded\" AT TIME ZONE 'UTC'", recipe.Sql);
+		Assert.Contains($"ORDER BY bucket DESC LIMIT {ChartSpec.MaxLabels}", recipe.Sql);
+		Assert.EndsWith("ORDER BY bucket", recipe.Sql);
+	}
+}
