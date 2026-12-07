@@ -14,6 +14,9 @@ public sealed record ChartSpec(
     [property: JsonPropertyName("labels")] IReadOnlyList<string> Labels,
     [property: JsonPropertyName("series")] IReadOnlyList<ChartSeries> Series)
 {
+	[JsonIgnore]
+	public double? SingleValue => Labels.Count == 1 && Series is [{ Values: [var value] }] ? value : null;
+
     public const int MaxLabels = 24;
     public const int MaxSeries = 4;
     private static readonly string[] Types = { "bar", "line", "pie" };

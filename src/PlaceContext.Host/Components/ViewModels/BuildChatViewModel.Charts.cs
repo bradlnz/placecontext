@@ -81,7 +81,8 @@ public sealed partial class BuildChatViewModel
 			var spec = await DashboardChartData.ReadAsync(service, permissions, projectId, title, "line", sql);
             if (version != _chartVersion) return;
             var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
-			var charts = saved.ForAgent(Conversation.AgentId).Charts;
+			var layout = saved.ForAgent(Conversation.AgentId);
+			var charts = layout.Charts;
 			var index = charts.FindIndex(c => c.Id == chart.Id);
 			var updated = chart with { Sql = sql, Live = true, Source = "Tenant SQL",
 				ChartJson = ChartDefinition(title).ToJson() };
@@ -89,6 +90,7 @@ public sealed partial class BuildChatViewModel
 			{
 				if (charts.Count >= 8) throw new InvalidOperationException("This dashboard already has eight charts.");
 				charts.Add(updated);
+				if (spec?.SingleValue is not null) layout.TileSizes[updated.Id.ToString()] = "square";
 			}
 			else
 			{
@@ -156,7 +158,7 @@ public sealed partial class BuildChatViewModel
 					if (!allowed) throw new UnauthorizedAccessException();
 					if (string.IsNullOrWhiteSpace(chart.Sql))
 					{
-						DashboardChartResults[chart.Id] = new(null, null, "Connect tenant SQL to show this chart.");
+						DashboardChartResults[chart.Id] = new(null, null, "Add a query to show this chart.");
 						continue;
 					}
                     var definition = ChartSpec.TryParse(chart.ChartJson)!;

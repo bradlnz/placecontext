@@ -112,11 +112,14 @@
                                     @if (chart is not null)
                                     {
                                         <div class="dashboard-chart-heading"><h2>@title</h2>@if (Vm.CanUseSqlCharts) { <button class="chat-icon-button" aria-label="@(chart.Sql is null ? $"Use SQL for {title}" : $"Edit query for {title}")" title="@(chart.Sql is null ? "This chart uses built-in counts. Switch to a SQL query." : "Edit the saved SQL query")" disabled="@(Vm.Locked || Vm.AgentLoading)" @onclick="() => Vm.EditChartQueryAsync(chart)"><AppIcon Kind="edit" /></button> }<button class="chat-icon-button" aria-label="@($"Expand {title}")" disabled="@(chartResult?.Spec is null)" @onclick="() => Vm.OpenDashboardChart(chart)"><AppIcon Kind="external-link" /></button></div>
-                                        <small class="dashboard-chart-date">Tenant SQL @if (chartResult?.UpdatedAt is { } updated) { <span>· Updated @Vm.Presentation.DateTime(updated)</span> }</small>
+                                        @if (chartResult?.UpdatedAt is { } updated)
+										{
+											<small class="dashboard-chart-date">Updated @Vm.Presentation.DateTime(updated)</small>
+										}
                                         <div class="dashboard-chart-content">
                                             @if (chartResult?.Error is { } chartError) { <p role="status">@chartError</p> }
                                             else if (chartResult?.Spec is { } chartSpec) { <BuildChart Spec="chartSpec" Source="@chart.Source" Switchable="true" /> }
-                                            else { <p role="status">@(chartResult is null ? "Loading current data…" : "No matching data.")</p> }
+                                            else { <p role="status">@(chartResult is null ? "Loading…" : "No data.")</p> }
                                         </div>
                                     }
                                     else
@@ -304,7 +307,7 @@
                         {
                             @if (liveResult.Error is { } liveError) { <p role="status">@liveError</p> }
                             else if (liveResult.Spec is { } liveSpec) { <BuildChart Spec="liveSpec" Source="@previewChart.Source" Switchable="true" /> }
-                            else { <p role="status">No matching data.</p> }
+                            else { <p role="status">No data.</p> }
                         }
                         else { <BuildChart Spec="previewChart.Spec" Source="@previewChart.Source" Switchable="@(previewChart.Sql is not null)" /> }
                     </div>
@@ -495,7 +498,7 @@
             <div class="dcmodal-body">
 				<label for="dashboard-chart-title">Chart title</label>
 				<input id="dashboard-chart-title" class="dcinput" maxlength="200" @bind="Vm.ChartTitleDraft" />
-				<p>Use a read-only SELECT on this project's tenant database. Return a label column and numeric values. For trends, return time buckets ordered by time.</p>
+				<p>Use a read-only SELECT. Return one number for a count card, or labels and values for a chart.</p>
                 <div class="chart-query-editor"><WorkflowQueryEditor @ref="_chartQueryEditor" @key="editingChart.Id" Value="@Vm.ChartSqlDraft" Tables="@Vm.ChartQueryTables" Label="Chart SQL query" /></div>
                 @if (Vm.ChartQueryError is { } queryError) { <p role="alert">@queryError</p> }
             </div>

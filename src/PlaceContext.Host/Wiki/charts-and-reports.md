@@ -46,3 +46,26 @@ Use **Exit TV mode** or **Escape** to return to the normal view.
 The browser enters fullscreen when permitted. Otherwise the presentation fills the app
 window. Dashboards with many charts remain scrollable; TV mode does not rotate charts
 or change your live-refresh preference.
+
+## Dashboard counts and charts
+
+Choose **Dashboard → Add SQL chart**. Use a read-only query against a project table.
+A single number opens as a compact count card. A result with labels and values opens
+as a chart. Switch between Number (when available), Line, Bars and Table without
+rerunning the query.
+
+For example, with an `orders` table:
+
+```sql
+-- Orders awaiting review (Number)
+SELECT count(*) AS orders FROM orders WHERE status = 'flagged';
+
+-- Orders by outcome (Bars or Table)
+SELECT status, count(*) AS orders
+FROM orders
+GROUP BY status
+ORDER BY status
+LIMIT 24;
+```
+
+For a Line view, group by ordered time buckets and return at most 24 rows.

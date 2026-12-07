@@ -66,7 +66,8 @@ public sealed partial class BuildChatTests
 
 		Assert.Contains("Add SQL chart", html);
 		Assert.Contains("Chart view: Orders per hour", html);
-		Assert.Contains("Connect tenant SQL to show this chart.", html);
+		Assert.Contains("Add a query to show this chart.", html);
+		Assert.DoesNotContain("Tenant SQL", html);
 
 		fixture.Permissions.Denied = Permission.DataRead;
 		var reads = dispatcher.DataQueries;
@@ -75,6 +76,41 @@ public sealed partial class BuildChatTests
 		Assert.Null(vm.DashboardChartResults[chart.Id].Spec);
 		Assert.Equal(reads, dispatcher.DataQueries);
 		Assert.Equal(0, dispatcher.Commands);
+		await vm.DisposePageAsync();
+	}
+
+	[Fact]
+	public async Task A_single_SQL_number_defaults_to_a_compact_card_without_losing_zero()
+	{
+		await using var fixture = new Fixture();
+		await fixture.SeedAsync();
+		var dispatcher = new ToolDispatcher(fixture.ProjectId)
+		{
+			Data = new(["total"], [["0"]], 0, false)
+		};
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
+		await vm.LoadAsync(fixture.ProjectId);
+		vm.Conversation.Model = "";
+		await vm.NewDashboardChartAsync();
+		vm.ChartTitleDraft = "Orders";
+		await vm.SaveChartQueryAsync("SELECT count(*) AS total FROM orders");
+		var chart = Assert.Single(vm.Tiles.Charts);
+		Assert.Equal("square", vm.Tiles.TileSize(chart.Id.ToString()));
+		Assert.Equal(0d, vm.DashboardChartResults[chart.Id].Spec!.SingleValue);
+		var spec = vm.DashboardChartResults[chart.Id].Spec!;
+		Assert.DoesNotContain("SingleValue", spec.ToJson());
+		await using var provider = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () =>
+			(await renderer.RenderComponentAsync<PlaceContext.Host.Components.Shared.BuildChart>(
+				ParameterView.FromDictionary(new Dictionary<string, object?>
+				{
+					["Spec"] = spec, ["Source"] = "Tenant SQL", ["Switchable"] = true
+				}))).ToHtmlString());
+		Assert.Matches("""class="chart-stat"[^>]*><strong[^>]*>0</strong>""", html);
+		Assert.DoesNotContain("Tenant SQL", html);
+		Assert.DoesNotContain("pc-chart", html);
 		await vm.DisposePageAsync();
 	}
 }
