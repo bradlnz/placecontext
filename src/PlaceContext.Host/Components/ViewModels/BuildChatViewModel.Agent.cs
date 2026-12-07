@@ -346,12 +346,12 @@ public sealed partial class BuildChatViewModel
     public async Task PinDashboardChartAsync(ChartPreview chart)
     {
         if (Locked || AgentLoading || Tiles.Charts.Count >= DashboardLayout.MaxCharts
-			|| !chart.Live || string.IsNullOrWhiteSpace(chart.Sql) || IsChartPinned(chart)
+			|| !chart.Live || !ChartViews.IsKnown(chart.Spec.Type) || string.IsNullOrWhiteSpace(chart.Sql) || IsChartPinned(chart)
 			|| !await permissions.HasAsync(Permission.ProjectsView) || !await permissions.HasAsync(Permission.DataRead)) return;
         var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
 		var charts = saved.ForAgent(Conversation.AgentId).Charts;
 		if (charts.Count >= DashboardLayout.MaxCharts) return;
-		charts.Add(new(ChartDefinition(chart.Spec.Title ?? "Chart").ToJson(), "Tenant SQL") { Live = true, Sql = chart.Sql });
+		charts.Add(new(ChartDefinition(chart.Spec.Title ?? "Chart", chart.Spec.Type).ToJson(), "Tenant SQL") { Live = true, Sql = chart.Sql });
         await SaveDashboardAsync(saved);
         await RefreshDashboardChartsAsync();
     }

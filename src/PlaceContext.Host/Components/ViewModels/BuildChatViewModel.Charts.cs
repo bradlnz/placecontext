@@ -47,24 +47,40 @@ public sealed partial class BuildChatViewModel
     public bool ChartQuerySaving { get; private set; }
     public IReadOnlyList<ProjectTableSchema> ChartQueryTables { get; private set; } = [];
 
-	public Task NewDashboardChartAsync()
+	public bool CanAddDashboardChart => CanUseSqlCharts && !Locked && !AgentLoading && !ChartQuerySaving
+		&& Tiles.Charts.Count < DashboardLayout.MaxCharts;
+	public bool CanDraftDashboardChart => CanAddDashboardChart && CanStartChat && string.IsNullOrWhiteSpace(Draft);
+
+	public Task NewDashboardChartAsync(string description = "", string chartType = "line")
 	{
-		if (!CanUseSqlCharts || Locked || AgentLoading || ChartQuerySaving || Tiles.Charts.Count >= DashboardLayout.MaxCharts)
+		if (!CanAddDashboardChart || !ChartViews.IsKnown(chartType) || description.Trim().Length > 200)
 			return Task.CompletedTask;
-		var chart = new DashboardChart(ChartDefinition("New chart").ToJson(), "Tenant SQL");
-		return OpenChartQueryAsync(chart, creating: true);
+
+		var chart = new DashboardChart(ChartDefinition("New chart", chartType).ToJson(), "Tenant SQL");
+		return OpenChartQueryAsync(chart, creating: true, description.Trim());
+	}
+
+	public bool DraftDashboardChartWithAssistant(string description, string chartType)
+	{
+		var title = description.Trim();
+		if (!CanDraftDashboardChart || title.Length is < 1 or > 200 || !ChartViews.IsKnown(chartType))
+			return false;
+
+		var label = ChartViews.All.First(view => view.Key == chartType).Label;
+		return ApplyTaskHint($"Help me draft a {label} chart for: {title}. Use the show_live_chart tool with type {chartType} and read-only SQL scoped to this project. {ChartViews.QueryShape(chartType)} Show a preview without pinning it.");
 	}
 
 	public Task EditChartQueryAsync(DashboardChart chart)
 		=> Locked || AgentLoading || ChartQuerySaving || !Tiles.Charts.Contains(chart)
 			? Task.CompletedTask : OpenChartQueryAsync(chart, creating: false);
 
-	private async Task OpenChartQueryAsync(DashboardChart chart, bool creating)
+	private async Task OpenChartQueryAsync(DashboardChart chart, bool creating, string initialTitle = "")
 	{
 		EditingChart = chart;
 		CreatingDashboardChart = creating;
-		ChartTitleDraft = creating ? "" : ChartSpec.TryParse(chart.ChartJson)?.Title ?? "Chart";
-		ChartViewDraft = ChartSpec.TryParse(chart.ChartJson)?.Type ?? "line";
+		var definition = ChartSpec.TryParse(chart.ChartJson);
+		ChartTitleDraft = creating ? initialTitle : definition?.Title ?? "Chart";
+		ChartViewDraft = definition?.Type ?? "line";
 		ChartSqlDraft = chart.Sql ?? "";
         ChartQueryError = null;
         ChartQueryTables = [];

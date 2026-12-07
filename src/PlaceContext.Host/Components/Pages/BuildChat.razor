@@ -45,7 +45,10 @@
                 { <button type="button" class="chat-toolbar-button" aria-label="Open workspace" @onclick="Vm.OpenWorkspace"><AppIcon Kind="chain" /><span>Workspace</span></button> }
 				@if (!Vm.Loading && !Vm.ChatOpen && Vm.CanUseSqlCharts)
 				{
-					<button type="button" class="chat-toolbar-button dashboard-add-chart" title="Add SQL chart" aria-label="Add SQL chart" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving || Vm.Tiles.Charts.Count >= DashboardLayout.MaxCharts)" @onclick="Vm.NewDashboardChartAsync"><AppIcon Kind="plus" /><span>Add SQL chart</span></button>
+					<button type="button" class="chat-toolbar-button dashboard-add-chart" aria-label="Add chart" title="Add chart" aria-haspopup="dialog" disabled="@(!Vm.CanAddDashboardChart)"
+							@onclick="OpenDashboardChartPickerAsync"><AppIcon Kind="plus" /><span>Add chart</span></button>
+					<DashboardChartPicker @key="(ProjectId, Vm.Conversation.AgentId)" @ref="_chartPicker" CanDraft="@Vm.CanDraftDashboardChart"
+										  ContinueToSql="ContinueDashboardChartToSqlAsync" DraftWithAssistant="DraftDashboardChartWithAssistant" />
 				}
                 <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
@@ -643,6 +646,13 @@
     private ChatComposer _composer = null!;
     private bool _focusComposer;
     private WorkflowQueryEditor? _chartQueryEditor;
+	private DashboardChartPicker? _chartPicker;
+	private Task OpenDashboardChartPickerAsync() => Vm.CanAddDashboardChart && _chartPicker is not null
+		? _chartPicker.ShowAsync() : Task.CompletedTask;
+	private Task ContinueDashboardChartToSqlAsync((string Description, string ChartType) choice)
+		=> Vm.NewDashboardChartAsync(choice.Description, choice.ChartType);
+	private void DraftDashboardChartWithAssistant((string Description, string ChartType) choice)
+		=> _focusComposer = Vm.DraftDashboardChartWithAssistant(choice.Description, choice.ChartType);
     private async Task SaveChartQueryAsync() => await Vm.SaveChartQueryAsync(_chartQueryEditor is null ? Vm.ChartSqlDraft : await _chartQueryEditor.ReadAsync());
     private async Task LaunchDashboardTileAsync(string key, DashboardAction? action)
     {

@@ -787,7 +787,7 @@ public sealed partial class BuildChatTests
         await vm.LoadAsync(fixture.ProjectId);
         var tools = new BuildTools(fixture.ProjectId, service, fixture.Permissions, fixture.Store);
         const string sql = "SELECT status, count(*) AS total FROM orders GROUP BY status";
-        var output = JsonSerializer.SerializeToNode(await tools.show_live_chart("Orders", sql: sql))!;
+        var output = JsonSerializer.SerializeToNode(await tools.show_live_chart("Orders", type: "pie", sql: sql))!;
         vm.Conversation.Messages.Add(new JsonObject
         {
             ["role"] = "assistant", ["tool_calls"] = new JsonArray(new JsonObject
@@ -801,6 +801,8 @@ public sealed partial class BuildChatTests
         Assert.Empty(vm.Dashboard.Charts);
         await vm.PinDashboardChartAsync(preview);
         var pinned = Assert.Single(vm.Dashboard.Charts);
+        Assert.Equal("pie", ChartSpec.TryParse(pinned.ChartJson)!.Type);
+        Assert.Equal("pie", vm.DashboardChartResults[pinned.Id].Spec!.Type);
         Assert.Equal(2, vm.DashboardChartResults[pinned.Id].Spec!.Series[0].Values[0]);
         vm.OpenDashboardChart(pinned);
         dispatcher.Data = dispatcher.Data with { Rows = [["Ready", "9"]] };

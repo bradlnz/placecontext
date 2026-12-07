@@ -49,8 +49,10 @@ or change your live-refresh preference.
 
 ## Dashboard counts and charts
 
-Choose **Dashboard → Add SQL chart**. Give it a title, pick a visualization, and enter a
-read-only query against the current project's data. The chosen visualization is saved with
+Choose **Dashboard → Add chart**. Describe what the chart should display and pick a
+visualization. Choose **Continue to SQL** to enter a read-only query against this
+project; the description becomes the starting title. If a model is connected,
+**Draft with assistant** puts an unsent request into the composer instead. The chosen visualization is saved with
 the query. The view menu on the tile switches to other compatible views without rerunning
 the query or changing the saved default. A dashboard shows the first 15 unhidden charts
 in the saved order. Scroll to the bottom or choose **Load more charts** for the next

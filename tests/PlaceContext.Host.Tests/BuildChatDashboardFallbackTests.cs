@@ -64,7 +64,10 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 
-		Assert.Contains("Add SQL chart", html);
+		Assert.Contains("Add chart", html);
+		Assert.Contains("What should this chart display?", html);
+		Assert.Contains("Continue to SQL", html);
+		Assert.DoesNotContain("Draft with assistant", html);
 		Assert.Contains("Chart view: Orders per hour", html);
 		Assert.Contains("Add a query to show this chart.", html);
 		Assert.DoesNotContain("Tenant SQL", html);
@@ -113,4 +116,57 @@ public sealed partial class BuildChatTests
 		Assert.DoesNotContain("pc-chart", html);
 		await vm.DisposePageAsync();
 	}
+
+	[Fact]
+	public async Task Chart_picker_keeps_the_description_and_visualization_for_manual_SQL_without_querying()
+	{
+		await using var fixture = new Fixture();
+		await fixture.SeedAsync();
+		var dispatcher = new ToolDispatcher(fixture.ProjectId);
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
+		await vm.LoadAsync(fixture.ProjectId);
+		await vm.RefreshDashboardChartsAsync();
+		vm.Conversation.Model = "";
+
+		Assert.False(vm.DraftDashboardChartWithAssistant("Failed jobs by hour", "heatmap"));
+		await vm.NewDashboardChartAsync("Failed jobs by hour", "unknown");
+		Assert.Null(vm.EditingChart);
+		await vm.NewDashboardChartAsync("  Failed jobs by hour  ", "heatmap");
+		Assert.NotNull(vm.EditingChart);
+		Assert.Equal("Failed jobs by hour", vm.ChartTitleDraft);
+		Assert.Equal("heatmap", vm.ChartViewDraft);
+		Assert.Empty(vm.ChartSqlDraft);
+		Assert.Empty(vm.Tiles.Charts);
+		Assert.Equal(0, dispatcher.DataQueries);
+		await vm.DisposePageAsync();
+	}
+
+	[Fact]
+	public async Task Chart_picker_prepares_an_assistant_draft_without_sending_or_saving_it()
+	{
+		var model = new ScriptedModel();
+		await using var fixture = new Fixture(model);
+		await fixture.SeedAsync();
+		var agent = new BuildChatAgent(fixture.Store, model, fixture.Service, fixture.Permissions, fixture.Tenant);
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, agent, new(), new NoJs(),
+			fixture.Service, fixture.Permissions);
+		await vm.LoadAsync(fixture.ProjectId);
+		await vm.RefreshDashboardChartsAsync();
+
+		Assert.True(vm.HasSelectedModel);
+		Assert.False(vm.DraftDashboardChartWithAssistant("", "pie"));
+		Assert.True(vm.DraftDashboardChartWithAssistant("Revenue by region", "pie"));
+		Assert.True(vm.ChatOpen);
+		Assert.Contains("Pie chart", vm.Draft);
+		Assert.Contains("Revenue by region", vm.Draft);
+		Assert.Contains("read-only SQL", vm.Draft);
+		Assert.Empty(vm.Conversation.Messages);
+		Assert.Empty(vm.Tiles.Charts);
+		Assert.False(vm.DraftDashboardChartWithAssistant("Existing draft is not replaced", "bar"));
+		Assert.Contains("Revenue by region", vm.Draft);
+		Assert.Equal(0, model.Requests);
+		await vm.DisposePageAsync();
+	}
+
 }
