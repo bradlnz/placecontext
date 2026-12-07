@@ -7,9 +7,9 @@ namespace PlaceContext.Application.ProjectData;
 public static class DashboardChartRecipes
 {
 	public const string CountKey = "count";
-	private static readonly IReadOnlyList<string> CategoricalViews = Array.AsReadOnly(new[] { "bar", "pie", "donut", CountKey, "table" });
+	private static readonly IReadOnlyList<string> CategoricalViews = Array.AsReadOnly(new[] { "bar", "pie", "donut", "heatmap", CountKey, "table" });
 	private static readonly IReadOnlyList<string> NumericViews = Array.AsReadOnly(new[] { "number", CountKey, "gauge", "histogram", "table" });
-	private static readonly IReadOnlyList<string> TemporalViews = Array.AsReadOnly(new[] { "line", "time-bars", "area", CountKey, "table" });
+	private static readonly IReadOnlyList<string> TemporalViews = Array.AsReadOnly(new[] { "line", "time-bars", "area", "heatmap", CountKey, "table" });
 
 	private static readonly IReadOnlyList<string> CountOnly = Array.AsReadOnly(new[] { CountKey });
 

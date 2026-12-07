@@ -85,6 +85,7 @@
 			<p class="picker-hint">@(_chartType switch
 			{
 				DashboardChartRecipes.CountKey => "Count includes only records with a value in this field.",
+				"heatmap" => "Heatmap colours show how many records fall into each day or category.",
 				"gauge" => "Gauge shows the field total. You can edit the scale and thresholds in SQL.",
 				_ => "Review or edit the starter query in the SQL editor before saving."
 			})</p>

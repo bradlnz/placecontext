@@ -10,6 +10,9 @@ public sealed class DashboardChartRecipeTests
 	[InlineData("boolean", "donut", "histogram")]
 	[InlineData("numeric(12,2)", "histogram", "pie")]
 	[InlineData("timestamp(3) with time zone", "line", "pie")]
+	[InlineData("date", "heatmap", "pie")]
+	[InlineData("text", "heatmap", "line")]
+	[InlineData("numeric", "histogram", "heatmap")]
 	public void View_choices_follow_the_column_type(string type, string allowed, string inapplicable)
 	{
 		var column = new ProjectColumnInfo("value", type, true, false);
@@ -45,16 +48,39 @@ public sealed class DashboardChartRecipeTests
 		Assert.Equal(new[] { 40d, 10d }, Assert.Single(spec.Series).Values);
 	}
 
-	[Fact]
-	public void A_timestamp_recipe_buckets_in_UTC_then_keeps_only_recent_days()
+	[Theory]
+	[InlineData("time-bars")]
+	[InlineData("heatmap")]
+	public void A_timestamp_recipe_buckets_in_UTC_then_keeps_only_recent_days(string chartType)
 	{
 		var table = new ProjectTableSchema("events", [new("Recorded", "timestamp(3) with time zone", true, false)]);
-		var recipe = DashboardChartRecipes.Create(table, "Events", "Recorded", "time-bars");
+		var recipe = DashboardChartRecipes.Create(table, "Events", "Recorded", chartType);
 
 		Assert.NotNull(recipe);
+		Assert.Equal(chartType, recipe.Type);
 		Assert.Contains("\"Recorded\" AT TIME ZONE 'UTC'", recipe.Sql);
 		Assert.Contains($"ORDER BY bucket DESC LIMIT {ChartSpec.MaxLabels}", recipe.Sql);
 		Assert.EndsWith("ORDER BY bucket", recipe.Sql);
+	}
+
+	[Theory]
+	[InlineData("date", "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z", "records per day")]
+	[InlineData("text", "10", "20", "top 12 values")]
+	public void Heatmap_recipe_builds_a_saved_chart_with_labelled_record_counts(
+		string columnType, string firstLabel, string secondLabel, string titleSuffix)
+	{
+		var table = new ProjectTableSchema("events", [new("bucket", columnType, true, false)]);
+		var recipe = DashboardChartRecipes.Create(table, "Events", "bucket", "heatmap");
+		Assert.NotNull(recipe);
+		Assert.EndsWith(titleSuffix, recipe.Title);
+		var result = new ProjectQueryResult(["chart_label", "records"], [[firstLabel, "4"], [secondLabel, "2"]], 0, false);
+
+		var spec = ChartSpec.TryParse(SqlChartDefinition.Build(recipe.Title, recipe.Sql, recipe.Type, result));
+
+		Assert.NotNull(spec);
+		Assert.Equal("heatmap", spec.Type);
+		Assert.Equal(new[] { firstLabel, secondLabel }, spec.Labels);
+		Assert.Equal(new[] { 4d, 2d }, Assert.Single(spec.Series).Values);
 	}
 
 	[Theory]
