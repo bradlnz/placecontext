@@ -13,7 +13,7 @@ include = ["Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "README.md", "src/**
 [dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "time", "rt"] }
 uuid = { version = "1", features = ["serde"] }
