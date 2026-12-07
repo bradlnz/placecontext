@@ -3,8 +3,8 @@ Gem::Specification.new do |spec|
   spec.version = '0.5.0'
   spec.summary = 'Run Ruby jobs in self-hosted PlaceContext workflows'
   spec.authors = ['PlaceContext']
-  spec.files = ['lib/placecontext.rb', 'lib/placecontext/queue_client.rb', 'README.md', 'LICENSE']
-  spec.license = 'MIT'
+  spec.files = ['lib/placecontext.rb', 'lib/placecontext/queue_client.rb', 'README.md', 'LICENSE', 'NOTICE']
+  spec.license = 'Apache-2.0'
   spec.homepage = 'https://github.com/bradlnz/placecontext'
   spec.metadata['documentation_uri'] = 'https://github.com/bradlnz/placecontext/tree/main/sdks/ruby#placecontext-sdk-for-ruby'
   spec.metadata['source_code_uri'] = 'https://github.com/bradlnz/placecontext/tree/main/sdks/ruby'

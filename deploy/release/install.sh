@@ -204,6 +204,11 @@ install_native() {
     install -m 0755 -- "$bundle/start.sh" "$stage/start.sh" &&
     install -m 0755 -- "$bundle/cli/linux/$arch/placecontext" "$stage/bin/placecontext" &&
     install -m 0644 -- "$bundle/LICENSE" "$bundle/VERSION" "$stage/" &&
+    for notice in NOTICE THIRD-PARTY-NOTICES.md; do
+      if [[ -f "$bundle/$notice" ]]; then
+        install -m 0644 -- "$bundle/$notice" "$stage/" || exit 1
+      fi
+    done &&
     printf '%s\n' "$PORT" > "$stage/PORT"
   ) || ! mv -nT -- "$stage" "$destination" || [[ -d "$stage" ]]; then
     rm -rf -- "$stage"

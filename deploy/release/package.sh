@@ -55,7 +55,7 @@ cp -R "$ROOT/deploy/release/k3s" "$STAGE/k3s"
 cp "$ROOT/deploy/release/install.sh" "$STAGE/install.sh"
 cp "$ROOT/deploy/release/install-production.sh" "$STAGE/install-production.sh"
 cp -R "$ROOT/deploy/release/pqc" "$STAGE/pqc"
-cp "$ROOT/LICENSE" "$STAGE/LICENSE"
+cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"
 cp "$ROOT/deploy/release/"internal-{data,http}-tls.md "$STAGE/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 printf '%s\n' "$IMAGE" > "$STAGE/RUNTIME_IMAGE"
@@ -87,7 +87,7 @@ if [[ -n "$NATIVE_HOST" ]]; then
   cp -R "$STAGE/cli/linux" "$NATIVE_STAGE/cli/linux"
   cp "$ROOT/deploy/release/start-native.sh" "$NATIVE_STAGE/start.sh"
   chmod 0755 "$NATIVE_STAGE/start.sh"
-  cp "$STAGE/LICENSE" "$STAGE/VERSION" "$NATIVE_STAGE/"
+  cp "$STAGE/LICENSE" "$STAGE/NOTICE" "$STAGE/THIRD-PARTY-NOTICES.md" "$STAGE/VERSION" "$NATIVE_STAGE/"
   native_asset="placecontext-native.tar.gz"
   tar -C "$TEMP/native" -czf "$RELEASE_DIR/$native_asset" placecontext-deploy
   (

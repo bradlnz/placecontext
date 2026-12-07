@@ -3,13 +3,13 @@
   <groupId>io.placecontext</groupId><artifactId>placecontext-sdk</artifactId><version>0.4.0</version>
   <name>PlaceContext SDK</name><description>Define jobs and named workflow steps with Java annotations. Run a connected worker in your application while PlaceContext coordinates decisions, waits and routing.</description>
   <url>https://github.com/bradlnz/placecontext/tree/main/sdks/java</url>
-  <licenses><license><name>MIT License</name><url>https://opensource.org/license/mit</url><distribution>repo</distribution></license></licenses>
+  <licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url><distribution>repo</distribution></license></licenses>
   <developers><developer><id>bradlnz</id><name>Bradley Lietz</name></developer></developers>
   <scm><connection>scm:git:https://github.com/bradlnz/placecontext.git</connection><url>https://github.com/bradlnz/placecontext</url></scm>
   <properties><maven.compiler.release>17</maven.compiler.release><maven.compiler.parameters>true</maven.compiler.parameters><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
   <dependencies><dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency></dependencies>
   <build>
-    <resources><resource><directory>.</directory><targetPath>META-INF</targetPath><includes><include>LICENSE</include><include>README.md</include></includes></resource></resources>
+    <resources><resource><directory>.</directory><targetPath>META-INF</targetPath><includes><include>LICENSE</include><include>NOTICE</include><include>README.md</include></includes></resource></resources>
     <plugins>
       <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version></plugin>
       <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-source-plugin</artifactId><version>3.3.1</version><executions><execution><goals><goal>jar-no-fork</goal></goals></execution></executions></plugin>

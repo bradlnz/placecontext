@@ -164,7 +164,7 @@ typed inputs, named steps, and review paths.
 
 ## Open source and support
 
-PlaceContext is [MIT-licensed](LICENSE). Self-host it with your own data, tools and models,
+PlaceContext is licensed under [Apache 2.0](LICENSE). Self-host it with your own data, tools and models,
 or [explore enterprise support](https://placecontext.io/#support).
 
 [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) ·
