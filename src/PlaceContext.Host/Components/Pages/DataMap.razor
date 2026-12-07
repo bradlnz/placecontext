@@ -6,6 +6,7 @@
 @implements IDisposable
 @using PlaceContext.Application.Dtos
 @using PlaceContext.Application.Features
+@using PlaceContext.Domain.ValueObjects
 @using PlaceContext.Host.Components.ViewModels
 @inject DataMapViewModel Vm
 
@@ -181,14 +182,20 @@
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                             Field
                         </button>
+						<button type="button" class="dcbtn field-add" @onclick="Vm.AddLabels">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+							Labels
+						</button>
                     </div>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px">
                     @for (var i = 0; i < Vm.EdFields.Count; i++)
                     {
                         var idx = i;
+						var isLabels = Vm.EdFields[idx].Type == DataFieldMapping.LabelsType;
                         <div style="display:flex; gap:6px; align-items:center">
-                            <input class="dcinput" style="flex:1.2; font-size:12px" placeholder="source path (e.g. price)"
+                            <input class="dcinput" style="flex:1.2; font-size:12px" aria-label="Source path"
+								   placeholder="@(isLabels ? "label source path (optional)" : "source path (e.g. price)")"
                                    @bind="Vm.EdFields[idx].SourcePath" />
                             <svg class="field-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>
                             <input class="dcinput" style="flex:1; font-size:12px; font-family:var(--font-sans)" placeholder="column"
@@ -196,13 +203,22 @@
                             <select class="dcinput" style="flex:none; width:110px; font-size:12px" @bind="Vm.EdFields[idx].Type">
                                 @foreach (var t in DataMapViewModel.ColumnTypes)
                                 {
-                                    <option value="@t">@t</option>
+                                    <option value="@t">@(t == DataFieldMapping.LabelsType ? "Labels" : t)</option>
                                 }
                             </select>
                             <button class="dcbtn field-remove" title="Remove field" aria-label="Remove field" @onclick="@(() => Vm.RemoveField(idx))">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                             </button>
                         </div>
+						@if (isLabels)
+						{
+							<div class="dcfield label-field">
+								<label for="@($"mapping-labels-{idx}")">Fixed labels</label>
+								<textarea id="@($"mapping-labels-{idx}")" class="dcinput" @bind="Vm.EdFields[idx].FixedLabels"
+										  placeholder="e.g. needs-review" rows="2" maxlength="2700"></textarea>
+								<span class="dchint">Enter one fixed label per line. The optional source path accepts text or a list of tags.</span>
+							</div>
+						}
                     }
                     @if (Vm.EdFields.Count == 0)
                     {

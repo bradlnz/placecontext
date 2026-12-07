@@ -622,7 +622,7 @@ public sealed class ImportManifestHandler : ICommandHandler<ImportManifestComman
             IReadOnlyList<DataFieldMapping> fields;
             try
             {
-                fields = dm.Fields.Select(f => new DataFieldMapping(f.SourcePath, f.Column, f.Type).ThrowIfInvalid()).ToList();
+                fields = dm.Fields.Select(f => new DataFieldMapping(f.SourcePath, f.Column, f.Type, f.FixedLabels).ThrowIfInvalid()).ToList();
             }
             catch (ArgumentException ex)
             {

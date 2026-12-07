@@ -1,5 +1,6 @@
 using PlaceContext.Application.Dtos;
 using PlaceContext.Application.Features;
+using PlaceContext.Domain.ValueObjects;
 namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed partial class DataMapViewModel
@@ -51,6 +52,7 @@ public sealed partial class DataMapViewModel
                             SourcePath = f.SourcePath,
                             Column = f.Column,
                             Type = f.Type,
+							FixedLabels = string.Join("\n", f.FixedLabels ?? []),
                         })
                     );
         }
@@ -78,6 +80,17 @@ public sealed partial class DataMapViewModel
         EdFields.Add(new FieldEdit());
         NotifyStateChanged();
     }
+
+	public void AddLabels()
+	{
+		const string labelColumn = "data_labels";
+		var number = 2;
+		var column = labelColumn;
+		while (EdFields.Any(field => string.Equals(field.Column, column, StringComparison.OrdinalIgnoreCase)))
+			column = $"{labelColumn}_{number++}";
+		EdFields.Add(new FieldEdit { Column = column, Type = DataFieldMapping.LabelsType });
+		NotifyStateChanged();
+	}
 
     public void RemoveField(int idx)
     {
@@ -107,7 +120,10 @@ public sealed partial class DataMapViewModel
             .Where(f =>
                 !string.IsNullOrWhiteSpace(f.SourcePath) || !string.IsNullOrWhiteSpace(f.Column)
             )
-            .Select(f => new DataFieldDto(f.SourcePath.Trim(), f.Column.Trim(), f.Type))
+            .Select(f => new DataFieldDto(f.SourcePath.Trim(), f.Column.Trim(), f.Type,
+				f.Type == DataFieldMapping.LabelsType
+					? f.FixedLabels.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+					: null))
             .ToList();
         if (fields.Count == 0)
         {
@@ -244,18 +260,23 @@ public sealed partial class DataMapViewModel
                 return;
             }
 
+			var labels = EdFields.Where(field => field.Type == DataFieldMapping.LabelsType).ToArray();
+			var labelColumns = labels.Select(field => field.Column).ToHashSet(StringComparer.OrdinalIgnoreCase);
             EdFields.Clear();
             foreach (var p in sample.EnumerateObject())
             {
+				var column = Sanitize(p.Name);
+				if (labelColumns.Contains(column)) continue;
                 EdFields.Add(
                                 new FieldEdit
                                 {
                                     SourcePath = p.Name,
-                                    Column = Sanitize(p.Name),
+                                    Column = column,
                                     Type = InferType(p.Value),
                                 }
                             );
             }
+			EdFields.AddRange(labels);
         }
         catch (Exception ex)
         {

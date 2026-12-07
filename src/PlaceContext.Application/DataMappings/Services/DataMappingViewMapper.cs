@@ -13,7 +13,7 @@ internal static class DataMappingViewMapper
         SourceKind: m.SourceKind,
         TargetTable: m.TargetTable,
         RowsPath: m.RowsPath,
-        Fields: m.Fields.Select(f => new DataFieldDto(f.SourcePath, f.Column, f.Type)).ToList(),
+        Fields: m.Fields.Select(f => new DataFieldDto(f.SourcePath, f.Column, f.Type, f.FixedLabels)).ToList(),
         Enabled: m.Enabled,
         CreatedAt: m.CreatedAt,
         UpdatedAt: m.UpdatedAt);

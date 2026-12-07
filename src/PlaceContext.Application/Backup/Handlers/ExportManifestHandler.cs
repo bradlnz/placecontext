@@ -74,7 +74,7 @@ public sealed class ExportManifestHandler : IQueryHandler<ExportManifestQuery, B
             mappingManifests.AddRange((await _mappings.ListForProjectAsync(projectId, ct))
                 .Select(m => new DataMappingManifest(
                     m.Id, m.ProjectId, m.JobId, m.SourceKind, m.TargetTable, m.RowsPath,
-                    m.Fields.Select(f => new DataFieldDto(f.SourcePath, f.Column, f.Type)).ToList(), m.Enabled)));
+                    m.Fields.Select(f => new DataFieldDto(f.SourcePath, f.Column, f.Type, f.FixedLabels)).ToList(), m.Enabled)));
         }
 
         var eventManifests = (await _events.ListDefinitionsAsync(ct))

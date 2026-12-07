@@ -156,8 +156,11 @@ public sealed class DataMappingIngestionService
             .Select(record => mapping.Fields
                 .Select((field, i) =>
                 {
-                    var value = Navigate(record, field.SourcePath);
-                    return (Field: i, Column: field.Column, Text: JsonFlattener.ValueText(value));
+                    var value = field.IsLabels && string.IsNullOrWhiteSpace(field.SourcePath)
+						? null : Navigate(record, field.SourcePath);
+					var text = field.IsLabels ? MappedDataLabels.Serialize(field.FixedLabels, value)
+						: JsonFlattener.ValueText(value);
+					return (Field: i, Column: field.Column, Text: text);
                 })
                 .ToList())
             .ToList();
@@ -180,7 +183,7 @@ public sealed class DataMappingIngestionService
                 continue;
             }
             columnIndex[field.Column] = columns.Count;
-            columns.Add(new ProjectColumnSpec(field.Column, field.Type, NotNull: false, PrimaryKey: false));
+            columns.Add(new ProjectColumnSpec(field.Column, field.IsLabels ? DataColumnTypes.Jsonb : field.Type, NotNull: false, PrimaryKey: false));
         }
 
         foreach (var column in SourceLineageColumns)

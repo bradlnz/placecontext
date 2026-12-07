@@ -52,7 +52,7 @@ public sealed partial class DataMapViewModel
         get; set;
     }
 
-    public static readonly string[] ColumnTypes = DataColumnTypes.All.ToArray();
+    public static readonly string[] ColumnTypes = [.. DataColumnTypes.All, PlaceContext.Domain.ValueObjects.DataFieldMapping.LabelsType];
 
     // ── Canvas drag ───────────────────────────────────────────────────────────────────────────
     public void StartDrag(string key, double clientX, double clientY)
