@@ -253,7 +253,7 @@ public sealed partial class BuildTools(Guid projectId, PlaceContextService servi
         return await service.ListProjectTableSchemasAsync(projectId, ct);
     }
 
-    [Description("Create a chart that can be pinned to the dashboard and queries fresh data every 10 seconds without AI. Omit sql for current project job counts (running, queued, failed and succeeded in the last 24h). For project data, inspect list_project_tables first and supply one read-only SELECT: first text column labels, numeric columns values. Aggregate and order explicitly; at most 24 rows and 3 numeric series are shown (one for pie). Use relative time filters such as CURRENT_TIMESTAMP for rolling windows. Type is bar, line or pie. This does not modify data.")]
+    [Description("Create a chart that can be pinned to the dashboard and queries fresh data every 10 seconds without AI. Omit sql for current project job counts (running, queued, failed and succeeded in the last 24h). For project data, inspect list_project_tables first and supply one read-only SELECT: first text column labels, numeric columns values. Aggregate and order explicitly; at most 24 rows and 3 numeric series are shown (one for pie). Use relative time filters such as CURRENT_TIMESTAMP for rolling windows. Supported type keys for SQL: line, area, time-bars, bar, stacked, histogram, heatmap, pie, donut, number, gauge, bar-gauge, timeline, status, trend, xy, candlestick and table. Use up to 4 series for candlestick. This does not modify data.")]
     public async Task<object> show_live_chart(string title, string type = "bar", string? sql = null, CancellationToken ct = default)
     {
         await RequireAsync(sql is null ? Permission.JobsView : Permission.DataRead, ct);

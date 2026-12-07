@@ -18,8 +18,8 @@ public static class ChartViews
 
 	public static string QueryShape(string type) => type switch
 	{
-		"number" => "Return one numeric value.",
-		"gauge" => "Return one percentage between 0 and 100.",
+		"number" => "Return one numeric value. Add warning_at and critical_at columns for status colours.",
+		"gauge" => "Return a percentage, or a count with a gauge_max column. Optionally add warning_at and critical_at.",
 		"bar-gauge" => "Return labels and one percentage per label (0–100).",
 		"pie" or "donut" => "Return labels and one non-negative value per label.",
 		"heatmap" or "stacked" => "Return labels and one or more non-negative numeric series.",
@@ -36,7 +36,8 @@ public static class ChartViews
 		return type switch
 		{
 			"number" => spec.SingleValue is not null,
-			"gauge" => spec.SingleValue is >= 0 and <= 100,
+			"gauge" => spec.SingleValue is >= 0 && (spec.Indicators?.GaugeMax is not null
+				|| (spec.SingleValue <= 100 && spec.Indicators?.CriticalAt is not > 100)),
 			"bar-gauge" => spec.Series.Count == 1 && values.All(value => value is >= 0 and <= 100),
 			"pie" or "donut" or "heatmap" or "stacked" => values.All(value => value >= 0)
 				&& (type is not ("pie" or "donut") || spec.Series.Count == 1),

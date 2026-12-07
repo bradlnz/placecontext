@@ -2,8 +2,8 @@
 @implements IAsyncDisposable
 @inject IJSRuntime Js
 
-<figure class="build-chart @(Switchable ? "switchable-chart" : null)">
-	@if (Switchable)
+<figure class="build-chart @(UsesDashboardStyle ? "switchable-chart" : null) @(PreviewOnly ? "chart-example" : null)" data-view="@(UsesDashboardStyle ? View : Spec.Type)">
+	@if (Switchable && !PreviewOnly)
 	{
 		<div class="chart-view-control">
 			<select class="dcinput" id="@(_id + "-view")" aria-label="@($"Chart view: {Spec.Title ?? "Chart"}")" @bind:get="View" @bind:set="SetView">
@@ -16,28 +16,39 @@
 	}
 	@if (ShowingNumber && Spec.SingleValue is { } number)
 	{
-		<div class="chart-stat"><strong>@FormatStat(number)</strong></div>
+		var status = Spec.IndicatorLevel;
+		<div class="chart-stat" data-level="@status">
+			<strong>@FormatStat(number)</strong>
+			@if (status is not null && Spec.Indicators is { } limits)
+			{
+				<span class="chart-stat-status" title="@($"Warning at {FormatStat(limits.WarningAt!.Value)}. Critical at {FormatStat(limits.CriticalAt!.Value)}.")">@status</span>
+			}
+		</div>
 	}
 	else if (!ShowingTable)
 	{
 		<div class="chart-plot"><div class="pc-chart" id="@_id" role="img" aria-label="@(Spec.Title ?? "Generated chart")"></div></div>
 	}
-	@if (!Switchable) { <figcaption>@Source</figcaption> }
+	@if (!UsesDashboardStyle) { <figcaption>@Source</figcaption> }
 	@if (_error is not null) { <p role="status">@_error</p> }
-	<details open="@ShowingTable" hidden="@(Switchable && !ShowingTable && _error is null)">
-		<summary>View chart data</summary>
-		<div class="chart-table"><table>
-			<thead><tr><th scope="col">Label</th>@foreach (var series in Spec.Series) { <th scope="col">@series.Name</th> }</tr></thead>
-			<tbody>@for (var i = 0; i < Spec.Labels.Count; i++)
-			{ <tr><th scope="row">@Spec.Labels[i]</th>@foreach (var series in Spec.Series) { <td>@series.Values[i].ToString("G", System.Globalization.CultureInfo.CurrentCulture)</td> }</tr> }</tbody>
-		</table></div>
-	</details>
+	@if (!PreviewOnly || ShowingTable)
+	{
+		<details open="@ShowingTable" hidden="@(Switchable && !ShowingTable && _error is null)">
+			<summary>View chart data</summary>
+			<div class="chart-table"><table>
+				<thead><tr><th scope="col">Label</th>@foreach (var series in Spec.Series) { <th scope="col">@series.Name</th> }</tr></thead>
+				<tbody>@for (var i = 0; i < Spec.Labels.Count; i++)
+				{ <tr><th scope="row">@Spec.Labels[i]</th>@foreach (var series in Spec.Series) { <td>@series.Values[i].ToString("G", System.Globalization.CultureInfo.CurrentCulture)</td> }</tr> }</tbody>
+			</table></div>
+		</details>
+	}
 </figure>
 
 @code {
     [Parameter, EditorRequired] public ChartSpec Spec { get; set; } = null!;
     [Parameter, EditorRequired] public string Source { get; set; } = "";
 	[Parameter] public bool Switchable { get; set; }
+	[Parameter] public bool PreviewOnly { get; set; }
 	[Parameter] public bool DefaultSingleValueToStat { get; set; } = true;
 	private readonly string _id = "build-chart-" + Guid.NewGuid().ToString("N");
 	private string? _selectedView;
@@ -46,8 +57,9 @@
 		? selected
 		: DefaultSingleValueToStat && Spec.Type == "line" && Spec.SingleValue is not null ? "number"
 		: ChartViews.Accepts(Spec.Type, Spec) ? Spec.Type : "table";
-	private bool ShowingTable => Switchable && View == "table";
-	private bool ShowingNumber => Switchable && View == "number";
+	private bool UsesDashboardStyle => Switchable || PreviewOnly;
+	private bool ShowingTable => UsesDashboardStyle && View == "table";
+	private bool ShowingNumber => UsesDashboardStyle && View == "number";
 	private void SetView(string? view) => _selectedView = view;
 
 	private static string FormatStat(double value) => value.ToString(
@@ -63,13 +75,13 @@
 			return;
 		}
 
-		var spec = Switchable ? Spec with { Type = View } : Spec;
+		var spec = UsesDashboardStyle ? Spec with { Type = View } : Spec;
 		var json = spec.ToJson();
 		if (json == _rendered) return;
 		_rendered = json;
 		try
 		{
-			await Js.InvokeVoidAsync("pcchart.render", _id, json, Switchable);
+			await Js.InvokeVoidAsync("pcchart.render", _id, json, UsesDashboardStyle);
 			if (_error is not null) { _error = null; StateHasChanged(); }
 		}
 		catch (JSException) { _error = "The chart could not be drawn. The values are available below."; StateHasChanged(); }

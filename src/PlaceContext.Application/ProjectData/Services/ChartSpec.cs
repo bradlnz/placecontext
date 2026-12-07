@@ -17,6 +17,12 @@ public sealed record ChartSpec(
 	[JsonIgnore]
 	public double? SingleValue => Labels.Count == 1 && Series is [{ Values: [var value] }] ? value : null;
 
+	[JsonPropertyName("indicators"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public ChartIndicators? Indicators { get; init; }
+
+	[JsonPropertyName("indicatorLevel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string? IndicatorLevel => SingleValue is { } value ? Indicators?.Level(value) : null;
+
     public const int MaxLabels = 24;
     public const int MaxSeries = 4;
 
@@ -85,7 +91,10 @@ public sealed record ChartSpec(
             series.Add(new ChartSeries(string.IsNullOrWhiteSpace(s.Name) ? "value" : s.Name.Trim(), values));
         }
 
-        return new ChartSpec(type, string.IsNullOrWhiteSpace(spec.Title) ? null : spec.Title.Trim(), labels, series);
+        return new ChartSpec(type, string.IsNullOrWhiteSpace(spec.Title) ? null : spec.Title.Trim(), labels, series)
+		{
+			Indicators = spec.Indicators is { } limits && limits.IsValid() ? limits : null
+		};
     }
 
     /// <summary>

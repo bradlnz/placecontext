@@ -17,8 +17,16 @@ public sealed partial class BuildChatViewModel
     public IReadOnlyList<DashboardAgentProfile> ProjectAgents { get; private set; } = [];
     public IEnumerable<DashboardAgentProfile> DashboardAgents => AvailableAgents;
     public DashboardLayout Tiles => Dashboard.ForAgent(Conversation.AgentId);
-    public IEnumerable<string> DashboardTileKeys => DisplayedTiles.OrderedTiles().Where(key =>
-		key is not ("chat" or "chart") && (HasSelectedModel || Tiles.TileAction(key) is null));
+    public IEnumerable<string> DashboardTileKeys
+	{
+		get
+		{
+			var layout = DisplayedTiles;
+			var loaded = LoadedDashboardChartKeys;
+			return layout.OrderedTiles().Where(key => key != "chart"
+				&& (layout.IsChartKey(key) ? loaded.Contains(key) : key is "chat" or "workflow" || HasSelectedModel));
+		}
+	}
     public DashboardLayout DraftTiles => AgentDraft.ForAgent(Conversation.AgentId);
     public IEnumerable<DashboardAgentProfile> AvailableAgents => Dashboard.Agents.Concat(ProjectAgents);
     public DashboardSettings AgentDraft { get; private set; } = new();
@@ -270,7 +278,7 @@ public sealed partial class BuildChatViewModel
     public async Task<bool> MoveDashboardTileAsync(string key, int position, bool newRow = false, int? column = null, int? row = null, Dictionary<string, DashboardTilePosition>? positions = null)
     {
         if (Locked || AgentLoading || AgentOpen || (column is null) != (row is null)
-            || column is < 1 or > 32 || row is < 1 or > 100) return false;
+            || column is < 1 or > 32 || row is < 1 or > DashboardLayout.MaxTileRow) return false;
         // Browser positions and indices cover only the tiles rendered on the dashboard.
         var order = (positions is null ? Tiles.OrderedTiles() : DashboardTileKeys).ToList();
         if (positions is not null && (positions.Count != order.Count || positions.Keys.Except(order).Any())) return false;
@@ -279,7 +287,17 @@ public sealed partial class BuildChatViewModel
         order.RemoveAt(index);
         order.Insert(position, key);
         var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
-        saved.ForAgent(Conversation.AgentId).TileOrder = order;
+		// Fill rendered slots with their new order without moving unloaded or hidden tiles.
+		var savedLayout = saved.ForAgent(Conversation.AgentId);
+		if (positions is null)
+			savedLayout.TileOrder = order;
+		else
+		{
+			var rendered = order.ToHashSet();
+			var next = 0;
+			var fullOrder = Tiles.TileOrder.Concat(Tiles.TileKeys()).Distinct();
+			savedLayout.TileOrder = fullOrder.Select(tile => rendered.Contains(tile) ? order[next++] : tile).ToList();
+		}
         if (positions is not null) foreach (var (tile, cell) in positions) saved.ForAgent(Conversation.AgentId).TilePositions[tile] = cell;
         if (column is { } x && row is { } y) saved.ForAgent(Conversation.AgentId).TilePositions[key] = new(x, y);
         else saved.ForAgent(Conversation.AgentId).TilePositions.Remove(key);
@@ -327,10 +345,13 @@ public sealed partial class BuildChatViewModel
 
     public async Task PinDashboardChartAsync(ChartPreview chart)
     {
-        if (Locked || AgentLoading || !chart.Live || string.IsNullOrWhiteSpace(chart.Sql) || IsChartPinned(chart)
+        if (Locked || AgentLoading || Tiles.Charts.Count >= DashboardLayout.MaxCharts
+			|| !chart.Live || !ChartViews.IsKnown(chart.Spec.Type) || string.IsNullOrWhiteSpace(chart.Sql) || IsChartPinned(chart)
 			|| !await permissions.HasAsync(Permission.ProjectsView) || !await permissions.HasAsync(Permission.DataRead)) return;
         var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
-        saved.ForAgent(Conversation.AgentId).Charts.Add(new(ChartDefinition(chart.Spec.Title ?? "Chart").ToJson(), "Tenant SQL") { Live = true, Sql = chart.Sql });
+		var charts = saved.ForAgent(Conversation.AgentId).Charts;
+		if (charts.Count >= DashboardLayout.MaxCharts) return;
+		charts.Add(new(ChartDefinition(chart.Spec.Title ?? "Chart", chart.Spec.Type).ToJson(), "Tenant SQL") { Live = true, Sql = chart.Sql });
         await SaveDashboardAsync(saved);
         await RefreshDashboardChartsAsync();
     }

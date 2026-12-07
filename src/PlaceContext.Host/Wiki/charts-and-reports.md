@@ -49,10 +49,16 @@ or change your live-refresh preference.
 
 ## Dashboard counts and charts
 
-Choose **Dashboard → Add SQL chart**. Give it a title, pick a visualization, and enter a
-read-only query against the current project's data. The chosen visualization is saved with
+Choose **Dashboard → Add chart**, then select an entity or table and a field. The
+picker offers compatible chart types based on the field's database type. Its
+miniatures use sample data. **Continue to SQL** opens an editable read-only
+starter query without running it. Use **Write SQL instead** for custom queries
+or chart types. The chosen visualization is saved with
 the query. The view menu on the tile switches to other compatible views without rerunning
-the query or changing the saved default.
+the query or changing the saved default. A dashboard shows the first 15 unhidden charts
+in the saved order. Scroll to the bottom or choose **Load more charts** for the next
+15, up to 45 saved charts per dashboard. Charts that have not been loaded don't run
+their SQL on refresh.
 
 | Views | Query shape |
 | --- | --- |
@@ -70,3 +76,23 @@ the query or changing the saved default.
 Return at most 24 rows and aggregate in SQL first if needed. Dashboard charts display up to
 three numeric series, except Candlestick, which takes four. Do not replace missing data with
 zero unless zero is the intended business value.
+
+### Heatmap colours and count thresholds
+
+Heatmaps use green for low values, amber for the midpoint, and red for high values on
+the panel's visible 0-to-maximum scale. Colour represents relative magnitude, not
+health. Use the labelled cells or Table view to inspect exact values.
+
+For a **Stat** or **Gauge**, return optional `warning_at` and `critical_at` columns
+alongside one non-negative numeric value. Values below warning are green (Normal),
+values at or above warning are amber (Warning), and values at or above critical are
+red (Critical). A compact gauge shows the current value on its inner arc and these
+thresholds on the outer ring. Without thresholds, the count is not assigned a status. A gauge
+defaults to 0–100% when no `gauge_max` is set. Set `gauge_max` to use counts instead;
+values over its maximum remain visible as numbers even though the arc is full.
+
+```sql
+SELECT count(*) AS failed_orders, 10 AS warning_at, 25 AS critical_at, 50 AS gauge_max
+FROM orders
+WHERE status = 'failed';
+```

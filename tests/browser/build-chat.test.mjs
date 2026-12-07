@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, dashboardPositions } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
+import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, mountDashboardChartPaging, dashboardPositions, dashboardAutoRows } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
 
 test('tile handles preview grid sizes, save on release, cancel safely, and support keyboard resizing', async () => {
     const handlers = new Map(), calls = [], classes = new Set();
@@ -166,4 +166,74 @@ test('dashboard cells stack beside a tall tile and resolve collisions without ov
     const mobile = dashboardPositions(items.map(item => ({ ...item, ...cells.get(item.key) })), 1);
     assert.equal(new Set([...mobile.values()].map(p => p.row)).size, 3);
     assert.ok([...mobile.values()].every(p => p.column === 1));
+});
+
+
+test('dashboard scrolling observes only the current page and disconnects on unmount', () => {
+	const calls = [];
+	const observers = [];
+	const scroller = {};
+	let button = { dataset: { dashboardPage: '2:15' }, closest: () => scroller };
+	let onMutation;
+	globalThis.IntersectionObserver = class {
+		constructor(callback, options) { Object.assign(this, { callback, options }); observers.push(this); }
+		observe(element) { this.element = element; }
+		disconnect() { this.disconnected = true; }
+	};
+	globalThis.MutationObserver = class {
+		constructor(callback) { onMutation = callback; }
+		observe() {}
+		disconnect() {}
+	};
+	const unmount = mountDashboardChartPaging({
+		querySelector: () => button,
+		classList: { contains: () => false },
+	}, { invokeMethodAsync: (...args) => { calls.push(args); return Promise.resolve(); } });
+	try {
+		assert.equal(observers[0].element, button);
+		assert.equal(observers[0].options.root, scroller);
+		observers[0].callback([{ isIntersecting: false }]);
+		assert.equal(calls.length, 0);
+		observers[0].callback([{ isIntersecting: true }]);
+		assert.equal(observers[0].disconnected, true);
+		assert.deepEqual(calls[0], ['LoadMoreDashboardChartsAsync', '2:15']);
+		button = { ...button, dataset: { dashboardPage: '2:30' } };
+		onMutation();
+		observers[0].callback([{ isIntersecting: true }]);
+		assert.equal(calls.length, 1);
+		observers[1].callback([{ isIntersecting: true }]);
+		assert.deepEqual(calls[1], ['LoadMoreDashboardChartsAsync', '2:30']);
+	} finally {
+		unmount();
+		delete globalThis.IntersectionObserver;
+	}
+	assert.equal(observers[1].disconnected, true);
+});
+
+
+test('auto chart layout fills every row while preserving DOM order across widths and pages', () => {
+	const items = [
+		{ key:'stat1', width:1, height:1 }, { key:'stat2', width:1, height:1 }, { key:'gauge', width:1, height:1 },
+		{ key:'heatmap', width:2, height:2, rowStart:true, column:5, row:16 }, { key:'bars', width:2, height:2 }, { key:'pie', width:2, height:2 },
+		{ key:'stat3', width:1, height:1 }, { key:'line', width:2, height:2 },
+	];
+	for (const loaded of [items.slice(0, 5), items]) {
+		for (const columns of [1, 2, 3, 4, 5, 6]) {
+			const layout = [...dashboardAutoRows(loaded, columns)];
+			assert.deepEqual(layout.map(([key]) => key), loaded.map(({ key }) => key));
+			const occupied = new Set();
+			for (const [,cell] of layout) {
+				assert.ok(cell.column + cell.width - 1 <= columns);
+				for (let row = cell.row; row < cell.row + cell.height; row++) {
+					for (let col = cell.column; col < cell.column + cell.width; col++) {
+						const coordinate = `${row}:${col}`;
+						assert.ok(!occupied.has(coordinate));
+						occupied.add(coordinate);
+					}
+				}
+			}
+			const lastRow = Math.max(...layout.map(([,cell]) => cell.row + cell.height - 1));
+			assert.equal(occupied.size, lastRow * columns, `No gaps with ${columns} columns`);
+		}
+	}
 });

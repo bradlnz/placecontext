@@ -197,7 +197,7 @@ public sealed class SqlProjectDataStore : IProjectDataStore, IProjectDataReader,
         return name;
     }
 
-    private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+    private static string QuoteIdent(string name) => PostgreSqlIdentifier.Quote(name);
 
     public async Task<ProjectQueryResult> QueryAsync(Guid projectId, string sql, CancellationToken ct = default)
 		=> await QueryCoreAsync(projectId, sql, await ResolveDatabaseAsync(projectId, ct), null, null, ct);
