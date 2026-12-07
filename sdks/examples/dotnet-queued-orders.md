@@ -76,5 +76,20 @@ a second SDK-defined queue:
 {"eventType":"entity.created","orderId":"ORD-1042","quantity":7,"labels":["queue-intake","needs-review"]}
 ```
 
-The second .NET workflow writes a one-page receipt PDF. The adapter submits the
-event explicitly; this example does not rely on a built-in entity creation trigger.
+The second .NET workflow generates a one-page PDF receipt. Return the file as an
+embedded artifact in the SDK job result:
+
+```csharp
+return new ReceiptWritten(orderId, eventType,
+	[new ReceiptAttachment("order-receipt.pdf", Convert.ToBase64String(pdfBytes))]);
+```
+
+Put the two result types in their own files: `ReceiptWritten.cs` declares
+`public sealed record ReceiptWritten(string OrderId, string EventType, ReceiptAttachment[] Artifacts);`
+and `ReceiptAttachment.cs` declares
+`public sealed record ReceiptAttachment(string FileName, string Base64);`.
+
+With [S3-compatible object storage configured](../../deploy/release/README.md),
+PlaceContext stores the attachment. Open the completed workflow run and select
+**Artifacts → order-receipt.pdf** to preview it. The adapter submits the event
+explicitly; this example does not rely on a built-in entity creation trigger.

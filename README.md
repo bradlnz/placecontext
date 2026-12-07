@@ -67,9 +67,10 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 **From a queue to a dashboard.** A live terminal request sends synthetic orders
 to a .NET workflow. It maps and labels the records, then the dashboard shows
 which orders need review. A demo adapter publishes an explicit entity event to
-a second queue, where a .NET worker generates a PDF receipt.
+a second queue. The .NET worker returns a PDF receipt you can open in the run’s
+**Artifacts** tab.
 
-![C# workflow code, a queue POST, mapped orders with labels, dashboard charts, and the resulting PDF receipt](docs/images/dotnet-queue-data-tour.gif)
+![C# workflow code, a queue POST, mapped orders with labels, dashboard charts, and the PDF receipt in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
 
 [.NET example and SQL](sdks/examples/dotnet-queued-orders.md)
 
