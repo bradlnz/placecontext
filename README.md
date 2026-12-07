@@ -13,6 +13,8 @@
 
 ## Demo: From intake queue to artifacts
 
+**Product overview · 52-second video**
+
 [![Watch the 52-second PlaceContext product overview](docs/images/placecontext-product-video.jpg)](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4)
 
 [Watch the 52-second product overview](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4)
@@ -65,10 +67,17 @@ install.
 - **Shape and explore:** build project tables, map workflow outputs to typed columns, and browse entities, relationships, and SQL charts.
 - **Use data in workflows:** query selected project data and pass the result to a job, agent, or reviewer.
 
-**Data → Analytics** turns read-only SQL into charts. This sample sales dashboard
-shows monthly revenue, revenue share by category, and units sold by channel.
+**Data → Analytics** turns read-only SQL into charts. The SiteWatch demo shows
+temperature, energy, water, equipment counts, and alerts across 12 fictional sites.
+Its 20 saved charts query more than half a million synthetic records.
 
-[![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
+**SQL analytics · SiteWatch monitoring demo**
+
+[![SiteWatch Analytics with transparent chart backgrounds, temperature trends, alert counts, a heatmap, and energy and water usage](docs/images/site-monitoring-analytics.png)](docs/images/site-monitoring-analytics.png)
+
+*Temperature trends, alert counts, heatmaps, and resource usage from synthetic site data.*
+
+[Run the local monitoring demo](scripts/demo/README.md#industrial-site-monitoring-demo).
 
 See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
 [data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.
@@ -89,13 +98,20 @@ The order demo follows a .NET workflow from code to the canvas. It shows a mock
 agent review, a human approval, the run output and context, and the mapped result
 in a queryable table.
 
+**Workflow walkthrough · .NET order approval**
+
 ![A C# order workflow, visual editor, review, approval and mapped result](docs/images/dotnet-workflow-workspace-tour.gif)
 
-| Query data | Review and approve | Inspect a run |
-| :---: | :---: | :---: |
-| [![SQL query and mapped order result](docs/images/quick-look-query-data.png)](docs/images/quick-look-query-data.png) | [![Workflow waiting for human approval](docs/images/quick-look-review-approve.png)](docs/images/quick-look-review-approve.png) | [![Completed workflow and structured output](docs/images/quick-look-inspect-run.png)](docs/images/quick-look-inspect-run.png) |
+**Current workspace screenshots**
 
-The stills show the .NET sample in the current UI. Select one to see it at full size.
+| Dashboard · Site monitoring | Agents · Configuration | Workflows · Execution results |
+| :---: | :---: | :---: |
+| [![SiteWatch dashboard with counts, gauges, energy usage, and fleet status](docs/images/site-monitoring-dashboard.png)](docs/images/site-monitoring-dashboard.png) | [![Agent configuration with model selection, instructions, access settings, and editable YAML](docs/images/agents-workspace.png)](docs/images/agents-workspace.png) | [![Completed .NET order workflow with step results and structured output](docs/images/workflow-run-current.png)](docs/images/workflow-run-current.png) |
+| Site counts, fleet gauges, and energy trends. | Model selection, instructions, and access settings. | Completed steps, human approval, and structured output. |
+
+The stills were captured from the running app on 7 December 2026. They show the
+synthetic monitoring demo, the separate Agents section, and a recorded .NET sample
+run. Select one to see it at full size. [Capture details](docs/images/workflow-screenshots.md).
 
 ## How to run PlaceContext
 

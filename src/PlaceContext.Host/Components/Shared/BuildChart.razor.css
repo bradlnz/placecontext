@@ -20,7 +20,7 @@ th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); 
 	--chart-axis-label: var(--text);
 	border:1px solid var(--dashboard-grid);
 	border-radius:8px;
-	background:var(--dashboard-plot);
+	background:transparent;
 }
 .switchable-chart ::deep svg [tabindex]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 

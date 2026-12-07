@@ -1,5 +1,29 @@
 # Workflow screenshot provenance
 
+## Current README stills — 7 December 2026
+
+Captured from the local running Blazor app in dark mode with the transparent plot
+background fix. These are direct browser screenshots, with no generated UI,
+substituted values, or changed execution statuses.
+
+| Image | What it shows |
+| --- | --- |
+| [Monitoring dashboard](site-monitoring-dashboard.png) | SiteWatch's saved dashboard: counts, gauges, energy usage, and fleet state. The current layout has 19 visible widgets. |
+| [Analytics](site-monitoring-analytics.png) | The same project's 20 saved SQL charts, including temperature, alerts, energy, and water. |
+| [Agents](agents-workspace.png) | The existing master agent's configuration canvas and editable YAML, opened from the separate Agents section. No settings were saved. |
+| [Completed run](workflow-run-current.png) | The existing successful `SDK order approval (.NET)` run `7e94d90b-eddf-4e63-958d-26c09aa2d665`, executed on 30 November 2026. No workflow was started or approved for this capture. |
+
+SiteWatch uses 549,588 synthetic records across 12 sites and 240 assets; it does
+not poll real sensors. Its project ID is `ad64bcb2-2dfe-5604-b6e7-0772ca472a54`.
+The agent and run captures use the `SDK examples` project,
+`a0fe33c2-e706-468f-ba48-3b07dca8ff93`.
+Monitoring images are 1920 × 1320; the agent and run workspaces are 1600 × 1000.
+The capture checked transparent plot backgrounds in both light and dark modes,
+waited for real SVG charts, and found no chart query or browser script errors.
+The README videos and GIFs remain earlier recordings.
+
+## Earlier workflow captures — 11 November 2026
+
 Recaptured in dark mode on 11 November 2026 (Australia/Brisbane) from the running PlaceContext
 Blazor application at source revision
 [`bd3d870`](https://github.com/bradlnz/placecontext/commit/bd3d870699ec11d2e94590bb4b034e45b8f1bfb5).

@@ -190,7 +190,7 @@ window.pcchart = (() => {
         }));
         series.values.forEach((value, index) => mark(svg, 'circle',
           { cx: x(index), cy: y(value), r: dashboard ? 4.5 : 3, fill: color,
-            ...(dashboard ? { stroke: 'var(--dashboard-plot)', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
+            ...(dashboard ? { stroke: 'transparent', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
         return;
       }
       const stacked = spec.type === 'stacked';
