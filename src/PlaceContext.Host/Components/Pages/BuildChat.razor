@@ -531,7 +531,7 @@
 {
     <div class="dcmodal-overlay" @onclick="Vm.CloseChartQuery">
         <section class="dcmodal chart-query-modal" role="dialog" aria-modal="true" aria-labelledby="chart-query-title" @onclick:stopPropagation="true">
-            <div class="dcmodal-head"><h3 id="chart-query-title">@(Vm.CreatingDashboardChart ? "Add SQL chart" : "Edit SQL chart")</h3></div>
+            <div class="dcmodal-head"><h3 id="chart-query-title">@(Vm.CreatingDashboardChart ? "Add chart" : "Edit chart")</h3></div>
             <div class="dcmodal-body">
 				<label for="dashboard-chart-title">Chart title</label>
 				<input id="dashboard-chart-title" class="dcinput" maxlength="200" @bind="Vm.ChartTitleDraft" />

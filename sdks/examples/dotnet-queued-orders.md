@@ -1,11 +1,12 @@
-# From queue to artifacts
+# Demo: From intake queue to artifacts
 
 This demo uses a disposable PlaceContext project. A .NET SDK workflow takes
 synthetic orders from a named queue, verifies a proposed label, and writes
 approved labels to a project table. The recording used the matching SDK source
-and simulated Noul scores. For live verification, store the Jev API token as
-`TYPESAFE_API_KEY` in the project vault and configure the
-[host’s Jev settings](../../docs/job-chain-inputs.md).
+and simulated Noul scores. For live verification, add your
+[TypeSafe API key](https://docs.typesafe.ai/introduction/quickstart) to the
+project Vault as `TYPESAFE_API_KEY`. The example selects Jev in code. See
+[Jev setup](../../docs/job-chain-inputs.md#jev-verification-in-an-agent-step).
 
 Create a .NET 10 console project and add the SDK:
 
