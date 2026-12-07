@@ -1,6 +1,6 @@
 @font-face {
-	font-family: "Hanken Grotesk";
-	src: url("fonts/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+	font-family: "Inter";
+	src: url("fonts/inter/inter-latin-wght-normal.woff2") format("woff2");
 	font-style: normal;
 	font-weight: 100 900;
 	font-display: swap;
@@ -8,7 +8,7 @@
 
 :root {
     --font-sans:Arial,Helvetica,sans-serif;
-    --font-workspace:"Hanken Grotesk",Arial,Helvetica,sans-serif;
+    --font-workspace:"Inter",Arial,Helvetica,sans-serif;
     font-family:var(--font-sans);
     font-synthesis:none;
 }
