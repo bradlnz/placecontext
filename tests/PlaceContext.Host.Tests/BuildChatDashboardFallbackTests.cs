@@ -58,22 +58,24 @@ public sealed partial class BuildChatTests
 		var snapshot = Assert.IsType<PlaceContext.Host.Components.Models.DashboardJobMetrics>(vm.JobMetrics);
 		Assert.Equal((3, 0, 7, 2), (snapshot.Running, snapshot.Queued, snapshot.Succeeded, snapshot.Failed));
 		Assert.Equal(9, snapshot.OutcomeCount);
-        Assert.Equal(noConnections ? "/settings/models" : $"/project/{fixture.ProjectId}/dashboard/settings/agent", vm.AddModelHref);
 
         await using var provider = PageServices(vm).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<PlaceContext.Host.Components.Pages.BuildChat>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }))).ToHtmlString());
-        Assert.Contains("Add a model", html);
+        Assert.DoesNotContain("Add a model", html);
+		Assert.Contains("Project activity", html);
+        Assert.DoesNotContain("dashboard-drag-handle", html);
+        Assert.DoesNotContain("dashboard-resize", html);
+
 		Assert.Contains("Work right now", html);
 		Assert.Contains("Job outcomes", html);
 		Assert.Contains("Last 24 hours", html);
 		Assert.Contains("width: 77.78%", html);
 		Assert.Contains("width: 22.22%", html);
 		Assert.DoesNotContain("pc-chart", html);
-        Assert.DoesNotContain("dashboard-drag-handle", html);
-        Assert.DoesNotContain("dashboard-resize", html);
+		Assert.DoesNotContain("live-label", html);
 
         dispatcher.Counts.Clear();
         readsBeforeRefresh = counting.CountReads;

@@ -13,8 +13,6 @@ public sealed partial class BuildChatViewModel
 	public DashboardLayout DisplayedTiles => HasSelectedModel ? Tiles : _noModelTiles;
 	public DashboardJobMetrics? JobMetrics { get; private set; }
 	public bool JobMetricsUnavailable { get; private set; }
-    public string AddModelHref => Connections.Any(connection => connection.Models.Count > 0)
-        ? $"/project/{Conversation.ProjectId}/dashboard/settings/agent" : "/settings/models";
 
     public sealed record DashboardChartResult(ChartSpec? Spec, DateTimeOffset? UpdatedAt, string? Error = null);
     public Dictionary<Guid, DashboardChartResult> DashboardChartResults { get; } = [];
