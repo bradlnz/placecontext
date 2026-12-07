@@ -45,7 +45,7 @@
                 { <button type="button" class="chat-toolbar-button" aria-label="Open workspace" @onclick="Vm.OpenWorkspace"><AppIcon Kind="chain" /><span>Workspace</span></button> }
 				@if (!Vm.Loading && !Vm.ChatOpen && Vm.CanUseSqlCharts)
 				{
-					<button type="button" class="chat-toolbar-button dashboard-add-chart" title="Add SQL chart" aria-label="Add SQL chart" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving || Vm.Tiles.Charts.Count >= 8)" @onclick="Vm.NewDashboardChartAsync"><AppIcon Kind="plus" /><span>Add SQL chart</span></button>
+					<button type="button" class="chat-toolbar-button dashboard-add-chart" title="Add SQL chart" aria-label="Add SQL chart" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving || Vm.Tiles.Charts.Count >= DashboardLayout.MaxCharts)" @onclick="Vm.NewDashboardChartAsync"><AppIcon Kind="plus" /><span>Add SQL chart</span></button>
 				}
                 <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
@@ -89,7 +89,7 @@
 								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
-                            <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">
+                            <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles" data-max-tile-row="@DashboardLayout.MaxTileRow">
                             @foreach (var key in Vm.DashboardTileKeys)
                             {
                                 var action = Vm.DisplayedTiles.TileAction(key);
@@ -132,6 +132,19 @@
                                 </article>
                             }
                             </div>
+							@if (Vm.DashboardChartCount > BuildChatViewModel.DashboardChartPageSize)
+							{
+								var page = Vm.DashboardChartPage;
+								<div class="dashboard-chart-pager">
+									<span class="dashboard-chart-page-status" role="status">@Vm.LoadedDashboardChartCount of @Vm.DashboardChartCount charts shown</span>
+									<button type="button" class="dcbtn dashboard-chart-load-more"
+											aria-disabled="@(!Vm.CanLoadMoreDashboardCharts ? "true" : "false")"
+											data-dashboard-page="@(Vm.CanLoadMoreDashboardCharts ? page : null)"
+											@onclick="() => Vm.LoadMoreDashboardChartsAsync(page)">
+										@(Vm.HasMoreDashboardCharts ? "Load more charts" : "All charts shown")
+									</button>
+								</div>
+							}
 
                         }
                     </div>
@@ -300,9 +313,9 @@
                 else if (Vm.PreviewChart is { } previewChart)
                 {
                     <div class="preview-content preview-chart">
-                        <button class="dcbtn" disabled="@(!Vm.CanUseSqlCharts || Vm.Locked || Vm.AgentLoading || !previewChart.Live || string.IsNullOrWhiteSpace(previewChart.Sql) || Vm.IsChartPinned(previewChart) || Vm.Tiles.Charts.Count >= 8)" @onclick="() => Vm.PinDashboardChartAsync(previewChart)">@(Vm.IsChartPinned(previewChart) ? "Pinned to dashboard" : "Pin to dashboard")</button>
+                        <button class="dcbtn" disabled="@(!Vm.CanUseSqlCharts || Vm.Locked || Vm.AgentLoading || !previewChart.Live || string.IsNullOrWhiteSpace(previewChart.Sql) || Vm.IsChartPinned(previewChart) || Vm.Tiles.Charts.Count >= DashboardLayout.MaxCharts)" @onclick="() => Vm.PinDashboardChartAsync(previewChart)">@(Vm.IsChartPinned(previewChart) ? "Pinned to dashboard" : "Pin to dashboard")</button>
                         @if (!previewChart.Live) { <p class="hint">Ask for a live chart to pin current data to your dashboard.</p> }
-                        @if (Vm.Tiles.Charts.Count >= 8 && !Vm.IsChartPinned(previewChart)) { <p>The dashboard supports up to 8 pinned charts.</p> }
+                        @if (Vm.Tiles.Charts.Count >= DashboardLayout.MaxCharts && !Vm.IsChartPinned(previewChart)) { <p>The dashboard supports up to @DashboardLayout.MaxCharts pinned charts.</p> }
                         @if (Vm.ExpandedDashboardChartId is { } expanded && Vm.DashboardChartResults.GetValueOrDefault(expanded) is { } liveResult)
                         {
                             @if (liveResult.Error is { } liveError) { <p role="status">@liveError</p> }

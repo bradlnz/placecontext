@@ -147,6 +147,7 @@ export function dashboardPositions(items, columns, moving = null) {
 export function mountDashboardMove(root, receiver) {
   if (!root || !receiver) return () => {};
   let drag = null, saving = false, frame = 0;
+  const maxRow = grid => Number(grid.dataset.maxTileRow) || 100;
   const announce = (text) => {
     const status = root.querySelector('.dashboard-layout-status');
     if (status) status.textContent = text;
@@ -227,7 +228,7 @@ export function mountDashboardMove(root, receiver) {
     const width = ['wide', 'large'].includes(state.tile.dataset.tileSize) ? Math.min(2, columns) : 1;
     state.cell = { key: state.tile.dataset.tile,
       column: Math.max(1, Math.min(columns - width + 1, Math.round((state.x - state.grabX - rect.left) / stepX) + 1)),
-      row: Math.max(1, Math.min(100, Math.round((state.y - state.grabY - rect.top) / stepY) + 1)) };
+      row: Math.max(1, Math.min(maxRow(state.grid), Math.round((state.y - state.grabY - rect.top) / stepY) + 1)) };
     const cells = arrange(state.grid, state.cell);
     state.order = [...state.tiles].sort((a, b) => {
       const ac = cells.get(a.dataset.tile), bc = cells.get(b.dataset.tile);
@@ -303,7 +304,7 @@ export function mountDashboardMove(root, receiver) {
         event.preventDefault();
         const { columns } = metrics(tile.parentElement);
         const width = ['wide', 'large'].includes(tile.dataset.tileSize) ? Math.min(2, columns) : 1;
-        const cell = { column: Math.max(1, Math.min(columns - width + 1, original.column + delta[0])), row: Math.max(1, Math.min(100, original.row + delta[1])) };
+        const cell = { column: Math.max(1, Math.min(columns - width + 1, original.column + delta[0])), row: Math.max(1, Math.min(maxRow(tile.parentElement), original.row + delta[1])) };
         if (cell.column !== original.column || cell.row !== original.row) {
           const previewCells = arrange(tile.parentElement, { ...cell, key: tile.dataset.tile });
           const ordered = [...tiles].sort((a, b) => { const ac = previewCells.get(a.dataset.tile), bc = previewCells.get(b.dataset.tile); return ac.row - bc.row || ac.column - bc.column; });
@@ -312,7 +313,7 @@ export function mountDashboardMove(root, receiver) {
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
         const first = event.key === 'Home';
-        void save(tile, first ? 0 : tiles.length - 1, false, () => {}, { column: 1, row: first ? 1 : Math.max(...[...cells.values()].map(p => p.row)) + 2 });
+        void save(tile, first ? 0 : tiles.length - 1, false, () => {}, { column: 1, row: first ? 1 : Math.min(maxRow(tile.parentElement), Math.max(...[...cells.values()].map(p => p.row)) + 2) });
       }
     },
   };
@@ -420,6 +421,42 @@ export function mountDashboardResize(root, receiver) {
   };
 }
 
+export function mountDashboardChartPaging(root, receiver) {
+	if (!root || !receiver || typeof IntersectionObserver === 'undefined') return () => {};
+	let observer, currentButton, currentPage;
+
+	const watch = () => {
+		const button = root.querySelector('.dashboard-chart-load-more[data-dashboard-page]');
+		const page = button?.dataset.dashboardPage;
+		if (button === currentButton && page === currentPage) return;
+		observer?.disconnect();
+		currentButton = button;
+		currentPage = page;
+		const scroller = button?.closest('.dashboard-landing');
+		if (!page || !scroller) return;
+
+		const pageObserver = new IntersectionObserver(entries => {
+			if (observer !== pageObserver || currentPage !== page || button.dataset.dashboardPage !== page
+				|| !entries.some(entry => entry.isIntersecting)) return;
+			pageObserver.disconnect();
+			if (root.classList.contains('dashboard-dragging') || root.classList.contains('dashboard-resizing')) return;
+			// A failed interop call leaves the manual button available, with no retry loop.
+			void receiver.invokeMethodAsync('LoadMoreDashboardChartsAsync', page).catch(() => {});
+		}, { root: scroller, rootMargin: '0px 0px 80px 0px' });
+		observer = pageObserver;
+		observer.observe(button);
+	};
+
+	const changes = new MutationObserver(watch);
+	changes.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-dashboard-page'] });
+	watch();
+	return () => {
+		observer?.disconnect();
+		observer = null;
+		changes.disconnect();
+	};
+}
+
 export function mountChat(viewId, receiver) {
   chats.get(viewId)?.();
   const root = viewId ? document.getElementById(viewId) : document;
@@ -431,6 +468,7 @@ export function mountChat(viewId, receiver) {
   const unmountResize = mountWorkspaceResize(root);
   const unmountDashboardMove = mountDashboardMove(root, receiver);
   const unmountDashboardResize = mountDashboardResize(root, receiver);
+  const unmountDashboardChartPaging = mountDashboardChartPaging(root, receiver);
   let following = true;
   const onScroll = () => {
     following = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
@@ -461,6 +499,7 @@ export function mountChat(viewId, receiver) {
   chats.set(viewId, () => {
     unmountResize();
     unmountDashboardResize();
+    unmountDashboardChartPaging();
     unmountDashboardMove();
     observer.disconnect();
     messages.removeEventListener('scroll', onScroll);

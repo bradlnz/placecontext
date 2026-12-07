@@ -6,6 +6,11 @@ public sealed record DashboardTilePosition(int Column, int Row);
 
 public class DashboardLayout
 {
+	public const int MaxCharts = 45;
+	public const int MaxActions = 8;
+	public const int MaxTileRow = 128;
+	private const int MaxTiles = MaxCharts + MaxActions + 3;
+
     public Dictionary<string, DashboardAction> BuiltInTiles { get; set; } = new()
     {
         ["workflow"] = new("Run a workflow", "") { Id = Guid.Empty, Description = "Choose a saved workflow and run it with the assistant." },
@@ -27,6 +32,7 @@ public class DashboardLayout
 
     public IEnumerable<string> TileKeys() => new[] { "workflow" }.Concat(Actions.Select(a => a.Id.ToString())).Append("chat").Append("chart").Concat(Charts.Select(c => c.Id.ToString()));
     public IReadOnlyList<string> OrderedTiles() => TileOrder.Concat(TileKeys()).Distinct().Intersect(TileKeys()).Except(HiddenTiles).ToArray();
+	public bool IsChartKey(string key) => Guid.TryParse(key, out var id) && Charts.Any(chart => chart.Id == id);
 	public string TileSize(string key)
 	{
 		if (TileSizes.TryGetValue(key, out var selected))
@@ -46,29 +52,29 @@ public class DashboardLayout
         {
             throw new ArgumentException("Use titles up to 60 characters, descriptions up to 300, and prompts up to 2,000. Add chart needs a prompt.");
         }
-        if (Actions is null || Actions.Count > 8
+        if (Actions is null || Actions.Count > MaxActions
             || Actions.Any(a => a is null || string.IsNullOrWhiteSpace(a.Title) || a.Title.Length > 60
                 || string.IsNullOrWhiteSpace(a.Prompt) || a.Prompt.Length > 2000 || a.Description?.Length > 300))
         {
             throw new ArgumentException("Use up to 8 tiles, with titles up to 60 characters, prompts up to 2,000.");
         }
-        if (Charts is null || Charts.Count > 8 || Charts.Any(c => c is null || c.Id == Guid.Empty
+        if (Charts is null || Charts.Count > MaxCharts || Charts.Any(c => c is null || c.Id == Guid.Empty
             || string.IsNullOrWhiteSpace(c.Source) || c.Source.Length > 2000
             || c.ChartJson is null || c.ChartJson.Length > 32000 || ChartSpec.TryParse(c.ChartJson) is null
             || c.Sql is not null && (string.IsNullOrWhiteSpace(c.Sql) || c.Sql.Length > 32768)))
         {
-            throw new ArgumentException("Pin up to 8 valid charts with a source up to 2,000 characters.");
+            throw new ArgumentException($"Pin up to {MaxCharts} valid charts with a source up to 2,000 characters.");
         }
         if (Actions.Any(a => a.Id == Guid.Empty) || TileKeys().Distinct().Count() != Actions.Count + Charts.Count + 3
-            || HiddenTiles is null || HiddenTiles.Count > 19 || HiddenTiles.Distinct().Count() != HiddenTiles.Count
+            || HiddenTiles is null || HiddenTiles.Count > MaxTiles || HiddenTiles.Distinct().Count() != HiddenTiles.Count
             || HiddenTiles.Except(TileKeys()).Any()
-            || TileRowStarts is null || TileRowStarts.Count > 19 || TileRowStarts.Distinct().Count() != TileRowStarts.Count
+            || TileRowStarts is null || TileRowStarts.Count > MaxTiles || TileRowStarts.Distinct().Count() != TileRowStarts.Count
             || TileRowStarts.Except(TileKeys()).Any()
-            || TileOrder is null || TileOrder.Count > 19 || TileOrder.Distinct().Count() != TileOrder.Count
+            || TileOrder is null || TileOrder.Count > MaxTiles || TileOrder.Distinct().Count() != TileOrder.Count
             || TileOrder.Except(TileKeys()).Any()
-            || TilePositions is null || TilePositions.Count > 19 || TilePositions.Keys.Except(TileKeys()).Any()
-            || TilePositions.Values.Any(p => p is null || p.Column is < 1 or > 32 || p.Row is < 1 or > 100)
-            || TileSizes is null || TileSizes.Count > 19 || TileSizes.Keys.Except(TileKeys()).Any()
+            || TilePositions is null || TilePositions.Count > MaxTiles || TilePositions.Keys.Except(TileKeys()).Any()
+            || TilePositions.Values.Any(p => p is null || p.Column is < 1 or > 32 || p.Row is < 1 or > MaxTileRow)
+            || TileSizes is null || TileSizes.Count > MaxTiles || TileSizes.Keys.Except(TileKeys()).Any()
             || TileSizes.Values.Any(size => size is not ("square" or "wide" or "tall" or "large")))
         {
             throw new ArgumentException("Use each dashboard tile once in the layout.");

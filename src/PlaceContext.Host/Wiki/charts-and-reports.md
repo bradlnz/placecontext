@@ -52,7 +52,10 @@ or change your live-refresh preference.
 Choose **Dashboard → Add SQL chart**. Give it a title, pick a visualization, and enter a
 read-only query against the current project's data. The chosen visualization is saved with
 the query. The view menu on the tile switches to other compatible views without rerunning
-the query or changing the saved default.
+the query or changing the saved default. A dashboard shows the first 15 unhidden charts
+in the saved order. Scroll to the bottom or choose **Load more charts** for the next
+15, up to 45 saved charts per dashboard. Charts that have not been loaded don't run
+their SQL on refresh.
 
 | Views | Query shape |
 | --- | --- |

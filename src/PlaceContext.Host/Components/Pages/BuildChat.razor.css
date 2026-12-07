@@ -243,3 +243,7 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 .chart-query-modal label { display:block; margin-bottom:5px; }
 
 .dashboard-chart { background:var(--dashboard-card-surface); }
+
+.dashboard-chart-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; margin-top:16px; }
+.dashboard-chart-page-status { color:var(--text-2); font-size:12px; }
+.dashboard-chart-load-more[aria-disabled="true"] { opacity:.6; cursor:default; }

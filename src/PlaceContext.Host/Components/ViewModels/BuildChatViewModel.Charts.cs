@@ -8,6 +8,28 @@ namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed partial class BuildChatViewModel
 {
+	public const int DashboardChartPageSize = 15;
+	private int _loadedDashboardChartLimit = DashboardChartPageSize;
+	private HashSet<string> LoadedDashboardChartKeys => DisplayedTiles.OrderedTiles()
+		.Where(DisplayedTiles.IsChartKey).Take(_loadedDashboardChartLimit).ToHashSet();
+
+	public int DashboardChartCount => DisplayedTiles.OrderedTiles().Count(DisplayedTiles.IsChartKey);
+	public int LoadedDashboardChartCount => Math.Min(_loadedDashboardChartLimit, DashboardChartCount);
+	public bool HasMoreDashboardCharts => LoadedDashboardChartCount < DashboardChartCount;
+	public string DashboardChartPage => $"{_chartVersion}:{_loadedDashboardChartLimit}";
+	public bool CanLoadMoreDashboardCharts => HasMoreDashboardCharts && !Loading && !ChatOpen && !WorkspaceOpen
+		&& !ChartsRefreshing && !ChartQuerySaving && !AgentLoading && !AgentOpen;
+
+	[Microsoft.JSInterop.JSInvokable]
+	public async Task LoadMoreDashboardChartsAsync(string page)
+	{
+		if (_disposed || !CanLoadMoreDashboardCharts || page != DashboardChartPage)
+			return;
+
+		_loadedDashboardChartLimit += DashboardChartPageSize;
+		await RefreshDashboardChartsAsync(onlyMissing: true);
+	}
+
 	public DashboardLayout DisplayedTiles => Tiles;
 	public bool CanUseSqlCharts { get; private set; }
 	public bool CreatingDashboardChart { get; private set; }
@@ -27,7 +49,7 @@ public sealed partial class BuildChatViewModel
 
 	public Task NewDashboardChartAsync()
 	{
-		if (!CanUseSqlCharts || Locked || AgentLoading || ChartQuerySaving || Tiles.Charts.Count >= 8)
+		if (!CanUseSqlCharts || Locked || AgentLoading || ChartQuerySaving || Tiles.Charts.Count >= DashboardLayout.MaxCharts)
 			return Task.CompletedTask;
 		var chart = new DashboardChart(ChartDefinition("New chart").ToJson(), "Tenant SQL");
 		return OpenChartQueryAsync(chart, creating: true);
@@ -91,7 +113,8 @@ public sealed partial class BuildChatViewModel
 				ChartJson = ChartDefinition(title, view).ToJson() };
 			if (creating)
 			{
-				if (charts.Count >= 8) throw new InvalidOperationException("This dashboard already has eight charts.");
+				if (charts.Count >= DashboardLayout.MaxCharts)
+					throw new InvalidOperationException($"This dashboard already has {DashboardLayout.MaxCharts} charts.");
 				charts.Add(updated);
 				if (view == "number" || (view == "line" && spec?.SingleValue is not null))
 					layout.TileSizes[updated.Id.ToString()] = "square";
@@ -125,6 +148,7 @@ public sealed partial class BuildChatViewModel
     private void ResetDashboardCharts()
     {
         ++_chartVersion;
+		_loadedDashboardChartLimit = DashboardChartPageSize;
         ChartsRefreshing = false;
         DashboardChartResults.Clear();
 		CanUseSqlCharts = false;
@@ -139,7 +163,7 @@ public sealed partial class BuildChatViewModel
         ExpandedDashboardChartId = chart.Id;
     }
 
-    public async Task RefreshDashboardChartsAsync(CancellationToken ct = default)
+    public async Task RefreshDashboardChartsAsync(CancellationToken ct = default, bool onlyMissing = false)
     {
         if (ChartsRefreshing || ChartQuerySaving) return;
         ChartsRefreshing = true;
@@ -151,8 +175,13 @@ public sealed partial class BuildChatViewModel
 				&& await permissions.HasAsync(Permission.DataRead, ct);
 			if (version != _chartVersion || ct.IsCancellationRequested) return;
 			CanUseSqlCharts = allowed;
-			var layout = DisplayedTiles;
-			var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
+			var loaded = LoadedDashboardChartKeys;
+			foreach (var id in DashboardChartResults.Keys.Where(id => !loaded.Contains(id.ToString())).ToArray())
+				DashboardChartResults.Remove(id);
+			var visibleCharts = DisplayedTiles.Charts
+				.Where(chart => loaded.Contains(chart.Id.ToString()) && (!onlyMissing || !allowed || !DashboardChartResults.ContainsKey(chart.Id)))
+				.ToArray();
+			NotifyStateChanged();
             foreach (var chart in visibleCharts)
             {
                 ct.ThrowIfCancellationRequested();
@@ -176,7 +205,7 @@ public sealed partial class BuildChatViewModel
                     result = new(null, null, "Chart unavailable. Check data access and the saved query.");
                 }
                 if (version != _chartVersion || ct.IsCancellationRequested) return;
-                if (!DisplayedTiles.Charts.Contains(chart)) continue;
+                if (!DisplayedTiles.Charts.Contains(chart) || !LoadedDashboardChartKeys.Contains(chart.Id.ToString())) continue;
                 DashboardChartResults[chart.Id] = result;
 				if (ExpandedDashboardChartId == chart.Id)
 				{
