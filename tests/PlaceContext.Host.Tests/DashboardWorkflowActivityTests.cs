@@ -98,6 +98,36 @@ public sealed partial class BuildChatTests
 		Assert.Equal(0, dispatcher.Commands);
 	}
 
+	[Fact]
+	public async Task Dashboard_renders_three_preview_rows_and_offers_more_only_for_overflowing_sections()
+	{
+		await using var f = new Fixture();
+		var workflow = Guid.NewGuid();
+		var job = Guid.NewGuid();
+		var now = DateTimeOffset.UtcNow;
+		var dispatcher = new ToolDispatcher(f.ProjectId)
+		{
+			Activity = Enumerable.Range(1, 5).Select(i => new WorkflowActivityView(
+				Guid.NewGuid(), workflow, $"Active fixture {i}", ChainRunStatus.Running, now.AddMinutes(-i))).ToArray(),
+			JobActivity = [new(Guid.NewGuid(), job, "One job", ProjectJobRunStatus.Queued, now, null)]
+		};
+		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
+		await using var provider = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BuildChat>(
+			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
+
+		Assert.Contains("Active fixture 3", html);
+		Assert.DoesNotContain("Active fixture 4", html);
+		Assert.Contains("View more: Active workflows", html);
+		Assert.DoesNotContain("View more: Active jobs", html);
+		Assert.DoesNotContain("View more: Needs your attention", html);
+		f.Permissions.Denied = Permission.ChainsManage;
+		var expanded = await vm.LoadMoreDashboardActivityAsync(includeWorkflows: true, includeJobs: false, default);
+		Assert.Null(expanded.Workflows);
+		Assert.Null(expanded.Jobs);
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

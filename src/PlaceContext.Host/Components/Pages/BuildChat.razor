@@ -82,7 +82,7 @@
                         {
 							@if (Vm.Conversation.ProjectId == ProjectId && (Vm.WorkflowActivity is not null || Vm.DashboardJobActivity is not null))
 							{
-								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" />
+								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">

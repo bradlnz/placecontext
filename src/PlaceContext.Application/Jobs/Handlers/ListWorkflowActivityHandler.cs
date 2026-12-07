@@ -12,8 +12,6 @@ namespace PlaceContext.Application.Features;
 public sealed class ListWorkflowActivityHandler(IChainRunRepository runs, IPermissionService permissions, IClock clock)
 	: IQueryHandler<ListWorkflowActivityQuery, IReadOnlyList<WorkflowActivityView>>
 {
-	private const int VisiblePerGroup = 5;
-
 	public async Task<IReadOnlyList<WorkflowActivityView>> HandleAsync(ListWorkflowActivityQuery query, CancellationToken ct = default)
 	{
 		if (!await permissions.HasAsync(Permission.ProjectsView, ct)
@@ -21,13 +19,15 @@ public sealed class ListWorkflowActivityHandler(IChainRunRepository runs, IPermi
 			return [];
 
 		var canRespond = await permissions.HasAsync(Permission.JobsRun, ct);
-		var rows = await runs.ListProjectActivityAsync(query.ProjectId, canRespond, ct);
+		var take = Math.Clamp(query.Limit, 1, 25);
+		var rows = await runs.ListProjectActivityAsync(query.ProjectId, canRespond, ct, take);
 
 		var now = clock.UtcNow;
 		var attention = rows.Where(row => row.Status == ChainRunStatus.AwaitingInput)
-			.Select(row => HumanQuestion(row, now)).OfType<WorkflowActivityView>().Take(VisiblePerGroup);
+			.Select(row => HumanQuestion(row, now)).OfType<WorkflowActivityView>()
+			.OrderBy(row => row.ResponseDeadline ?? DateTimeOffset.MaxValue).Take(take);
 		var active = rows.Where(row => row.Status is ChainRunStatus.Running or ChainRunStatus.Waiting)
-			.Take(VisiblePerGroup).Select(row => ToView(row));
+			.Take(take).Select(row => ToView(row));
 		return attention.Concat(active).ToArray();
 	}
 

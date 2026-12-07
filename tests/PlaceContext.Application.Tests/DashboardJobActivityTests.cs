@@ -31,18 +31,30 @@ public sealed class DashboardJobActivityTests
 		Assert.Equal(shouldRead, reader.Call is not null);
 		if (shouldRead)
 		{
-			Assert.Equal((project, now, shouldReadApprovals), reader.Call!.Value);
+			Assert.Equal((project, now, shouldReadApprovals, 5), reader.Call!.Value);
 		}
+	}
+
+	[Fact]
+	public async Task Expanded_read_is_capped_without_changing_approval_access()
+	{
+		var permissions = new WorkflowActivityTestPermissions { Denied = Permission.JobsManage };
+		var reader = new RecordingReader();
+		var now = DateTimeOffset.UtcNow;
+		var project = Guid.NewGuid();
+		await new ListDashboardJobActivityHandler(reader, permissions, new FakeClock(now))
+			.HandleAsync(new(project, int.MaxValue));
+		Assert.Equal((project, now, false, 25), reader.Call!.Value);
 	}
 
 	private sealed class RecordingReader : IDashboardJobActivityReader
 	{
-		public (Guid, DateTimeOffset, bool)? Call { get; private set; }
+		public (Guid, DateTimeOffset, bool, int)? Call { get; private set; }
 
 		public Task<IReadOnlyList<DashboardJobActivityView>> ListAsync(Guid projectId, DateTimeOffset now,
-			bool includeApprovals, CancellationToken ct)
+			bool includeApprovals, CancellationToken ct, int take = 5)
 		{
-			Call = (projectId, now, includeApprovals);
+			Call = (projectId, now, includeApprovals, take);
 			return Task.FromResult<IReadOnlyList<DashboardJobActivityView>>([]);
 		}
 	}
