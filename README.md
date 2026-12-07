@@ -15,10 +15,10 @@
 
 [![Watch the 52-second PlaceContext product overview](docs/images/placecontext-product-video.jpg)](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4)
 
-[Watch the 52-second product overview](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4) · [Download MP4](docs/images/placecontext-product-overview.mp4?raw=true)
+[Watch the 52-second product overview](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4)
 
 <details>
-<summary>Full workflow walkthrough (GIF)</summary>
+<summary>Full workflow walkthrough</summary>
 
 ![PlaceContext demo of queue intake, agent and human review, the dashboard, and workflow artifacts](docs/images/dotnet-queue-data-tour.gif)
 
