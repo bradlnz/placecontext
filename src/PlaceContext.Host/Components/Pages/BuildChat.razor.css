@@ -53,6 +53,13 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 .dashboard-chart-content ::deep .chart-plot { flex:1; min-height:80px; height:auto; }
 .dashboard-chart-content ::deep .pc-chart,.dashboard-chart-content ::deep svg { height:100%; width:100%; }
 .dashboard-chart-content ::deep figcaption { display:none; }
+.dashboard-chart[data-chart-size="compact"] .dashboard-chart-heading { padding:6px 12px 0; gap:4px; }
+.dashboard-chart[data-chart-size="compact"] .dashboard-chart-heading h2 { font-size:14px; line-height:1.25; }
+.dashboard-chart[data-chart-size="compact"] .dashboard-chart-date { padding-inline:12px; }
+.dashboard-chart[data-chart-size="compact"] .dashboard-chart-content { padding:6px 12px; }
+.dashboard-chart[data-chart-size="compact"] ::deep .chart-view-control { flex:none; margin-bottom:4px; }
+.dashboard-chart[data-chart-size="compact"] ::deep .chart-plot { min-height:0; }
+.dashboard-chart[data-chart-size="compact"] ::deep .chart-stat { min-height:0; padding:0; line-height:1.1; font-size:clamp(24px,3vw,38px); }
 @container (max-width: 719px) {
 	.dashboard-actions { --tile-columns:2; --tile-wide:1; }
 }

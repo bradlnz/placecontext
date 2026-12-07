@@ -46,7 +46,7 @@ public sealed class MenuConfigService : IMenuConfigService
 		new("build.chat", "Dashboard", "link", "/project/{projectId}/dashboard", Permission.ProjectsView, "dashboard", null, null),
 		new("chains", "Workflows", "link", "/project/{projectId}/workflows", Permission.ChainsManage, "chain", BuildSection, null),
 		new("schedules", "Schedules", "link", "/project/{projectId}/schedules", Permission.TriggersManage, "clock", null, "chains"),
-		new("project.agents", "Agents", "link", "/project/{projectId}/agents", Permission.ProjectsView, "agent", null, "chains"),
+		new("project.agents", "Agents", "link", "/project/{projectId}/agents", Permission.ProjectsView, "agent", BuildSection, null),
 		new("jobs", "Jobs", "link", "/project/{projectId}/jobs", Permission.JobsView, "box", BuildSection, null),
 		new("tests", "Tests", "link", "/project/{projectId}/tests", Permission.JobsView, "test", null, "jobs"),
 		new("data", "Data", "link", "/project/{projectId}/data", Permission.DataRead, "data", BuildSection, null),

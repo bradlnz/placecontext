@@ -12,6 +12,56 @@ window.pcchart = (() => {
   const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
   let queued = false;
   let theme;
+  let tooltip, tooltipTarget, tooltipTimer;
+
+  function hideTooltip() {
+    clearTimeout(tooltipTimer);
+    tooltip?.remove();
+    tooltip = tooltipTarget = null;
+  }
+
+  function showTooltip(target) {
+    clearTimeout(tooltipTimer);
+    if (tooltipTarget === target) return;
+    hideTooltip();
+    tooltipTarget = target;
+    tooltip = document.createElement('div');
+    tooltip.className = 'pc-chart-tooltip';
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.setAttribute('popover', 'manual');
+    tooltip.textContent = target.getAttribute('aria-label');
+    tooltip.onpointerenter = () => clearTimeout(tooltipTimer);
+    tooltip.onpointerleave = hideTooltip;
+    (target.closest('#dcshell') || document.body).appendChild(tooltip);
+    tooltip.showPopover();
+    const bounds = target.getBoundingClientRect();
+    const box = tooltip.getBoundingClientRect();
+    tooltip.style.left = `${Math.max(8, Math.min(innerWidth - box.width - 8, bounds.left + bounds.width / 2 - box.width / 2))}px`;
+    tooltip.style.top = `${Math.max(8, Math.min(innerHeight - box.height - 8,
+      bounds.top >= box.height + 8 ? bounds.top - box.height - 4 : bounds.bottom + 4))}px`;
+  }
+
+  function enableTooltip(svg) {
+    const show = event => {
+      const target = event.target.closest('[tabindex="0"][aria-label]');
+      if (!target) return;
+      if (event.type === 'focusin') requestAnimationFrame(() => {
+        if (document.activeElement === target) showTooltip(target);
+      });
+      else showTooltip(target);
+    };
+    svg.addEventListener('pointerover', show);
+    svg.addEventListener('focusin', show);
+    svg.onpointerout = event => {
+      if (event.relatedTarget !== tooltip && !tooltip?.contains(event.relatedTarget)
+        && tooltipTarget !== document.activeElement) tooltipTimer = setTimeout(hideTooltip, 120);
+    };
+    svg.addEventListener('focusout', hideTooltip);
+  }
+
+  window.addEventListener('keydown', event => { if (event.key === 'Escape') hideTooltip(); });
+  window.addEventListener('scroll', hideTooltip, true);
+  window.addEventListener('resize', hideTooltip);
 
   function node(tag, attributes = {}, text) {
     const element = document.createElementNS(NS, tag);
@@ -70,7 +120,6 @@ window.pcchart = (() => {
 
   function mark(svg, tag, attributes, description) {
     const element = node(tag, { ...attributes, tabindex: 0, role: 'img', 'aria-label': description });
-    element.appendChild(node('title', {}, description));
     svg.appendChild(element);
   }
 
@@ -271,6 +320,7 @@ window.pcchart = (() => {
 			&& spec.warningAt >= 0 && spec.warningAt < spec.criticalAt && spec.criticalAt <= max;
 		const cutoffs = hasThresholds ? `, warning at ${number(spec.warningAt)}${suffix}, critical at ${number(spec.criticalAt)}${suffix}` : '';
 		svg.setAttribute('aria-label', `${spec.title}: ${valueLabel}, range ${scaleLabel}${spec.indicatorLevel ? ', ' + spec.indicatorLevel : ''}${cutoffs}`);
+		svg.setAttribute('tabindex', '0');
 		if (hasThresholds) {
 			const boundaries = [0, spec.warningAt, spec.criticalAt, max];
 			Object.entries(INDICATOR_COLORS).forEach(([level, color], index) => {
@@ -364,6 +414,7 @@ window.pcchart = (() => {
 
   function draw(state) {
     const { element, spec } = state;
+    if (state.svg?.contains(tooltipTarget)) hideTooltip();
     const width = Math.max(240, element.clientWidth || 640);
     const composition = ['pie', 'donut'].includes(spec?.type);
     const statePlot = ['timeline', 'status'].includes(spec?.type);
@@ -393,6 +444,7 @@ window.pcchart = (() => {
     state.width = element.clientWidth;
     state.height = element.clientHeight;
     state.svg = svg;
+    enableTooltip(svg);
     element.replaceChildren(svg);
   }
 
@@ -407,6 +459,7 @@ window.pcchart = (() => {
 
   function detach(state) {
     if (state.element) {
+      if (state.svg?.contains(tooltipTarget)) hideTooltip();
       resize?.unobserve(state.element);
       state.svg?.remove();
       state.element = null;

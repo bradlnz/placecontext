@@ -17,6 +17,8 @@ function setup() {
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return this.attributes[name]; }
+    contains(element) { return this === element || this.children.some(child => child.contains(element)); }
+    addEventListener(type, callback) { this['on' + type] = callback; }
     appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
     replaceChildren(...children) {
       for (const child of this.children) {
@@ -42,7 +44,7 @@ function setup() {
   let mutation, resize;
   const observed = new Set();
   const context = {
-    console, queueMicrotask, Intl,
+    console, queueMicrotask, Intl, clearTimeout, setTimeout, addEventListener() {},
     document: {
       documentElement: { dataset: {} },
       getElementById: id => elements.get(id),
@@ -189,7 +191,7 @@ test('dashboard series use labelled markers without changing the values when swi
   const marker = host.find('circle')[1];
   assert.equal(marker.getAttribute('aria-label'), 'Count · B: 7');
   assert.equal(marker.getAttribute('tabindex'), '0');
-  assert.deepEqual(marker.find('title').map(title => title.textContent), ['Count · B: 7']);
+  assert.equal(typeof host.find('svg')[0].onfocusin, 'function');
   h.api.render('dashboard', spec, true);
   assert.equal(host.find('polygon').length, 0);
   assert.equal(host.find('rect')[1].getAttribute('aria-label'), 'Count · B: 7');

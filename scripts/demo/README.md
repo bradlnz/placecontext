@@ -1,5 +1,38 @@
 # Ecommerce demo
 
+## Industrial site monitoring demo
+
+```sh
+python3 scripts/demo/seed_site_monitoring.py          # preview; no database changes
+python3 scripts/demo/seed_site_monitoring.py --apply  # populate and verify the local demo
+python3 scripts/demo/seed_site_monitoring.py --verify # read-only query checks
+```
+
+Creates **SiteWatch · Industrial monitoring demo** in the default workspace of
+`devcontext-validation-postgres`. The local app must have run its migrations.
+Open the dashboard URL printed by the script. All 20 SQL widgets are pinned for
+existing workspace users and also available in Charts, with their queries in Data.
+The dashboard loads 15 initially; scroll down or choose **Load more charts** for all 20.
+
+The fictional dataset contains 12 industrial sites, 240 assets, 518,400 hourly
+asset readings, 25,920 environmental readings, roughly 3,240 shifts, and 1,800
+alerts across 90 days. Four counters, three gauges, and thirteen charts cover
+fleet availability, inductions, inspections, energy, water, temperature, dust,
+noise, staffing and alerts. Each widget queries the underlying tables on refresh.
+Times are UTC; the final day can be partial. Workforce counts represent shift
+attendances, not unique people. The dataset is historical and synthetic; it does
+not poll sensors. Environmental values are illustrative, not safety thresholds.
+
+The seed uses an isolated project/schema, deterministic IDs, the original time
+anchor, and a transaction. Reruns preserve rows, charts, views and user dashboard
+edits. Newly created workspace users can pin the saved charts themselves.
+The script's `--verify` checks all 20 SQL result shapes and gauge ranges.
+For the real-browser smoke check, set `PC_PROJECT_ID` to the printed project ID and
+run `node tests/browser/site-monitoring.browser.mjs` with Playwright installed
+(or set `PLAYWRIGHT_MODULE` to an existing installation's `index.mjs`).
+
+## Ecommerce seed
+
 For separate PostgreSQL, MySQL, SQL Server, RabbitMQ, and Redis source fixtures, see
 [Local demo sources](../../deploy/demo-sources/README.md).
 

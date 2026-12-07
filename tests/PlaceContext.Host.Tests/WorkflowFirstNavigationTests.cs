@@ -24,6 +24,16 @@ public sealed class WorkflowFirstNavigationTests
     }
 
     [Fact]
+    public void Agents_have_their_own_page_outside_workflow_tabs()
+    {
+        var root = HostRoot();
+        var agents = File.ReadAllText(Path.Combine(root, "Components", "Pages", "ProjectAgents.razor"));
+        var tabs = File.ReadAllText(Path.Combine(root, "Components", "Shared", "WorkflowTabs.razor"));
+        Assert.DoesNotContain("<WorkflowTabs", agents);
+        Assert.DoesNotContain("/agents", tabs);
+    }
+
+    [Fact]
     public void Monitoring_and_human_approvals_remain_within_workflows()
     {
         var root = HostRoot();

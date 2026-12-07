@@ -7,9 +7,6 @@
     <AuthorizeView Policy="@Permission.TriggersManage">
         <a class="dctab @(Active == "schedules" ? "active" : null)" aria-current="@(Active == "schedules" ? "page" : null)" href="/project/@ProjectId/schedules">Schedules</a>
     </AuthorizeView>
-    <AuthorizeView Policy="@Permission.ProjectsView">
-        <a class="dctab @(Active == "agents" ? "active" : null)" aria-current="@(Active == "agents" ? "page" : null)" href="/project/@ProjectId/agents">Agents</a>
-    </AuthorizeView>
 </nav>
 
 @code {

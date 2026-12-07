@@ -23,7 +23,7 @@ public sealed class MenuAuthorizationTests
             item.Kind, item.HrefTemplate, item.Icon, item.DefaultSection, index, item.Parent)).ToArray();
         var grouped = MenuConfigService.GroupSections(items);
 		Assert.Empty(grouped.Where(item => item.Kind == "group"));
-		Assert.Equal(new[] { "chains", "jobs", "data" }, LinksIn("Build"));
+		Assert.Equal(new[] { "chains", "project.agents", "jobs", "data" }, LinksIn("Build"));
 		Assert.Equal(new[] { "queues", "observability", "artifacts" }, LinksIn("Operate"));
 		Assert.Equal(new[] { "networking", "vault", "cluster", "settings" }, LinksIn("Configure"));
 		Assert.Equal(new[] { "Build", "Operate", "Configure" }, grouped
@@ -39,7 +39,8 @@ public sealed class MenuAuthorizationTests
         Assert.Null(Assert.Single(grouped, item => item.Id == "build.chat").Parent);
         Assert.Null(Assert.Single(grouped, item => item.Id == "data").Parent);
         Assert.DoesNotContain(grouped, item => item.Label == "Platform");
-        Assert.Equal(new[] { "schedules", "project.agents" },
+        Assert.Null(Assert.Single(grouped, item => item.Id == "project.agents").Parent);
+        Assert.Equal(new[] { "schedules" },
             grouped.Where(item => item.Parent == "chains").Select(item => item.Id));
         Assert.Equal("jobs", Assert.Single(grouped, item => item.Id == "tests").Parent);
         Assert.Equal("settings", Assert.Single(grouped, item => item.Id == "project.events").Parent);
@@ -48,7 +49,6 @@ public sealed class MenuAuthorizationTests
 
     [Theory]
 	[InlineData("schedules", "chains", "Workflows", "Build")]
-	[InlineData("project.agents", "chains", "Workflows", "Build")]
 	[InlineData("project.events", "settings", "Settings", "Configure")]
 	public void A_permitted_child_remains_reachable_without_access_to_the_parent_page(string id, string parent, string label, string section)
     {
@@ -83,6 +83,7 @@ public sealed class MenuAuthorizationTests
     [InlineData("jobs", Permission.JobsView)]
     [InlineData("chains", Permission.ChainsManage)]
     [InlineData("schedules", Permission.TriggersManage)]
+    [InlineData("project.agents", Permission.ProjectsView)]
     [InlineData("data", Permission.DataRead)]
     [InlineData("project.events", Permission.EventsManage)]
     [InlineData("artifacts", Permission.ArtifactsView)]
