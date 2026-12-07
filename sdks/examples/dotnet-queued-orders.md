@@ -62,8 +62,9 @@ to sync the package and start its worker.
    ORDER BY order_id;
    ```
 
-   The sample order matches. An order with quantity three has the `standard`
-   label instead. Use the same predicate in a dashboard count or group by
+   The sample order matches. Orders with fewer than five units have the
+   `standard` label instead. The recording submits 24 synthetic orders across
+   Brisbane, Melbourne, Perth and Sydney. Use the same predicate in a dashboard count or group by
    `region` to show where orders are coming from.
 
 ## Add dashboard charts
@@ -81,6 +82,19 @@ FROM mapped_orders
 GROUP BY region
 ORDER BY region;
 ```
+
+For the capacity gauge, add another SQL chart with visualization **Gauge**:
+
+```sql
+SELECT sum(quantity) AS units,
+       100 AS warning_at,
+       140 AS critical_at,
+       160 AS gauge_max
+FROM mapped_orders;
+```
+
+The demo batch totals 119 units, so the gauge sits in the warning band. Expand
+the chart to see the three bands and compare against the capacity of 160 units.
 
 ## Generate an order summary from the mapped order
 
