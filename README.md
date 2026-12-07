@@ -13,11 +13,13 @@
 
 ## From queue to artifacts
 
-![C# workflow code, queue POSTs, agent and human review, the chart picker, a dashboard heatmap and gauge, and a branded PDF in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
+![C# workflow code, queue POSTs, agent and human review, the chart picker, 15 dashboard charts with counts and a gauge above the heatmap and other charts, and a branded PDF in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
 
 A .NET workflow ingests 120 synthetic orders
 across six product categories, proposes labels, and pauses for a person when
-Jev’s confidence is below the cutoff. The dashboard shows the labelled data.
+Jev’s confidence is below the cutoff. The dashboard shows the labelled data in
+15 charts, with status counts and a gauge above the main charts, including a
+review heatmap.
 An explicit entity event routes standard orders to fulfilment and flagged
 orders to a workflow that produces a PDF summary. The demo simulates Noul
 scores; live runs use a Jev API token stored in the project vault.
