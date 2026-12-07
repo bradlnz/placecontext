@@ -66,6 +66,22 @@ to sync the package and start its worker.
    label instead. Use the same predicate in a dashboard count or group by
    `region` to show where orders are coming from.
 
+## Add dashboard charts
+
+In **Dashboard → Add chart**, choose the `mapped_orders` table and the
+`region` field, select **Bars**, and review the starter query before saving.
+For a heatmap, choose **Write SQL instead**, set the visualization to
+**Heatmap**, and use both labels as separate count series:
+
+```sql
+SELECT region,
+       count(*) FILTER (WHERE data_labels @> '["needs-review"]'::jsonb) AS "Needs review",
+       count(*) FILTER (WHERE data_labels @> '["standard"]'::jsonb) AS "Standard"
+FROM mapped_orders
+GROUP BY region
+ORDER BY region;
+```
+
 ## Generate an order summary from the mapped order
 
 The recording registers `mapped_orders` as an Orders entity. A demo adapter
