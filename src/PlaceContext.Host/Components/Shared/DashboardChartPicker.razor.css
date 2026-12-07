@@ -5,9 +5,10 @@
 	background:var(--panel); color:var(--text); box-shadow:0 24px 80px rgba(0,0,0,.42);
 	box-sizing:border-box;
 }
+.chart-picker[open] { display:flex; flex-direction:column; overflow:hidden; }
 .chart-picker::backdrop { background:rgba(0,0,0,.56); }
 .picker-header,.picker-actions {
-	display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+	display:flex; flex:none; align-items:flex-start; justify-content:space-between; gap:12px;
 	padding:15px 18px; border-bottom:1px solid var(--border);
 }
 .picker-header h2 { margin:0; font-size:18px; font-weight:650; }
@@ -17,7 +18,7 @@
 	width:36px; height:36px; color:var(--text-2); background:transparent; cursor:pointer;
 }
 .picker-close:hover,.picker-option:hover { border-color:var(--border-2); background:var(--hover); }
-.picker-body { display:grid; padding:16px 18px; gap:14px; }
+.picker-body { display:grid; min-height:0; overflow:auto; padding:16px 18px; gap:14px; }
 .picker-field { display:grid; gap:6px; font-size:13px; font-weight:550; }
 .picker-field .dcinput { min-width:0; width:100%; min-height:38px; box-sizing:border-box; }
 .picker-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }

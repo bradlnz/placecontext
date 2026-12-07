@@ -51,7 +51,7 @@ th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); 
 .switchable-chart .pc-chart { height:100%; }
 
 .chart-example .chart-plot { height:96px; overflow:hidden; }
-.chart-example svg { width:100%; height:100%; }
+.chart-example .chart-plot ::deep svg { width:100%; height:100%; }
 .chart-example .chart-stat { min-height:96px; padding:8px 10px; box-sizing:border-box; }
 .chart-example .chart-stat strong { font-size:32px; }
 .chart-example summary { display:none; }
