@@ -242,4 +242,4 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 .dashboard-add-chart { min-height:36px; border-radius:8px; text-transform:none; letter-spacing:normal; }
 .chart-query-modal label { display:block; margin-bottom:5px; }
 
-.dashboard-chart { background:color-mix(in srgb, var(--card) 55%, var(--dashboard-plot)); }
+.dashboard-chart { background:var(--dashboard-card-surface); }
