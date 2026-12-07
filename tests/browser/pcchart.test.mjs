@@ -178,3 +178,17 @@ test('destroy clears the output, observer and pending render', async () => {
   await flush();
   assert.equal(pending.find('svg').length, 0);
 });
+
+test('dashboard series use labelled markers without changing the values when switching to bars', () => {
+  const h = setup(), host = h.host('dashboard');
+  h.api.render('dashboard', { ...spec, type: 'line' }, true);
+  assert.equal(host.find('polygon').length, 1);
+  assert.ok(host.find('line').some(line => line.getAttribute('x1') === line.getAttribute('x2')));
+  const marker = host.find('circle')[1];
+  assert.equal(marker.getAttribute('aria-label'), 'Count · B: 7');
+  assert.equal(marker.getAttribute('tabindex'), '0');
+  assert.deepEqual(marker.find('title').map(title => title.textContent), ['Count · B: 7']);
+  h.api.render('dashboard', spec, true);
+  assert.equal(host.find('polygon').length, 0);
+  assert.equal(host.find('rect')[1].getAttribute('aria-label'), 'Count · B: 7');
+});

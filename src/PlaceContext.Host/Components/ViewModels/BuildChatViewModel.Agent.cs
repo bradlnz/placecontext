@@ -17,7 +17,8 @@ public sealed partial class BuildChatViewModel
     public IReadOnlyList<DashboardAgentProfile> ProjectAgents { get; private set; } = [];
     public IEnumerable<DashboardAgentProfile> DashboardAgents => AvailableAgents;
     public DashboardLayout Tiles => Dashboard.ForAgent(Conversation.AgentId);
-    public IEnumerable<string> DashboardTileKeys => DisplayedTiles.OrderedTiles().Where(key => key is not ("chat" or "chart"));
+    public IEnumerable<string> DashboardTileKeys => DisplayedTiles.OrderedTiles().Where(key =>
+		key is not ("chat" or "chart") && (HasSelectedModel || Tiles.TileAction(key) is null));
     public DashboardLayout DraftTiles => AgentDraft.ForAgent(Conversation.AgentId);
     public IEnumerable<DashboardAgentProfile> AvailableAgents => Dashboard.Agents.Concat(ProjectAgents);
     public DashboardSettings AgentDraft { get; private set; } = new();
@@ -322,13 +323,14 @@ public sealed partial class BuildChatViewModel
     }
 
     public bool IsChartPinned(ChartPreview chart) => Tiles.Charts.Any(c => c.Live == chart.Live && c.Sql == chart.Sql
-        && ChartSpec.TryParse(c.ChartJson) is { } spec && spec.Title == chart.Spec.Title && spec.Type == chart.Spec.Type);
+        && ChartSpec.TryParse(c.ChartJson) is { } spec && spec.Title == chart.Spec.Title);
 
     public async Task PinDashboardChartAsync(ChartPreview chart)
     {
-        if (Locked || AgentLoading || !chart.Live || IsChartPinned(chart)) return;
+        if (Locked || AgentLoading || !chart.Live || string.IsNullOrWhiteSpace(chart.Sql) || IsChartPinned(chart)
+			|| !await permissions.HasAsync(Permission.ProjectsView) || !await permissions.HasAsync(Permission.DataRead)) return;
         var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
-        saved.ForAgent(Conversation.AgentId).Charts.Add(new(chart.Spec.ToJson(), chart.Source) { Live = true, Sql = chart.Sql });
+        saved.ForAgent(Conversation.AgentId).Charts.Add(new(ChartDefinition(chart.Spec.Title ?? "Chart").ToJson(), "Tenant SQL") { Live = true, Sql = chart.Sql });
         await SaveDashboardAsync(saved);
         await RefreshDashboardChartsAsync();
     }

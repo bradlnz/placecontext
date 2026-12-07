@@ -43,6 +43,10 @@
                 { <button type="button" class="chat-toolbar-button" aria-label="Open original session" title="Open original session" disabled="@Vm.NavigationLocked" @onclick="() => Vm.OpenAsync(parentId)"><AppIcon Kind="history" /><span>Original session</span></button> }
                 @if (Vm.Conversation.Messages.Count > 0 && !Vm.WorkspaceVisible)
                 { <button type="button" class="chat-toolbar-button" aria-label="Open workspace" @onclick="Vm.OpenWorkspace"><AppIcon Kind="chain" /><span>Workspace</span></button> }
+				@if (!Vm.Loading && !Vm.ChatOpen && Vm.CanUseSqlCharts)
+				{
+					<button type="button" class="chat-toolbar-button dashboard-add-chart" title="Add SQL chart" aria-label="Add SQL chart" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving || Vm.Tiles.Charts.Count >= 8)" @onclick="Vm.NewDashboardChartAsync"><AppIcon Kind="plus" /><span>Add SQL chart</span></button>
+				}
                 <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
                 {
@@ -108,11 +112,11 @@
                                     }
                                     @if (chart is not null)
                                     {
-                                        <div class="dashboard-chart-heading"><h2>@title</h2>@if (Vm.HasSelectedModel) { <button class="chat-icon-button" aria-label="@(chart.Sql is null ? $"Use SQL for {title}" : $"Edit query for {title}")" title="@(chart.Sql is null ? "This chart uses built-in counts. Switch to a SQL query." : "Edit the saved SQL query")" disabled="@(Vm.Locked || Vm.AgentLoading)" @onclick="() => Vm.EditChartQueryAsync(chart)"><AppIcon Kind="edit" /></button> }<button class="chat-icon-button" aria-label="@($"Expand {title}")" disabled="@(chartResult?.Spec is null)" @onclick="() => Vm.OpenDashboardChart(chart)"><AppIcon Kind="external-link" /></button></div>
-                                        <small class="dashboard-chart-date">Live · refreshes every 10 seconds @if (chartResult?.UpdatedAt is { } updated) { <span>· Updated @Vm.Presentation.DateTime(updated)</span> }</small>
+                                        <div class="dashboard-chart-heading"><h2>@title</h2>@if (Vm.CanUseSqlCharts) { <button class="chat-icon-button" aria-label="@(chart.Sql is null ? $"Use SQL for {title}" : $"Edit query for {title}")" title="@(chart.Sql is null ? "This chart uses built-in counts. Switch to a SQL query." : "Edit the saved SQL query")" disabled="@(Vm.Locked || Vm.AgentLoading)" @onclick="() => Vm.EditChartQueryAsync(chart)"><AppIcon Kind="edit" /></button> }<button class="chat-icon-button" aria-label="@($"Expand {title}")" disabled="@(chartResult?.Spec is null)" @onclick="() => Vm.OpenDashboardChart(chart)"><AppIcon Kind="external-link" /></button></div>
+                                        <small class="dashboard-chart-date">Tenant SQL @if (chartResult?.UpdatedAt is { } updated) { <span>· Updated @Vm.Presentation.DateTime(updated)</span> }</small>
                                         <div class="dashboard-chart-content">
                                             @if (chartResult?.Error is { } chartError) { <p role="status">@chartError</p> }
-                                            else if (chartResult?.Spec is { } chartSpec) { <BuildChart Spec="chartSpec" Source="@chart.Source" /> }
+                                            else if (chartResult?.Spec is { } chartSpec) { <BuildChart Spec="chartSpec" Source="@chart.Source" Switchable="true" /> }
                                             else { <p role="status">@(chartResult is null ? "Loading current data…" : "No matching data.")</p> }
                                         </div>
                                     }
@@ -126,10 +130,7 @@
                                 </article>
                             }
                             </div>
-							@if (!Vm.HasSelectedModel && Vm.Conversation.ProjectId == ProjectId)
-							{
-								<DashboardJobMetricsPanel Metrics="Vm.JobMetrics" Unavailable="Vm.JobMetricsUnavailable" />
-							}
+
                         }
                     </div>
                 }
@@ -297,16 +298,16 @@
                 else if (Vm.PreviewChart is { } previewChart)
                 {
                     <div class="preview-content preview-chart">
-                        <button class="dcbtn" disabled="@(!Vm.HasSelectedModel || Vm.Locked || Vm.AgentLoading || !previewChart.Live || Vm.IsChartPinned(previewChart) || Vm.Tiles.Charts.Count >= 8)" @onclick="() => Vm.PinDashboardChartAsync(previewChart)">@(Vm.IsChartPinned(previewChart) ? "Pinned to dashboard" : "Pin to dashboard")</button>
+                        <button class="dcbtn" disabled="@(!Vm.CanUseSqlCharts || Vm.Locked || Vm.AgentLoading || !previewChart.Live || string.IsNullOrWhiteSpace(previewChart.Sql) || Vm.IsChartPinned(previewChart) || Vm.Tiles.Charts.Count >= 8)" @onclick="() => Vm.PinDashboardChartAsync(previewChart)">@(Vm.IsChartPinned(previewChart) ? "Pinned to dashboard" : "Pin to dashboard")</button>
                         @if (!previewChart.Live) { <p class="hint">Ask for a live chart to pin current data to your dashboard.</p> }
                         @if (Vm.Tiles.Charts.Count >= 8 && !Vm.IsChartPinned(previewChart)) { <p>The dashboard supports up to 8 pinned charts.</p> }
                         @if (Vm.ExpandedDashboardChartId is { } expanded && Vm.DashboardChartResults.GetValueOrDefault(expanded) is { } liveResult)
                         {
                             @if (liveResult.Error is { } liveError) { <p role="status">@liveError</p> }
-                            else if (liveResult.Spec is { } liveSpec) { <BuildChart Spec="liveSpec" Source="@previewChart.Source" /> }
+                            else if (liveResult.Spec is { } liveSpec) { <BuildChart Spec="liveSpec" Source="@previewChart.Source" Switchable="true" /> }
                             else { <p role="status">No matching data.</p> }
                         }
-                        else { <BuildChart Spec="previewChart.Spec" Source="@previewChart.Source" /> }
+                        else { <BuildChart Spec="previewChart.Spec" Source="@previewChart.Source" Switchable="@(previewChart.Sql is not null)" /> }
                     </div>
                 }
                 else if (Vm.PreviewItem is { } preview)
@@ -491,10 +492,11 @@
 {
     <div class="dcmodal-overlay" @onclick="Vm.CloseChartQuery">
         <section class="dcmodal chart-query-modal" role="dialog" aria-modal="true" aria-labelledby="chart-query-title" @onclick:stopPropagation="true">
-            <div class="dcmodal-head"><h3 id="chart-query-title">@(editingChart.Sql is null ? "Use a SQL query" : "Edit chart query")</h3></div>
+            <div class="dcmodal-head"><h3 id="chart-query-title">@(Vm.CreatingDashboardChart ? "Add SQL chart" : "Edit SQL chart")</h3></div>
             <div class="dcmodal-body">
-                <p>Use a read-only SELECT query. The first text column supplies labels; numeric columns supply values. Use relative dates for rolling time ranges.</p>
-                @if (editingChart.Sql is null) { <p>This chart uses built-in project run counts, so there is no saved SQL to populate. Enter a query to replace those counts with project data.</p> }
+				<label for="dashboard-chart-title">Chart title</label>
+				<input id="dashboard-chart-title" class="dcinput" maxlength="200" @bind="Vm.ChartTitleDraft" />
+				<p>Use a read-only SELECT on this project's tenant database. Return a label column and numeric values. For trends, return time buckets ordered by time.</p>
                 <div class="chart-query-editor"><WorkflowQueryEditor @ref="_chartQueryEditor" @key="editingChart.Id" Value="@Vm.ChartSqlDraft" Tables="@Vm.ChartQueryTables" Label="Chart SQL query" /></div>
                 @if (Vm.ChartQueryError is { } queryError) { <p role="alert">@queryError</p> }
             </div>

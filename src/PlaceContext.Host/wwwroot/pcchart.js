@@ -3,6 +3,8 @@ window.pcchart = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const LIGHT = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7', '#e34948', '#e87ba4', '#eb6834'];
   const DARK = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9', '#e66767', '#d55181', '#d95926'];
+  const SQL_LIGHT = ['#176d52', '#1d65ba', '#ae5914', '#a33142'];
+  const SQL_DARK = ['#65c7a2', '#75aaf3', '#e9ae65', '#ee8293'];
   const charts = new Map();
   const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
   let queued = false;
@@ -76,8 +78,8 @@ window.pcchart = (() => {
     });
   }
 
-  function cartesian(svg, spec, palette, width, bottom) {
-    const left = 64, right = width - 16, top = 16;
+  function cartesian(svg, spec, palette, width, bottom, dashboard) {
+    const left = dashboard ? 44 : 64, right = width - 16, top = 16;
     const values = spec.series.flatMap(series => series.values);
     const magnitude = values.reduce((max, value) => Math.max(max, Math.abs(value)), 0) || 1;
     const low = values.reduce((min, value) => Math.min(min, value / magnitude), 0);
@@ -99,18 +101,26 @@ window.pcchart = (() => {
       if (index % stride !== 0) {
         return;
       }
+      if (dashboard) svg.appendChild(node('line', { x1: x(index), x2: x(index), y1: top, y2: bottom, stroke: 'var(--border)' }));
       const text = label(svg, x(index), bottom + 20, shorten(name, 12), { 'text-anchor': 'middle' });
       text.appendChild(node('title', {}, name));
     });
     spec.series.forEach((series, seriesIndex) => {
       const color = palette[seriesIndex % palette.length];
       if (spec.type === 'line') {
+        const points = series.values.map((value, index) => `${x(index)},${y(value)}`).join(' ');
+        if (dashboard && spec.series.length === 1 && series.values.length > 1) {
+          svg.appendChild(node('polygon', {
+            points: `${x(0)},${zero} ${points} ${x(series.values.length - 1)},${zero}`, fill: color, 'fill-opacity': 0.12,
+          }));
+        }
         svg.appendChild(node('polyline', {
-          points: series.values.map((value, index) => `${x(index)},${y(value)}`).join(' '),
+          points,
           fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round',
         }));
         series.values.forEach((value, index) => mark(svg, 'circle',
-          { cx: x(index), cy: y(value), r: 3, fill: color }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
+          { cx: x(index), cy: y(value), r: dashboard ? 4 : 3, fill: color,
+            ...(dashboard ? { stroke: 'var(--card-2)', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
         return;
       }
       const barWidth = Math.min(36, slot * 0.75 / spec.series.length);
@@ -173,13 +183,13 @@ window.pcchart = (() => {
     }
     if (spec?.labels.length && spec.series.length) {
       svg.appendChild(node('desc', {}, spec.series.map(series => `${series.name}: ${series.values.map((value, index) => `${spec.labels[index]} ${number(value)}`).join('; ')}`).join('. ')));
-      const palette = theme === 'dark' ? DARK : LIGHT;
+      const palette = state.dashboard ? (theme === 'dark' ? SQL_DARK : SQL_LIGHT) : (theme === 'dark' ? DARK : LIGHT);
       const bottom = height - legendHeight - 32;
       if (spec.type === 'pie') {
         pie(svg, spec, palette, width, bottom);
       }
       if (spec.type !== 'pie') {
-        cartesian(svg, spec, palette, width, bottom);
+        cartesian(svg, spec, palette, width, bottom, state.dashboard);
       }
       legend(svg, names, palette, width, height - legendHeight + 12);
     }
@@ -249,16 +259,17 @@ window.pcchart = (() => {
     childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'data-theme', 'data-pc-theme'],
   });
 
-  function set(id, raw) {
+  function set(id, raw, dashboard = false) {
     const state = charts.get(id) || {};
     state.spec = parse(raw);
+    state.dashboard = dashboard;
     state.dirty = true;
     charts.set(id, state);
   }
 
   return {
-    render(id, raw) {
-      set(id, raw);
+    render(id, raw, dashboard) {
+      set(id, raw, dashboard);
       reconcileMounts();
     },
     renderAll(entries) {
