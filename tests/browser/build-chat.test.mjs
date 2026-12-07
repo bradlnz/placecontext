@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, mountDashboardChartPaging, dashboardPositions } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
+import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, mountDashboardChartPaging, dashboardPositions, dashboardAutoRows } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
 
 test('tile handles preview grid sizes, save on release, cancel safely, and support keyboard resizing', async () => {
     const handlers = new Map(), calls = [], classes = new Set();
@@ -208,4 +208,32 @@ test('dashboard scrolling observes only the current page and disconnects on unmo
 		delete globalThis.IntersectionObserver;
 	}
 	assert.equal(observers[1].disconnected, true);
+});
+
+
+test('auto chart layout fills every row while preserving DOM order across widths and pages', () => {
+	const items = [
+		{ key:'stat1', width:1, height:1 }, { key:'stat2', width:1, height:1 }, { key:'gauge', width:1, height:1 },
+		{ key:'heatmap', width:2, height:2, rowStart:true, column:5, row:16 }, { key:'bars', width:2, height:2 }, { key:'pie', width:2, height:2 },
+		{ key:'stat3', width:1, height:1 }, { key:'line', width:2, height:2 },
+	];
+	for (const loaded of [items.slice(0, 5), items]) {
+		for (const columns of [1, 2, 3, 4, 5, 6]) {
+			const layout = [...dashboardAutoRows(loaded, columns)];
+			assert.deepEqual(layout.map(([key]) => key), loaded.map(({ key }) => key));
+			const occupied = new Set();
+			for (const [,cell] of layout) {
+				assert.ok(cell.column + cell.width - 1 <= columns);
+				for (let row = cell.row; row < cell.row + cell.height; row++) {
+					for (let col = cell.column; col < cell.column + cell.width; col++) {
+						const coordinate = `${row}:${col}`;
+						assert.ok(!occupied.has(coordinate));
+						occupied.add(coordinate);
+					}
+				}
+			}
+			const lastRow = Math.max(...layout.map(([,cell]) => cell.row + cell.height - 1));
+			assert.equal(occupied.size, lastRow * columns, `No gaps with ${columns} columns`);
+		}
+	}
 });

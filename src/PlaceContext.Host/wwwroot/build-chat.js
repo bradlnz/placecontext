@@ -144,6 +144,36 @@ export function dashboardPositions(items, columns, moving = null) {
   return result;
 }
 
+// Keep visual rows in the same order as the keyboard order. Spare tracks go to
+// wide charts first; compact cards fill any otherwise empty tracks on their row.
+export function dashboardAutoRows(items, columns) {
+	const result = new Map();
+	let row = 1, used = 0, group = [];
+	const flush = () => {
+		if (!group.length) return;
+		const preferred = group.filter(item => item.width > 1);
+		const stretch = preferred.length ? preferred : group;
+		for (let i = 0; i < columns - used; i++) stretch[i % stretch.length].width++;
+		const height = Math.max(...group.map(item => item.height));
+		let column = 1;
+		for (const item of group) {
+			result.set(item.key, { column, row, width: item.width, height });
+			column += item.width;
+		}
+		row += height;
+		group = [];
+		used = 0;
+	};
+	for (const item of items) {
+		const width = Math.min(item.width, columns);
+		if (item.rowStart || used + width > columns) flush();
+		group.push({ ...item, width });
+		used += width;
+	}
+	flush();
+	return result;
+}
+
 export function mountDashboardMove(root, receiver) {
   if (!root || !receiver) return () => {};
   let drag = null, saving = false, frame = 0;
@@ -160,16 +190,23 @@ export function mountDashboardMove(root, receiver) {
   };
   const arrange = (grid, moving = null) => {
     const tiles = [...grid.querySelectorAll('.dashboard-tile')];
-    const cells = dashboardPositions(tiles.map(tile => ({ key: tile.dataset.tile,
-      column: Number(tile.dataset.tileColumn), row: Number(tile.dataset.tileRow), rowStart: tile.classList.contains('tile-row-start'),
-      width: ['wide', 'large'].includes(tile.dataset.tileSize) ? 2 : 1,
-      height: ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1 })), metrics(grid).columns, moving);
-    for (const tile of tiles) {
-      const cell = cells.get(tile.dataset.tile);
-      tile.style.gridColumnStart = cell.column;
-      tile.style.gridRowStart = cell.row;
-    }
-    return cells;
+	const items = tiles.map(tile => ({ key: tile.dataset.tile,
+		column: Number(tile.dataset.tileColumn), row: Number(tile.dataset.tileRow), rowStart: tile.classList.contains('tile-row-start'),
+		width: ['wide', 'large'].includes(tile.dataset.tileSize) ? 2 : 1,
+		height: ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1 }));
+	const { columns } = metrics(grid);
+	// Saved cells guide active drag previews; resting rows are always packed so
+	// a saved desktop position cannot leave gaps on narrower screens.
+	const auto = !moving;
+	const cells = auto ? dashboardAutoRows(items, columns) : dashboardPositions(items, columns, moving);
+	for (const tile of tiles) {
+		const cell = cells.get(tile.dataset.tile);
+		tile.style.gridColumnStart = cell.column;
+		tile.style.gridRowStart = cell.row;
+		tile.style.gridColumnEnd = auto ? `span ${cell.width}` : '';
+		tile.style.gridRowEnd = auto ? `span ${cell.height}` : '';
+	}
+	return cells;
   };
   const refresh = () => { if (!drag && !saving) root.querySelectorAll('.dashboard-actions').forEach(grid => arrange(grid)); };
   const observer = new MutationObserver(refresh);
@@ -342,7 +379,8 @@ export function mountDashboardResize(root, receiver) {
     const stepY = parseFloat(grid.gridAutoRows) + gapY;
     const columns = grid.gridTemplateColumns.trim().split(/\s+/).length;
     const column = Math.round((bounds.left - tile.parentElement.getBoundingClientRect().left) / stepX);
-    const width = Math.round((bounds.width + gapX) / stepX), height = Math.round((bounds.height + gapY) / stepY);
+    const width = Math.max(1, Math.min(columns - column, ['wide', 'large'].includes(tile.dataset.tileSize) ? 2 : 1));
+    const height = ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1;
     return { handle, tile, bounds, gapX, gapY, stepX, stepY, columns,
       maxWidth: Math.max(1, Math.min(2, columns - column)), width, height, initialWidth: width, initialHeight: height };
   };
@@ -397,7 +435,8 @@ export function mountDashboardResize(root, receiver) {
       if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
       drag.active = true;
       root.classList.add('dashboard-resizing');
-      preview(drag, drag.bounds.width + event.clientX - drag.x, drag.bounds.height + event.clientY - drag.y);
+      preview(drag, drag.initialWidth * drag.stepX - drag.gapX + event.clientX - drag.x,
+        drag.initialHeight * drag.stepY - drag.gapY + event.clientY - drag.y);
     },
     pointerup(event) { if (event.pointerId === drag?.pointer) stop(true); },
     pointercancel(event) { if (event.pointerId === drag?.pointer) stop(false); },
@@ -410,7 +449,8 @@ export function mountDashboardResize(root, receiver) {
       if (!handle || handle.disabled || !delta || drag || saving || root.classList.contains('dashboard-dragging')) return;
       event.preventDefault();
       const state = shape(handle);
-      preview(state, state.bounds.width + delta[0] * state.stepX, state.bounds.height + delta[1] * state.stepY);
+      preview(state, (state.initialWidth + delta[0]) * state.stepX - state.gapX,
+        (state.initialHeight + delta[1]) * state.stepY - state.gapY);
       void save(state);
     },
   };
