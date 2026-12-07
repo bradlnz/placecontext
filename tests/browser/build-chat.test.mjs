@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, mountDashboardChartPaging, dashboardPositions, dashboardAutoRows } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
+import { supportsSpeech, startSpeech, stopSpeech, mountChat, unmountChat, mountWorkspaceResize, mountDashboardResize, mountDashboardChartPaging, dashboardPositions, dashboardAutoRows, dashboardTileWidth } from '../../src/PlaceContext.Host/wwwroot/build-chat.js';
 
 test('tile handles preview grid sizes, save on release, cancel safely, and support keyboard resizing', async () => {
     const handlers = new Map(), calls = [], classes = new Set();
@@ -17,7 +17,7 @@ test('tile handles preview grid sizes, save on release, cancel safely, and suppo
     const root = { addEventListener: (name, handler) => handlers.set(name, handler), removeEventListener: name => handlers.delete(name),
         querySelector: () => null,
         classList: { contains: name => classes.has(name), add: name => classes.add(name), remove: name => classes.delete(name) } };
-    globalThis.getComputedStyle = () => ({ columnGap: '16px', rowGap: '16px', gridTemplateColumns: '210px 210px 210px', gridAutoRows: '210px' });
+    globalThis.getComputedStyle = () => ({ columnGap: '16px', rowGap: '16px', gridTemplateColumns: '210px 210px 210px 210px', gridAutoRows: '210px' });
     const unmount = mountDashboardResize(root, { invokeMethodAsync: (...args) => { calls.push(args); return Promise.resolve(); } });
     const send = (name, values = {}) => handlers.get(name)?.({ target: handle, pointerId: 1, button: 0, clientX: 200, clientY: 200, preventDefault() {}, ...values });
     send('pointerdown');
@@ -151,6 +151,39 @@ test('a Build blade mounts and unmounts without taking over the page composer', 
     unmountChat('0');
 });
 
+test('dashboard layout and paging mount and clean up without a chat composer', () => {
+	const root = new EventTarget();
+	const scroller = {};
+	const button = { dataset: { dashboardPage: '1:15' }, closest: () => scroller };
+	const events = [];
+	Object.assign(root, {
+		querySelector: selector => selector === '.dashboard-chart-load-more[data-dashboard-page]' ? button : null,
+		querySelectorAll: () => [], classList: { contains: () => false },
+	});
+	const original = Object.fromEntries(['document', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver']
+		.map(key => [key, globalThis[key]]));
+	globalThis.document = { getElementById: () => root };
+	globalThis.MutationObserver = class { observe() {} disconnect() {} };
+	globalThis.ResizeObserver = class {
+		observe(element) { events.push(['layout', element]); }
+		disconnect() { events.push(['layout done']); }
+	};
+	globalThis.IntersectionObserver = class {
+		constructor(_, options) { assert.equal(options.root, scroller); }
+		observe(element) { events.push(['paging', element]); }
+		disconnect() { events.push(['paging done']); }
+	};
+	try {
+		mountChat('dashboard', { invokeMethodAsync: () => Promise.resolve() });
+		assert.deepEqual(events, [['layout', root], ['paging', button]]);
+		unmountChat('dashboard');
+		assert.deepEqual(events.slice(2), [['paging done'], ['layout done']]);
+	} finally {
+		unmountChat('dashboard');
+		Object.assign(globalThis, original);
+	}
+});
+
 test('dashboard cells stack beside a tall tile and resolve collisions without overlap', () => {
     const items = [
         { key: 'tall', width: 1, height: 2 },
@@ -211,18 +244,41 @@ test('dashboard scrolling observes only the current page and disconnects on unmo
 });
 
 
-test('auto chart layout fills every row while preserving DOM order across widths and pages', () => {
-	const items = [
-		{ key:'stat1', width:1, height:1 }, { key:'stat2', width:1, height:1 }, { key:'gauge', width:1, height:1 },
-		{ key:'heatmap', width:2, height:2, rowStart:true, column:5, row:16 }, { key:'bars', width:2, height:2 }, { key:'pie', width:2, height:2 },
-		{ key:'stat3', width:1, height:1 }, { key:'line', width:2, height:2 },
+test('dashboard keeps large charts at half width and compact charts at a quarter on desktop', () => {
+	const make = (key, size, chartSize, height = 1) => ({ key, size, chartSize, height });
+	const charts = [
+		make('chat', 'square'), make('workflow', 'square'),
+		make('bars', 'square', 'large', 2), make('pie', 'wide', 'large'),
+		make('count', 'large', 'compact'), make('status', 'wide', 'compact'),
+		make('gauge', 'square', 'compact'), make('bar-gauge', 'square', 'compact'),
+		make('line', 'wide', 'large')
 	];
-	for (const loaded of [items.slice(0, 5), items]) {
-		for (const columns of [1, 2, 3, 4, 5, 6]) {
-			const layout = [...dashboardAutoRows(loaded, columns)];
-			assert.deepEqual(layout.map(([key]) => key), loaded.map(({ key }) => key));
+	const desktop = dashboardAutoRows(charts.map(chart => ({
+		...chart, width: dashboardTileWidth(chart.size, chart.chartSize, 4)
+	})), 4);
+	assert.deepEqual([...desktop.values()].map(({ column, row, width }) => [column, row, width]), [
+		[1, 1, 1], [2, 1, 1], [1, 2, 2], [3, 2, 2], [1, 4, 1], [2, 4, 1], [3, 4, 1], [4, 4, 1], [1, 5, 2]
+	]);
+	assert.equal(desktop.get('pie').height, 1);
+});
+
+test('dashboard safely reflows without stretching partial rows on small screens or after paging', () => {
+	const all = [
+		{ key: 'bars', chartSize: 'large', height: 2 },
+		{ key: 'count', chartSize: 'compact', height: 1 },
+		{ key: 'pie', chartSize: 'large', height: 1, rowStart: true },
+		{ key: 'gauge', chartSize: 'compact', height: 1 },
+		{ key: 'status', chartSize: 'compact', height: 1 }
+	];
+	for (const columns of [1, 2, 4]) {
+		for (const page of [all.slice(0, 3), all]) {
+			const items = page.map(item => ({ ...item, width: dashboardTileWidth('square', item.chartSize, columns) }));
+			const cells = [...dashboardAutoRows(items, columns)];
+			assert.deepEqual(cells.map(([key]) => key), page.map(({ key }) => key));
 			const occupied = new Set();
-			for (const [,cell] of layout) {
+			for (const [i, [, cell]] of cells.entries()) {
+				assert.equal(cell.width, items[i].width);
+				assert.equal(cell.height, items[i].height);
 				assert.ok(cell.column + cell.width - 1 <= columns);
 				for (let row = cell.row; row < cell.row + cell.height; row++) {
 					for (let col = cell.column; col < cell.column + cell.width; col++) {
@@ -232,8 +288,6 @@ test('auto chart layout fills every row while preserving DOM order across widths
 					}
 				}
 			}
-			const lastRow = Math.max(...layout.map(([,cell]) => cell.row + cell.height - 1));
-			assert.equal(occupied.size, lastRow * columns, `No gaps with ${columns} columns`);
 		}
 	}
 });

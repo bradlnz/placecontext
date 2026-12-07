@@ -144,20 +144,21 @@ export function dashboardPositions(items, columns, moving = null) {
   return result;
 }
 
-// Keep visual rows in the same order as the keyboard order. Spare tracks go to
-// wide charts first; compact cards fill any otherwise empty tracks on their row.
+// Keep visual and keyboard order aligned without stretching a lone chart.
+export function dashboardTileWidth(size, chartSize, columns) {
+	if (chartSize === 'compact') return 1;
+	return chartSize === 'large' || size === 'wide' || size === 'large'
+		? Math.max(1, Math.floor(columns / 2)) : 1;
+}
 export function dashboardAutoRows(items, columns) {
 	const result = new Map();
 	let row = 1, used = 0, group = [];
 	const flush = () => {
 		if (!group.length) return;
-		const preferred = group.filter(item => item.width > 1);
-		const stretch = preferred.length ? preferred : group;
-		for (let i = 0; i < columns - used; i++) stretch[i % stretch.length].width++;
 		const height = Math.max(...group.map(item => item.height));
 		let column = 1;
 		for (const item of group) {
-			result.set(item.key, { column, row, width: item.width, height });
+			result.set(item.key, { column, row, width: item.width, height: item.height });
 			column += item.width;
 		}
 		row += height;
@@ -166,7 +167,7 @@ export function dashboardAutoRows(items, columns) {
 	};
 	for (const item of items) {
 		const width = Math.min(item.width, columns);
-		if (item.rowStart || used + width > columns) flush();
+		if (item.rowStart || used + width > columns || (used && group[0].chartSize !== item.chartSize)) flush();
 		group.push({ ...item, width });
 		used += width;
 	}
@@ -185,32 +186,34 @@ export function mountDashboardMove(root, receiver) {
   const metrics = grid => {
     const style = getComputedStyle(grid), gap = parseFloat(style.columnGap) || 0;
     // Saved desktop positions can create implicit columns after the panel narrows.
-    const columns = Math.max(1, Math.floor((grid.clientWidth + gap) / (parseFloat(style.getPropertyValue('--tile-min')) + gap)));
+    const columns = Number(style.getPropertyValue('--tile-columns')) || 1;
     return { columns, stepX: (grid.clientWidth + gap) / columns, stepY: parseFloat(style.gridAutoRows) + (parseFloat(style.rowGap) || 0) };
   };
   const arrange = (grid, moving = null) => {
     const tiles = [...grid.querySelectorAll('.dashboard-tile')];
+	const { columns } = metrics(grid);
 	const items = tiles.map(tile => ({ key: tile.dataset.tile,
 		column: Number(tile.dataset.tileColumn), row: Number(tile.dataset.tileRow), rowStart: tile.classList.contains('tile-row-start'),
-		width: ['wide', 'large'].includes(tile.dataset.tileSize) ? 2 : 1,
-		height: ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1 }));
-	const { columns } = metrics(grid);
-	// Saved cells guide active drag previews; resting rows are always packed so
-	// a saved desktop position cannot leave gaps on narrower screens.
+		chartSize: tile.dataset.chartSize,
+		width: dashboardTileWidth(tile.dataset.tileSize, tile.dataset.chartSize, columns),
+		height: tile.dataset.chartSize !== 'compact' && ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1 }));
+	// Saved cells guide active drag previews. At rest, action cards and each
+	// chart size start a fresh band so they never displace each other.
 	const auto = !moving;
 	const cells = auto ? dashboardAutoRows(items, columns) : dashboardPositions(items, columns, moving);
-	for (const tile of tiles) {
+	for (const [index, tile] of tiles.entries()) {
 		const cell = cells.get(tile.dataset.tile);
 		tile.style.gridColumnStart = cell.column;
 		tile.style.gridRowStart = cell.row;
-		tile.style.gridColumnEnd = auto ? `span ${cell.width}` : '';
-		tile.style.gridRowEnd = auto ? `span ${cell.height}` : '';
+		const item = items[index];
+		tile.style.gridColumnEnd = `span ${cell.width ?? item.width}`;
+		tile.style.gridRowEnd = `span ${cell.height ?? item.height}`;
 	}
 	return cells;
   };
   const refresh = () => { if (!drag && !saving) root.querySelectorAll('.dashboard-actions').forEach(grid => arrange(grid)); };
   const observer = new MutationObserver(refresh);
-  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tile-size', 'data-tile-column', 'data-tile-row'] });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tile-size', 'data-tile-column', 'data-tile-row', 'data-chart-size'] });
   const resizeObserver = new ResizeObserver(refresh);
   resizeObserver.observe(root.querySelector('.chat-content') || root);
   refresh();
@@ -262,7 +265,7 @@ export function mountDashboardMove(root, receiver) {
     if (!state.valid) return;
     const rect = state.grid.getBoundingClientRect();
     const { columns, stepX, stepY } = metrics(state.grid);
-    const width = ['wide', 'large'].includes(state.tile.dataset.tileSize) ? Math.min(2, columns) : 1;
+    const width = dashboardTileWidth(state.tile.dataset.tileSize, state.tile.dataset.chartSize, columns);
     state.cell = { key: state.tile.dataset.tile,
       column: Math.max(1, Math.min(columns - width + 1, Math.round((state.x - state.grabX - rect.left) / stepX) + 1)),
       row: Math.max(1, Math.min(maxRow(state.grid), Math.round((state.y - state.grabY - rect.top) / stepY) + 1)) };
@@ -340,7 +343,7 @@ export function mountDashboardMove(root, receiver) {
       if (delta) {
         event.preventDefault();
         const { columns } = metrics(tile.parentElement);
-        const width = ['wide', 'large'].includes(tile.dataset.tileSize) ? Math.min(2, columns) : 1;
+        const width = dashboardTileWidth(tile.dataset.tileSize, tile.dataset.chartSize, columns);
         const cell = { column: Math.max(1, Math.min(columns - width + 1, original.column + delta[0])), row: Math.max(1, Math.min(maxRow(tile.parentElement), original.row + delta[1])) };
         if (cell.column !== original.column || cell.row !== original.row) {
           const previewCells = arrange(tile.parentElement, { ...cell, key: tile.dataset.tile });
@@ -379,10 +382,10 @@ export function mountDashboardResize(root, receiver) {
     const stepY = parseFloat(grid.gridAutoRows) + gapY;
     const columns = grid.gridTemplateColumns.trim().split(/\s+/).length;
     const column = Math.round((bounds.left - tile.parentElement.getBoundingClientRect().left) / stepX);
-    const width = Math.max(1, Math.min(columns - column, ['wide', 'large'].includes(tile.dataset.tileSize) ? 2 : 1));
+    const width = Math.max(1, Math.min(columns - column, dashboardTileWidth(tile.dataset.tileSize, null, columns)));
     const height = ['tall', 'large'].includes(tile.dataset.tileSize) ? 2 : 1;
     return { handle, tile, bounds, gapX, gapY, stepX, stepY, columns,
-      maxWidth: Math.max(1, Math.min(2, columns - column)), width, height, initialWidth: width, initialHeight: height };
+      maxWidth: Math.max(1, Math.min(dashboardTileWidth('wide', null, columns), columns - column)), width, height, initialWidth: width, initialHeight: height };
   };
   const preview = (state, width, height) => {
     const pixelsX = Math.max(state.stepX - state.gapX, Math.min(state.maxWidth * state.stepX - state.gapX, width));
@@ -402,7 +405,7 @@ export function mountDashboardResize(root, receiver) {
   };
   const save = async state => {
     if (state.width === state.initialWidth && state.height === state.initialHeight) { clear(state); return; }
-    const wide = state.columns === 1 ? ['wide', 'large'].includes(state.tile.dataset.tileSize) : state.width === 2;
+    const wide = state.columns < 4 ? ['wide', 'large'].includes(state.tile.dataset.tileSize) : state.width === 2;
     const size = wide ? (state.height === 2 ? 'large' : 'wide') : (state.height === 2 ? 'tall' : 'square');
     saving = true;
     announce('Saving tile size…');
@@ -502,13 +505,22 @@ export function mountChat(viewId, receiver) {
   const root = viewId ? document.getElementById(viewId) : document;
   const messages = root?.querySelector('.chat-messages');
   const input = root?.querySelector('.chat-input');
-  if (!messages || !input) {
-    return;
-  }
+  if (!root) return;
   const unmountResize = mountWorkspaceResize(root);
   const unmountDashboardMove = mountDashboardMove(root, receiver);
   const unmountDashboardResize = mountDashboardResize(root, receiver);
   const unmountDashboardChartPaging = mountDashboardChartPaging(root, receiver);
+  const cleanupDashboard = () => {
+    unmountResize();
+    unmountDashboardResize();
+    unmountDashboardChartPaging();
+    unmountDashboardMove();
+  };
+  // The dashboard works without a configured model or the chat composer.
+  if (!messages || !input) {
+    chats.set(viewId, cleanupDashboard);
+    return;
+  }
   let following = true;
   const onScroll = () => {
     following = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
@@ -537,10 +549,7 @@ export function mountChat(viewId, receiver) {
   messages.addEventListener('scroll', onScroll);
   input.addEventListener('keydown', onKey);
   chats.set(viewId, () => {
-    unmountResize();
-    unmountDashboardResize();
-    unmountDashboardChartPaging();
-    unmountDashboardMove();
+    cleanupDashboard();
     observer.disconnect();
     messages.removeEventListener('scroll', onScroll);
     input.removeEventListener('keydown', onKey);

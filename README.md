@@ -64,15 +64,14 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 
 [![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
 
-**From a queue to a dashboard.** A .NET workflow receives synthetic orders,
-maps them to a project table, and applies queryable labels. The dashboard shows
+**From a queue to a dashboard.** A live terminal request sends synthetic orders
+to a .NET workflow. It maps and labels the records, then the dashboard shows
 which orders need review. A demo adapter publishes an explicit entity event to
 a second queue, where a .NET worker generates a PDF receipt.
 
 ![C# workflow code, a queue POST, mapped orders with labels, dashboard charts, and the resulting PDF receipt](docs/images/dotnet-queue-data-tour.gif)
 
-[.NET example and SQL](sdks/examples/dotnet-queued-orders.md) ·
-[Dashboard chart picker tour](docs/images/dashboard-chart-tour.gif)
+[.NET example and SQL](sdks/examples/dotnet-queued-orders.md)
 
 See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
 [data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.

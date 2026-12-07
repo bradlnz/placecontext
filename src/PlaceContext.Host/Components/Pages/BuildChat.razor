@@ -100,9 +100,11 @@
                                 var chart = Vm.DisplayedTiles.Charts.FirstOrDefault(c => c.Id.ToString() == key);
                                 var chartResult = chart is null ? null : Vm.DashboardChartResults.GetValueOrDefault(chart.Id);
                                 var quickAction = key is "chat" or "workflow";
-                                var title = action?.Title ?? (chart is null ? null : PlaceContext.Application.Features.ChartSpec.TryParse(chart.ChartJson)?.Title) ?? (key == "workflow" ? "Run a workflow" : key == "chat" ? DashboardLayout.StartChatTitle : key == "chart" ? "Add chart" : "Chart");
+								var chartDefinition = chart is null ? null : PlaceContext.Application.Features.ChartSpec.TryParse(chart.ChartJson);
+								var chartSize = chart is null ? null : chartDefinition?.Type is "number" or "gauge" or "bar-gauge" or "status" ? "compact" : "large";
+                                var title = action?.Title ?? chartDefinition?.Title ?? (key == "workflow" ? "Run a workflow" : key == "chat" ? DashboardLayout.StartChatTitle : key == "chart" ? "Add chart" : "Chart");
                                 var layoutDisabled = !Vm.HasSelectedModel || Vm.Locked || Vm.AgentLoading || Vm.AgentOpen;
-                                <article class="dashboard-tile tile-@Vm.DisplayedTiles.TileSize(key) @(Vm.DisplayedTiles.TileRowStarts.Contains(key) ? "tile-row-start" : "") @(chart is not null ? "dashboard-chart" : quickAction ? "dashboard-quick-action" : "")" @key="key" data-tile="@key" data-tile-size="@Vm.DisplayedTiles.TileSize(key)" data-tile-column="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Column" data-tile-row="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Row"
+                                <article class="dashboard-tile tile-@Vm.DisplayedTiles.TileSize(key) @(Vm.DisplayedTiles.TileRowStarts.Contains(key) ? "tile-row-start" : "") @(chart is not null ? "dashboard-chart" : quickAction ? "dashboard-quick-action" : "")" @key="key" data-tile="@key" data-chart-size="@chartSize" data-tile-size="@Vm.DisplayedTiles.TileSize(key)" data-tile-column="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Column" data-tile-row="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Row"
                                          data-move-enabled="@(!layoutDisabled ? "true" : "false")">
                                     @if (Vm.HasSelectedModel)
                                     {
@@ -112,7 +114,10 @@
                                             { <button type="button" class="chat-icon-button" disabled="@layoutDisabled" aria-label="@($"Edit {title}")" title="Edit tile" @onclick="() => Vm.EditDashboardTile(key)"><AppIcon Kind="edit" /></button> }
                                             <button type="button" class="chat-icon-button" disabled="@layoutDisabled" aria-label="@($"Remove {title} from dashboard")" title="Remove tile" @onclick="() => Vm.RemoveDashboardTileAsync(key)"><AppIcon Kind="trash" /></button>
                                         </div>
-                                    <button type="button" class="dashboard-resize" aria-label="@($"Resize {title}")" aria-description="@($"Current size: {Vm.DisplayedTiles.TileSize(key)}. Drag to resize or use the arrow keys.")" title="Drag to resize · arrow keys also work" disabled="@layoutDisabled"><span aria-hidden="true">↘</span></button>
+										@if (chart is null)
+										{
+											<button type="button" class="dashboard-resize" aria-label="@($"Resize {title}")" aria-description="@($"Current size: {Vm.DisplayedTiles.TileSize(key)}. Drag to resize or use the arrow keys.")" title="Drag to resize · arrow keys also work" disabled="@layoutDisabled"><span aria-hidden="true">↘</span></button>
+										}
                                     }
                                     @if (chart is not null)
                                     {
