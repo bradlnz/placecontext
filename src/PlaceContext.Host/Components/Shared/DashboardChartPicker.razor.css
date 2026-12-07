@@ -1,5 +1,6 @@
 .chart-picker {
-	width:min(560px, calc(100vw - 28px)); max-width:none; max-height:calc(100dvh - 28px);
+	--font-sans:var(--font-workspace); font-family:var(--font-sans);
+	width:min(720px, calc(100vw - 28px)); max-width:none; max-height:calc(100dvh - 28px);
 	padding:0; border:1px solid var(--border-2); border-radius:12px;
 	background:var(--panel); color:var(--text); box-shadow:0 24px 80px rgba(0,0,0,.42);
 	box-sizing:border-box;
@@ -20,16 +21,24 @@
 .picker-field { display:grid; gap:6px; font-size:13px; font-weight:550; }
 .picker-field .dcinput { min-width:0; width:100%; min-height:38px; box-sizing:border-box; }
 .picker-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.picker-example-label { margin-bottom:-8px; color:var(--text-2); font-size:12px; }
 .picker-option {
-	display:flex; align-items:center; gap:8px; min-width:0; min-height:42px;
-	padding:7px 10px; border:1px solid var(--border); border-radius:7px;
-	background:var(--card); color:var(--text-2); font:inherit; font-size:13px; text-align:left; cursor:pointer;
+	position:relative; display:flex; flex-direction:column; gap:6px; min-width:0;
+	padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--dashboard-card-surface);
 }
-.picker-option[aria-pressed="true"] { border-color:var(--brand-2); color:var(--text); background:var(--brand-bg); }
-.picker-option:focus-visible,.picker-close:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.picker-option button {
+	display:block; min-height:23px; padding:0 3px;
+	border:0; background:transparent; color:var(--text); font:inherit; font-size:13px; text-align:left; cursor:pointer;
+}
+.picker-option button::after { content:""; position:absolute; inset:0; border-radius:inherit; }
+.picker-option:has(button[aria-pressed="true"]) { border-color:var(--brand-2); outline:1px solid var(--brand-2); }
+.picker-option:has(button:focus-visible),.picker-close:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.picker-option button:focus-visible { outline:0; }
+.picker-preview { pointer-events:none; }
+.picker-extra-preview ::deep .chart-example .chart-plot { height:150px; }
 .picker-hint { margin:0; }
 .picker-actions { justify-content:flex-end; flex-wrap:wrap; border-bottom:0; border-top:1px solid var(--border); }
 .picker-actions .dcbtn { min-height:36px; }
-@media (max-width:380px) {
+@media (max-width:510px) {
 	.picker-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }

@@ -49,8 +49,8 @@ or change your live-refresh preference.
 
 ## Dashboard counts and charts
 
-Choose **Dashboard → Add chart**. Describe what the chart should display and pick a
-visualization. Choose **Continue to SQL** to enter a read-only query against this
+Choose **Dashboard → Add chart**. The previews use the same renderer as saved charts,
+with sample data. Describe what the chart should display and pick a visualization. Choose **Continue to SQL** to enter a read-only query against this
 project; the description becomes the starting title. If a model is connected,
 **Draft with assistant** puts an unsent request into the composer instead. The chosen visualization is saved with
 the query. The view menu on the tile switches to other compatible views without rerunning

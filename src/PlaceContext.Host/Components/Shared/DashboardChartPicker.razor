@@ -1,3 +1,4 @@
+@using PlaceContext.Host.Components.Models
 @inject IJSRuntime Js
 
 <dialog class="chart-picker" @ref="_dialog" aria-labelledby="@(_id + "-title")">
@@ -16,15 +17,22 @@
 			<input id="@(_id + "-description")" class="dcinput" placeholder="e.g. Failed jobs by hour" maxlength="200"
 				   @bind="_description" @bind:event="oninput" autofocus />
 		</div>
-		<div class="picker-options" role="group" aria-label="Popular chart types">
-			@foreach (var option in PopularOptions)
-			{
-				<button type="button" class="picker-option" aria-pressed="@(_chartType == option.Type ? "true" : "false")"
-						@onclick="() => _chartType = option.Type">
-					<AppIcon Kind="@option.Icon" /><span>@option.Label</span>
-				</button>
-			}
-		</div>
+		@if (_showExamples)
+		{
+			<div class="picker-example-label">Chart previews · sample data</div>
+			<div class="picker-options" role="group" aria-label="Popular chart types">
+				@foreach (var option in PopularOptions)
+				{
+					<div class="picker-option" @key="option.Type">
+						<button type="button" aria-pressed="@(_chartType == option.Type ? "true" : "false")"
+								@onclick="() => _chartType = option.Type">@option.Label</button>
+						<div class="picker-preview" aria-hidden="true" inert>
+							<BuildChart Spec="@DashboardChartExamples.For(option.Type)" Source="" PreviewOnly="true" />
+						</div>
+					</div>
+				}
+			</div>
+		}
 		<div class="picker-field">
 			<label for="@(_id + "-type")">Chart type</label>
 			<select id="@(_id + "-type")" class="dcinput" @bind="_chartType">
@@ -34,6 +42,12 @@
 				}
 			</select>
 		</div>
+		@if (_showExamples && PopularOptions.All(option => option.Type != _chartType))
+		{
+			<div class="picker-option picker-extra-preview" aria-hidden="true" inert>
+				<BuildChart @key="_chartType" Spec="@DashboardChartExamples.For(_chartType)" Source="" PreviewOnly="true" />
+			</div>
+		}
 		<p class="picker-hint">@(CanDraft
 			? "Write a read-only query, or draft a request to review and send to the assistant."
 			: "Enter a read-only SQL query in the next step. No model is needed.")</p>
@@ -53,18 +67,15 @@
 	[Parameter, EditorRequired] public EventCallback<(string Description, string ChartType)> ContinueToSql { get; set; }
 	[Parameter, EditorRequired] public EventCallback<(string Description, string ChartType)> DraftWithAssistant { get; set; }
 
-	private static readonly (string Type, string Icon, string Label)[] PopularOptions =
+	private static readonly (string Type, string Label)[] PopularOptions =
 	[
-		("line", "chart.line", "Line"),
-		("bar", "data.analytics", "Bars"),
-		("pie", "chart.pie", "Pie"),
-		("number", "chart.stat", "Stat"),
-		("gauge", "chart.gauge", "Gauge"),
-		("heatmap", "grid", "Heatmap")
+		("line", "Line"), ("bar", "Bars"), ("pie", "Pie"),
+		("number", "Stat"), ("gauge", "Gauge"), ("heatmap", "Heatmap")
 	];
 
 	private readonly string _id = $"chart-picker-{Guid.NewGuid():N}";
 	private ElementReference _dialog;
+	private bool _showExamples;
 	private string _description = "";
 	private string _chartType = "line";
 
@@ -72,6 +83,7 @@
 	{
 		_description = "";
 		_chartType = "line";
+		_showExamples = true;
 		StateHasChanged();
 		await Js.InvokeVoidAsync("placecontext.showDialog", _dialog);
 	}
