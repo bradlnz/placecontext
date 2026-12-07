@@ -60,7 +60,7 @@ public sealed class SaveDataMappingHandler : ICommandHandler<SaveDataMappingComm
         }
         sourceName = await ResolveSourceNameAsync();
         var fields = command.Fields
-            .Select(f => new DataFieldMapping(f.SourcePath.Trim(), f.Column.Trim(), f.Type.Trim()).ThrowIfInvalid())
+            .Select(f => new DataFieldMapping(f.SourcePath?.Trim() ?? "", f.Column.Trim(), f.Type.Trim(), f.FixedLabels).ThrowIfInvalid())
             .ToList();
 
         // Guard the silent-drop failure at its source: if the target table already exists, a field
@@ -73,7 +73,13 @@ public sealed class SaveDataMappingHandler : ICommandHandler<SaveDataMappingComm
             if (existing.Count > 0)
             {
                 var have = existing.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var missing = fields.Select(f => f.Column).Where(c => !have.Contains(c)).Distinct().ToList();
+                var missing = fields.Where(field => !field.IsLabels).Select(f => f.Column).Where(c => !have.Contains(c)).Distinct().ToList();
+				foreach (var label in fields.Where(field => field.IsLabels))
+				{
+					var column = existing.FirstOrDefault(c => string.Equals(c.Name, label.Column, StringComparison.OrdinalIgnoreCase));
+					if (column is not null && column.Type != "jsonb")
+						throw new InvalidOperationException($"Use a JSONB column for labels. '{label.Column}' is '{column.Type}'.");
+				}
                 if (missing.Count > 0)
                 {
                     throw new InvalidOperationException(
@@ -92,6 +98,8 @@ public sealed class SaveDataMappingHandler : ICommandHandler<SaveDataMappingComm
             {
                 resolvedMapping = await _mappings.GetByIdAsync(id, ct)
                     ?? throw new InvalidOperationException($"Data mapping {id} not found.");
+				if (resolvedMapping.ProjectId != command.ProjectId)
+					throw new InvalidOperationException("The mapping must belong to the same project.");
                 resolvedMapping.Update(command.TargetTable, command.RowsPath, fields, command.Enabled, _clock.UtcNow);
                 await _mappings.UpdateAsync(resolvedMapping, ct);
                 return resolvedMapping;

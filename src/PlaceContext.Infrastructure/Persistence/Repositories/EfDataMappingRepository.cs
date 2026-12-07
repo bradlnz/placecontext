@@ -74,14 +74,14 @@ public sealed class EfDataMappingRepository : IDataMappingRepository
     private static DataMapping ToDomain(DataMappingRow row)
     {
         var fields = (JsonSerializer.Deserialize<List<FieldJson>>(row.FieldsJson, Json) ?? new List<FieldJson>())
-            .Select(f => new DataFieldMapping(f.SourcePath, f.Column, f.Type))
+            .Select(f => new DataFieldMapping(f.SourcePath, f.Column, f.Type, f.FixedLabels))
             .ToList();
         return DataMapping.Rehydrate(row.Id, row.ProjectId, row.JobId, row.SourceKind, row.TargetTable, row.RowsPath,
             fields, row.Enabled, row.CreatedAt, row.UpdatedAt);
     }
 
     private static string SerializeFields(IReadOnlyList<DataFieldMapping> fields)
-        => JsonSerializer.Serialize(fields.Select(f => new FieldJson(f.SourcePath, f.Column, f.Type)).ToList(), Json);
+        => JsonSerializer.Serialize(fields.Select(f => new FieldJson(f.SourcePath, f.Column, f.Type, f.FixedLabels)).ToList(), Json);
 
-    private sealed record FieldJson(string SourcePath, string Column, string Type);
+    private sealed record FieldJson(string SourcePath, string Column, string Type, IReadOnlyList<string>? FixedLabels = null);
 }

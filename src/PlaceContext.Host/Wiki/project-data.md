@@ -356,3 +356,23 @@ allow 100,000 records and 32 million characters per snapshot, with atomic source
 Changing batch size does not requeue unchanged records. Database discovery is
 limited to 8,000 fields and lists datasets with at most 40 fields. Retrieval scans encrypted
 datasets in memory. This is snapshot/push ingestion, not database CDC or a large-scale lake engine.
+
+### Label mapped records
+
+In **Data → Data map**, edit a mapping and choose **Labels**. Leave the output
+column as `data_labels`, or give it a different name. Add fixed labels (one per
+line) to apply to every record, optionally map a source path containing a string
+or an array of strings, or do both. PlaceContext trims, lowercases, and deduplicates
+the resulting tags. It keeps up to 32 labels of up to 80 characters per row.
+
+The next ingest creates the JSONB column if needed. Already ingested rows are
+not modified. In Data, Analytics, or a workflow's Query Data step:
+
+```sql
+SELECT *
+FROM mapped_orders
+WHERE data_labels @> '["needs-review"]'::jsonb;
+```
+
+Add more labels to the JSON array to require all of them. Labels are data for
+filtering; they do not grant access or change project isolation.
