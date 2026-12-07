@@ -66,30 +66,31 @@ to sync the package and start its worker.
    label instead. Use the same predicate in a dashboard count or group by
    `region` to show where orders are coming from.
 
-## Generate a PDF from the mapped order
+## Generate an order summary from the mapped order
 
 The recording registers `mapped_orders` as an Orders entity. A demo adapter
 reads back `ORD-1042` through the registered entity API and posts this event to
 a second SDK-defined queue:
 
 ```json
-{"eventType":"entity.created","orderId":"ORD-1042","quantity":7,"labels":["queue-intake","needs-review"]}
+{"eventType":"entity.created","orderId":"ORD-1042","region":"Brisbane","quantity":7,"labels":["queue-intake","needs-review"]}
 ```
 
-The second .NET workflow generates a one-page PDF receipt. Return the file as an
-embedded artifact in the SDK job result:
+The second .NET workflow generates a one-page PDF with the order value, location,
+quantity and reason for review. The recording uses the existing PlaceContext
+Context logo. Return the PDF as an embedded artifact in the SDK job result:
 
 ```csharp
-return new ReceiptWritten(orderId, eventType,
-	[new ReceiptAttachment("order-receipt.pdf", Convert.ToBase64String(pdfBytes))]);
+return new SummaryWritten(orderId, eventType,
+	[new SummaryAttachment("order-summary.pdf", Convert.ToBase64String(pdfBytes))]);
 ```
 
-Put the two result types in their own files: `ReceiptWritten.cs` declares
-`public sealed record ReceiptWritten(string OrderId, string EventType, ReceiptAttachment[] Artifacts);`
-and `ReceiptAttachment.cs` declares
-`public sealed record ReceiptAttachment(string FileName, string Base64);`.
+Put the two result types in their own files: `SummaryWritten.cs` declares
+`public sealed record SummaryWritten(string OrderId, string EventType, SummaryAttachment[] Artifacts);`
+and `SummaryAttachment.cs` declares
+`public sealed record SummaryAttachment(string FileName, string Base64);`.
 
 With [S3-compatible object storage configured](../../deploy/release/README.md),
 PlaceContext stores the attachment. Open the completed workflow run and select
-**Artifacts → order-receipt.pdf** to preview it. The adapter submits the event
+**Artifacts → order-summary.pdf** to preview it. The adapter submits the event
 explicitly; this example does not rely on a built-in entity creation trigger.
