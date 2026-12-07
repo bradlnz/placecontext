@@ -36,3 +36,14 @@ th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); 
 	overflow-wrap:anywhere;
 }
 .chart-stat strong { font-weight:650; }
+
+.chart-stat:has(.chart-stat-status) { align-items:flex-start; flex-direction:column; justify-content:center; gap:5px; }
+.chart-stat[data-level="Normal"] { --indicator-color:var(--chart-low); }
+.chart-stat[data-level="Warning"] { --indicator-color:var(--chart-mid); }
+.chart-stat[data-level="Critical"] { --indicator-color:var(--chart-high); }
+.chart-stat[data-level] strong,.chart-stat-status { color:var(--indicator-color); }
+.chart-stat-status {
+	display:inline-flex; align-items:center; gap:6px;
+	font-size:12px; font-weight:650;
+}
+.chart-stat-status::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }

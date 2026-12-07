@@ -242,3 +242,30 @@ test('stacked bars share positions and candle tooltips describe all four values'
 		['open', 'high', 'low', 'close'].map((name, i) => ({ name, values: [[20, 30, 10, 25][i]] })) }, true);
 	assert.equal(host.find('rect')[0].getAttribute('aria-label'), '09:00: open 20, high 30, low 10, close 25');
 });
+
+test('heatmaps show a green-to-red magnitude scale with exact labelled values', () => {
+	const h = setup(), host = h.host('chart');
+	h.api.render('chart', { type: 'heatmap', labels: ['Mon', 'Tue', 'Wed'],
+		series: [{ name: 'Failures', values: [0, 10, 20] }] }, true);
+	const marks = host.find('rect').filter(rect => rect.getAttribute('role') === 'img');
+	assert.deepEqual(marks.map(rect => rect.getAttribute('fill')), [
+		'var(--chart-low)', 'var(--chart-mid)', 'var(--chart-high)',
+	]);
+	assert.equal(marks[2].getAttribute('aria-label'), 'Failures · Wed: 20');
+	assert.ok(host.find('text').some(text => text.textContent === 'High · 20'));
+	h.api.render('chart', { type: 'heatmap', labels: ['Mon'], series: [{ name: 'Failures', values: [0] }] }, true);
+	assert.ok(host.find('text').every(text => !text.textContent.includes('High')));
+});
+
+test('a count gauge uses its scale and keeps the actual red value visible over the maximum', () => {
+	const h = setup(), host = h.host('chart');
+	h.api.render('chart', { type: 'gauge', title: 'Failures', labels: ['Today'],
+		series: [{ name: 'Failures', values: [28] }], indicators: { gaugeMax: 25 }, indicatorLevel: 'Critical' }, true);
+	assert.match(host.find('svg')[0].getAttribute('aria-label'), /28, range 0–25, Critical/);
+	assert.equal(host.find('path')[1].getAttribute('stroke'), 'var(--chart-high)');
+	const [filled, total] = host.find('path')[1].getAttribute('stroke-dasharray').split(' ');
+	assert.equal(filled, total);
+	assert.ok(host.find('text').some(text => text.textContent === '28'));
+	h.api.render('chart', { type: 'gauge', labels: ['Today'], series: [{ name: 'Rate', values: [90] }] }, true);
+	assert.ok(host.find('text').some(text => text.textContent === '90%'));
+});

@@ -7,6 +7,7 @@ window.pcchart = (() => {
   const SQL_DARK = ['#7ee2b8', '#8cc8ff', '#ffd285', '#ff9aae'];
   const PLOT_TYPES = ['line', 'area', 'time-bars', 'bar', 'stacked', 'histogram', 'heatmap',
     'pie', 'donut', 'gauge', 'bar-gauge', 'timeline', 'status', 'trend', 'xy', 'candlestick'];
+  const INDICATOR_COLORS = { Normal: 'var(--chart-low)', Warning: 'var(--chart-mid)', Critical: 'var(--chart-high)' };
   const charts = new Map();
   const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
   let queued = false;
@@ -54,6 +55,9 @@ window.pcchart = (() => {
       }
       return {
         type: spec.type, title: String(spec.title || 'Chart'),
+        gaugeMax: typeof spec.indicators?.gaugeMax === 'number' && Number.isFinite(spec.indicators.gaugeMax)
+          && spec.indicators.gaugeMax > 0 ? spec.indicators.gaugeMax : null,
+        indicatorLevel: Object.hasOwn(INDICATOR_COLORS, spec.indicatorLevel) ? spec.indicatorLevel : null,
         labels: spec.labels.map(value => String(value ?? '')),
         series: spec.series.map(series => ({ name: String(series.name || 'Value'), values: [...series.values] })),
       };
@@ -245,16 +249,25 @@ window.pcchart = (() => {
 
 	function gauge(svg, spec, palette, width, bottom) {
 		const value = spec.series[0].values[0];
+		const max = spec.gaugeMax ?? 100;
+		const suffix = spec.gaugeMax === null ? '%' : '';
 		const radius = Math.min(width * 0.31, bottom * 0.58);
 		const x = width / 2, y = bottom * 0.79;
 		const track = `M ${x - radius} ${y} a ${radius} ${radius} 0 0 1 ${radius * 2} 0`;
 		const dash = Math.PI * radius;
 		const attrs = { d: track, fill: 'none', 'stroke-width': 13, 'stroke-linecap': 'round' };
+		const tone = INDICATOR_COLORS[spec.indicatorLevel] || palette[0];
+		const valueLabel = `${suffix || !Number.isSafeInteger(value) || Math.abs(value) >= 1e9 ? number(value) : value.toLocaleString()}${suffix}`;
+		const scaleLabel = `0${suffix}–${number(max)}${suffix}`;
+		svg.setAttribute('aria-label', `${spec.title}: ${valueLabel}, range ${scaleLabel}${spec.indicatorLevel ? ', ' + spec.indicatorLevel : ''}`);
 		svg.appendChild(node('path', { ...attrs, stroke: 'var(--dashboard-grid)' }));
-		if (value > 0) svg.appendChild(node('path', { ...attrs, stroke: palette[0], 'stroke-dasharray': `${dash * value / 100} ${dash}` }));
-		label(svg, x, y - 10, `${number(value)}%`, { 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 650 });
-		label(svg, x - radius, y + 26, '0%', { 'text-anchor': 'middle' });
-		label(svg, x + radius, y + 26, '100%', { 'text-anchor': 'middle' });
+		if (value > 0) svg.appendChild(node('path', { ...attrs, stroke: tone,
+			'stroke-dasharray': `${dash * Math.min(1, value / max)} ${dash}` }));
+		label(svg, x, y - (spec.indicatorLevel ? 20 : 10), valueLabel,
+			{ 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 650, ...(spec.indicatorLevel ? { fill: tone } : {}) });
+		if (spec.indicatorLevel) label(svg, x, y, spec.indicatorLevel, { 'text-anchor': 'middle', fill: tone });
+		label(svg, x - radius, y + 26, `0${suffix}`, { 'text-anchor': 'middle' });
+		label(svg, x + radius, y + 26, `${number(max)}${suffix}`, { 'text-anchor': 'middle' });
 	}
 
 	function barGauge(svg, spec, palette, width, bottom) {
@@ -273,12 +286,32 @@ window.pcchart = (() => {
 	const STATE_NAMES = ['Down', 'Degraded', 'Healthy'];
 	const statusPalette = palette => [palette[3], palette[2], palette[0]];
 
+	function heatColor(ratio) {
+		if (ratio <= 0) return INDICATOR_COLORS.Normal;
+		if (ratio >= 1) return INDICATOR_COLORS.Critical;
+		const low = ratio <= 0.5 ? INDICATOR_COLORS.Normal : INDICATOR_COLORS.Warning;
+		const high = ratio <= 0.5 ? INDICATOR_COLORS.Warning : INDICATOR_COLORS.Critical;
+		const weight = Math.round((ratio <= 0.5 ? ratio : ratio - 0.5) * 200);
+		return ratio === 0.5 ? INDICATOR_COLORS.Warning : `color-mix(in srgb, ${low} ${100 - weight}%, ${high})`;
+	}
+
+	function heatScale(svg, left, right, y, max) {
+		const steps = max > 0 ? 13 : 1;
+		const size = (right - left) / steps;
+		for (let i = 0; i < steps; i++) {
+			svg.appendChild(node('rect', { x: left + i * size, y, width: size, height: 8,
+				fill: heatColor(steps === 1 ? 0 : i / (steps - 1)) }));
+		}
+		label(svg, left, y + 23, 'Low · 0');
+		if (max > 0) label(svg, right, y + 23, `High · ${number(max)}`, { 'text-anchor': 'end' });
+	}
+
 	function grid(svg, spec, palette, width, bottom) {
 		const states = spec.type !== 'heatmap';
 		const colors = statusPalette(palette);
-		const max = Math.max(...spec.series.flatMap(series => series.values)) || 1;
+		const max = Math.max(0, ...spec.series.flatMap(series => series.values));
 		const left = Math.min(105, width * 0.32), slot = (width - left - 16) / spec.labels.length;
-		const h = Math.min(40, (bottom - 20) / spec.series.length);
+		const h = Math.min(40, (bottom - (states ? 20 : 52)) / spec.series.length);
 		const stride = Math.max(1, Math.ceil(65 / slot));
 		spec.series.forEach((series, row) => {
 			const y = 16 + row * h;
@@ -290,7 +323,7 @@ window.pcchart = (() => {
 				const interval = i - start > 1 ? `${spec.labels[start]}–${spec.labels[i - 1]}` : spec.labels[start];
 				mark(svg, 'rect', {
 					x: left + start * slot, y, width: Math.max(1, slot * (i - start) - 2), height: h - 5, rx: 2,
-					fill: states ? colors[value] : palette[1], 'fill-opacity': states ? 0.86 : 0.08 + 0.92 * (value / max),
+					fill: states ? colors[value] : heatColor(max > 0 ? Math.max(0, value / max) : 0),
 				}, `${series.name} · ${interval}: ${text}`);
 			}
 		});
@@ -298,7 +331,7 @@ window.pcchart = (() => {
 			if (i % stride === 0) label(svg, left + (i + 0.5) * slot, 32 + spec.series.length * h,
 				shorten(axisLabel(name, spec.labels), 10), { 'text-anchor': 'middle' });
 		});
-		if (!states) label(svg, left, 54 + spec.series.length * h, `Intensity: 0–${number(max)}`);
+		if (!states) heatScale(svg, left, width - 16, 47 + spec.series.length * h, max);
 	}
 
   function draw(state) {

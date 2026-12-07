@@ -21,7 +21,9 @@ public static class SqlChartDefinition
 			throw new InvalidOperationException(ChartViews.QueryShape(type));
 		}
 
-		var spec = ChartSpec.FromSample(name, result, requireCompleteNumbers: !sampled,
+		var (data, indicators) = !sampled && result.Rows.Count > 0 && (type is "number" or "gauge")
+			? ChartIndicators.Extract(result) : (result, null);
+		var spec = ChartSpec.FromSample(name, data, requireCompleteNumbers: !sampled,
 			firstColumnIsLabel: type is "trend" or "xy", maxSeries: type == "candlestick" ? 4 : 3);
         if (result.Rows.Count == 0)
         {
@@ -31,6 +33,7 @@ public static class SqlChartDefinition
         {
             throw new InvalidOperationException("Return a label column and a numeric value to chart.");
         }
+		spec = spec with { Indicators = indicators };
 		if (!sampled && result.Rows.Count > 0 && !ChartViews.Accepts(type, spec))
 		{
 			throw new InvalidOperationException(ChartViews.QueryShape(type));

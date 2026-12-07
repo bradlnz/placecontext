@@ -16,7 +16,14 @@
 	}
 	@if (ShowingNumber && Spec.SingleValue is { } number)
 	{
-		<div class="chart-stat"><strong>@FormatStat(number)</strong></div>
+		var status = Spec.IndicatorLevel;
+		<div class="chart-stat" data-level="@status">
+			<strong>@FormatStat(number)</strong>
+			@if (status is not null && Spec.Indicators is { } limits)
+			{
+				<span class="chart-stat-status" title="@($"Warning at {FormatStat(limits.WarningAt!.Value)}. Critical at {FormatStat(limits.CriticalAt!.Value)}.")">@status</span>
+			}
+		</div>
 	}
 	else if (!ShowingTable)
 	{
