@@ -30,8 +30,8 @@ GROUP BY status
 ORDER BY status;
 ```
 
-The first column supplies labels and numeric columns supply the series. Charts can be displayed
-as bar, line, or pie charts in Analytics.
+Analytics uses the same visualization options as the Dashboard below. Pick the saved default
+in the SQL editor, or switch views on a chart without rerunning its query.
 
 Charts load their renderer on demand. Keep queries small and aggregate the data before charting it;
 the page can display the chart as soon as its data and renderer are ready.
@@ -46,3 +46,27 @@ Use **Exit TV mode** or **Escape** to return to the normal view.
 The browser enters fullscreen when permitted. Otherwise the presentation fills the app
 window. Dashboards with many charts remain scrollable; TV mode does not rotate charts
 or change your live-refresh preference.
+
+## Dashboard counts and charts
+
+Choose **Dashboard → Add SQL chart**. Give it a title, pick a visualization, and enter a
+read-only query against the current project's data. The chosen visualization is saved with
+the query. The view menu on the tile switches to other compatible views without rerunning
+the query or changing the saved default.
+
+| Views | Query shape |
+| --- | --- |
+| Line, Area, Time bars | Return ordered ISO 8601 timestamps with explicit offsets for a time axis, plus numeric series. |
+| Bars, Stacked bars | Return one label and one or more numeric values per row. Stacks require non-negative values. |
+| Stat, Gauge, Bar gauge | Stat shows one number. Gauge takes one percentage (0–100). Bar gauge takes one percentage per label. |
+| Pie, Donut | Return one non-negative value per category. |
+| Histogram | Return one column of raw numeric samples. The chart counts values into equal-width buckets. |
+| Heatmap | Return a time bucket and numeric series. All non-negative cells share the same intensity scale. |
+| State timeline, Status history | Return ordered, evenly spaced time buckets and state codes: 0 down, 1 degraded, 2 healthy. Timeline joins adjacent identical states; Status history shows each bucket. |
+| Trend, XY scatter | Return a numeric X column first, followed by numeric Y columns. Order by X for a connected trend line. |
+| Candlestick | Return a label, then numeric columns named `open`, `high`, `low`, and `close` in that order. |
+| Table | Shows the chart's underlying labels and numeric values. |
+
+Return at most 24 rows and aggregate in SQL first if needed. Dashboard charts display up to
+three numeric series, except Candlestick, which takes four. Do not replace missing data with
+zero unless zero is the intended business value.

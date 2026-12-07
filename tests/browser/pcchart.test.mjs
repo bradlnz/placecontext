@@ -178,3 +178,67 @@ test('destroy clears the output, observer and pending render', async () => {
   await flush();
   assert.equal(pending.find('svg').length, 0);
 });
+
+test('dashboard series use labelled markers without changing the values when switching to bars', () => {
+  const h = setup(), host = h.host('dashboard');
+  h.api.render('dashboard', { ...spec, type: 'line' }, true);
+  assert.equal(host.find('polygon').length, 0);
+  h.api.render('dashboard', { ...spec, type: 'area' }, true);
+  assert.equal(host.find('polygon').length, 1);
+  assert.ok(host.find('line').some(line => line.getAttribute('x1') === line.getAttribute('x2')));
+  const marker = host.find('circle')[1];
+  assert.equal(marker.getAttribute('aria-label'), 'Count · B: 7');
+  assert.equal(marker.getAttribute('tabindex'), '0');
+  assert.deepEqual(marker.find('title').map(title => title.textContent), ['Count · B: 7']);
+  h.api.render('dashboard', spec, true);
+  assert.equal(host.find('polygon').length, 0);
+  assert.equal(host.find('rect')[1].getAttribute('aria-label'), 'Count · B: 7');
+});
+
+
+test('dashboard plots use their own brighter dark series and grid without changing other charts', async () => {
+  const h = setup(), dashboard = h.host('dashboard'), standard = h.host('standard');
+  h.theme('dark');
+  await flush();
+  const line = { ...spec, type: 'line' };
+  h.api.render('dashboard', line, true);
+  h.api.render('standard', line);
+  assert.equal(dashboard.find('polyline')[0].getAttribute('stroke'), '#7ee2b8');
+  assert.equal(standard.find('polyline')[0].getAttribute('stroke'), '#3987e5');
+  assert.ok(dashboard.find('line').some(line => line.getAttribute('stroke') === 'var(--dashboard-grid)'));
+  assert.ok(standard.find('line').every(line => line.getAttribute('stroke') !== 'var(--dashboard-grid)'));
+});
+
+test('time series and XY use proportional positions, not ordinal indexes', () => {
+	const h = setup(), host = h.host('chart');
+	const labels = ['2026-12-01T09:00:00Z', '2026-12-01T09:01:00Z', '2026-12-01T09:31:00Z'];
+	const series = [{ name: 'Requests', values: [1, 2, 3] }];
+	for (const [type, input] of [['line', labels], ['xy', ['0', '1', '31']]]) {
+		h.api.render('chart', { type, labels: input, series }, true);
+		const [a, b, c] = host.find('circle').map(circle => Number(circle.getAttribute('cx')));
+		assert.ok(Math.abs((c - b) / (b - a) - 30) < 1e-4);
+		if (type === 'xy') assert.equal(host.find('polyline').length, 0);
+	}
+});
+
+test('histogram counts all samples and a status timeline joins only adjacent matching buckets', () => {
+	const h = setup(), host = h.host('chart');
+	const labels = ['A', 'B', 'C', 'D'];
+	h.api.render('chart', { type: 'histogram', labels, series: [{ name: 'ms', values: [2, 3, 4, 8] }] }, true);
+	assert.deepEqual(host.find('rect').map(rect => rect.getAttribute('aria-label').split(': ').at(-1)), ['3', '1']);
+	for (const [type, expected] of [['timeline', 3], ['status', 4]]) {
+		h.api.render('chart', { type, labels, series: [{ name: 'API', values: [0, 0, 1, 0] }] }, true);
+		assert.equal(host.find('rect').length, expected);
+	}
+});
+
+test('stacked bars share positions and candle tooltips describe all four values', () => {
+	const h = setup(), host = h.host('chart');
+	h.api.render('chart', { ...spec, type: 'stacked', series: [...spec.series, { name: 'Other', values: [2, 6] }] }, true);
+	const bars = host.find('rect');
+	assert.equal(bars[0].getAttribute('x'), bars[2].getAttribute('x'));
+	assert.ok(+bars[2].getAttribute('y') < +bars[0].getAttribute('y'));
+	h.api.render('chart', { type: 'candlestick', labels: ['09:00'], series:
+		['open', 'high', 'low', 'close'].map((name, i) => ({ name, values: [[20, 30, 10, 25][i]] })) }, true);
+	assert.equal(host.find('rect')[0].getAttribute('aria-label'), '09:00: open 20, high 30, low 10, close 25');
+});

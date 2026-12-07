@@ -91,7 +91,7 @@
 }
 
 .sql-type-select {
-    width: 90px;
+    width: 148px;
     font-size: 12px;
 }
 
@@ -137,25 +137,6 @@
     font-size: 12.5px;
     font-weight: 600;
     font-family: var(--font-sans);
-}
-
-.sql-badge {
-    font-size: 10px;
-    padding: 1px 7px;
-    border-radius: 5px;
-    background: var(--brand-bg);
-    color: var(--brand-2);
-}
-
-.type-switch {
-    display: flex;
-    gap: 2px;
-    margin-left: 4px;
-}
-
-.btn-type {
-    padding: 2px 8px;
-    font-size: 10.5px;
 }
 
 .spacer {
@@ -299,7 +280,7 @@
 .analytics-page[data-tv-mode] .section-head > button,
 .analytics-page[data-tv-mode] .sql-editor,
 .analytics-page[data-tv-mode] .chart-card-head button,
-.analytics-page[data-tv-mode] .type-switch,
+.analytics-page[data-tv-mode] ::deep .chart-view-control,
 .analytics-page[data-tv-mode] .redraw-row { display: none; }
 .analytics-page[data-tv-mode] .tv-exit,
 .analytics-page[data-tv-mode] .tv-status { display: inline-flex; }
@@ -320,3 +301,22 @@
     .analytics-page[data-tv-mode] { padding: 18px 14px; }
     .analytics-page[data-tv-mode] .page-title { font-size: 22px; }
 }
+
+.analytics-page { --font-sans:var(--font-workspace); font-family:var(--font-sans); }
+.sql-chart-card { background:var(--dashboard-card-surface); }
+.sql-chart-card .chart-name { margin:0; font-size:15px; }
+.sql-chart-card ::deep .chart-plot { height:285px; }
+.analytics-page[data-tv-mode] .sql-chart-card ::deep .chart-plot { height:clamp(300px, 42vh, 620px); }
+@media (max-width: 950px) {
+	.sql-chart-card ::deep .chart-plot { height:220px; }
+}
+
+.sql-chart-card .chart-card-head { flex-wrap:nowrap; gap:5px; }
+.chart-meta { flex:1; min-width:0; }
+.chart-meta .chart-time { display:block; margin-top:3px; }
+.chart-action {
+	display:grid; place-items:center; flex:none; width:32px; height:32px;
+	border:1px solid transparent; border-radius:7px; background:transparent;
+	color:var(--text-2); cursor:pointer;
+}
+.chart-action:hover,.chart-action:focus-visible { border-color:var(--border-2); background:var(--hover); color:var(--text); }

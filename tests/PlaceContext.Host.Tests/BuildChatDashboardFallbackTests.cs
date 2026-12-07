@@ -6,8 +6,6 @@ using Microsoft.Extensions.Logging;
 using PlaceContext.Application;
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Build;
-using PlaceContext.Application.Cqrs;
-using PlaceContext.Application.Jobs;
 using PlaceContext.Application.Features;
 using PlaceContext.Host.Components.ViewModels;
 using PlaceContext.Infrastructure.Persistence;
@@ -16,53 +14,45 @@ namespace PlaceContext.Host.Tests;
 
 public sealed partial class BuildChatTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Dashboard_without_a_selected_model_shows_live_job_charts_and_preserves_saved_tiles(bool noConnections)
-    {
-        await using var fixture = new Fixture();
-        await fixture.SeedAsync();
-        if (noConnections)
-        {
-            using var scope = fixture.Provider.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            (await db.ModelConnections.SingleAsync()).Enabled = false;
-            await db.SaveChangesAsync();
-        }
-        var savedChart = new DashboardChart(new ChartSpec("bar", "Saved chart", ["Running"], [new("Runs", [1])]).ToJson(), "Saved job chart") { Live = true };
-        await fixture.Store.SaveSettingsAsync(fixture.ProjectId, new() { Charts = [savedChart] });
-        var dispatcher = new ToolDispatcher(fixture.ProjectId);
-        dispatcher.Counts["Failed"] = 2;
-        dispatcher.Counts["Succeeded"] = 7;
-        var counting = new RunChartCountingDispatcher(dispatcher);
-        var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
-            new PlaceContextService(counting, null!, null!, null!), fixture.Permissions);
-        await vm.LoadAsync(fixture.ProjectId);
-        vm.Conversation.Model = "";
-        var readsBeforeRefresh = counting.CountReads;
-        var visibleChartCountsAtRender = new List<int>();
-        vm.Attach(() =>
-        {
-            visibleChartCountsAtRender.Add(vm.DisplayedTiles.Charts.Count(chart => vm.DashboardChartResults.ContainsKey(chart.Id)));
-            return Task.CompletedTask;
-        });
-        await vm.RefreshDashboardChartsAsync();
-        vm.Detach();
-        Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
-        Assert.Equal(new[] { 2 }, visibleChartCountsAtRender);
-        Assert.False(vm.HasSelectedModel);
-        Assert.False(vm.CanStartChat);
-        Assert.Equal(2, vm.DashboardTileKeys.Count());
-        Assert.Equal(savedChart, Assert.Single(vm.Tiles.Charts));
-        var charts = vm.DisplayedTiles.Charts;
-        Assert.Equal(new double[] { 3, 0, 2, 7 }, vm.DashboardChartResults[charts[0].Id].Spec!.Series[0].Values);
-        Assert.Equal(new[] { "Failed (24h)", "Succeeded (24h)" }, vm.DashboardChartResults[charts[1].Id].Spec!.Labels);
-        Assert.Equal(new double[] { 2, 7 }, vm.DashboardChartResults[charts[1].Id].Spec!.Series[0].Values);
-        Assert.Equal("pie", vm.DashboardChartResults[charts[1].Id].Spec!.Type);
-        Assert.Equal("Job outcomes (24 hours)", vm.DashboardChartResults[charts[1].Id].Spec!.Title);
-        Assert.Equal(vm.DashboardChartResults[charts[0].Id].UpdatedAt, vm.DashboardChartResults[charts[1].Id].UpdatedAt);
-        Assert.Equal(noConnections ? "/settings/models" : $"/project/{fixture.ProjectId}/dashboard/settings/agent", vm.AddModelHref);
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Tenant_SQL_charts_can_be_created_and_viewed_without_a_model(bool noConnections)
+	{
+		await using var fixture = new Fixture();
+		await fixture.SeedAsync();
+		if (noConnections)
+		{
+			using var scope = fixture.Provider.CreateScope();
+			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+			(await db.ModelConnections.SingleAsync()).Enabled = false;
+			await db.SaveChangesAsync();
+		}
+		var legacy = new DashboardChart(new ChartSpec("bar", "Legacy", ["Running"], [new("Runs", [1])]).ToJson(), "Built-in") { Live = true };
+		await fixture.Store.SaveSettingsAsync(fixture.ProjectId, new() { Charts = [legacy] });
+		var dispatcher = new ToolDispatcher(fixture.ProjectId);
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
+		await vm.LoadAsync(fixture.ProjectId);
+		vm.Conversation.Model = "";
+		await vm.RefreshDashboardChartsAsync();
+		Assert.False(vm.HasSelectedModel);
+		Assert.True(vm.CanUseSqlCharts);
+		Assert.Null(vm.DashboardChartResults[legacy.Id].Spec);
+		Assert.Equal(0, dispatcher.DataQueries);
+
+		await vm.NewDashboardChartAsync();
+		Assert.True(vm.CreatingDashboardChart);
+		vm.ChartTitleDraft = "Orders per hour";
+		const string sql = "SELECT hour, count(*) FROM orders GROUP BY hour ORDER BY hour";
+		await vm.SaveChartQueryAsync(sql);
+		Assert.Null(vm.ChartQueryError);
+		var chart = Assert.Single(vm.Tiles.Charts, c => c.Sql == sql);
+		Assert.Equal(2, vm.DashboardChartResults[chart.Id].Spec!.Series[0].Values[0]);
+		Assert.Equal(fixture.ProjectId, dispatcher.DataProject);
+		Assert.Equal(sql, dispatcher.DataSql);
+		Assert.DoesNotContain("Ready", chart.ChartJson);
+		Assert.Contains(chart.Id.ToString(), vm.DashboardTileKeys);
 
         await using var provider = PageServices(vm).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
@@ -74,42 +64,53 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 
-        dispatcher.Counts.Clear();
-        readsBeforeRefresh = counting.CountReads;
-        await vm.RefreshDashboardChartsAsync();
-        Assert.Equal(readsBeforeRefresh + 1, counting.CountReads);
-        Assert.All(charts, chart => Assert.All(vm.DashboardChartResults[chart.Id].Spec!.Series[0].Values, value => Assert.Equal(0, value)));
-        fixture.Permissions.Denied = Permission.JobsView;
-        readsBeforeRefresh = counting.CountReads;
-        await vm.RefreshDashboardChartsAsync();
-        Assert.Equal(readsBeforeRefresh, counting.CountReads);
-        Assert.All(charts, chart => { Assert.Null(vm.DashboardChartResults[chart.Id].Spec); Assert.NotNull(vm.DashboardChartResults[chart.Id].Error); });
-        fixture.Permissions.Denied = null;
-        Assert.Equal(savedChart, Assert.Single((await fixture.Store.GetSettingsAsync(fixture.ProjectId)).Charts));
-        Assert.Empty(vm.Conversation.Messages);
-        Assert.Equal(0, dispatcher.Commands);
-        if (!noConnections)
-        {
-            vm.Conversation.Model = "test";
-            await vm.RefreshDashboardChartsAsync();
-            Assert.True(vm.HasSelectedModel);
-            Assert.Same(vm.Tiles, vm.DisplayedTiles);
-            Assert.NotNull(vm.DashboardChartResults[savedChart.Id].Spec);
-        }
-        await vm.DisposePageAsync();
-    }
+		Assert.Contains("Add SQL chart", html);
+		Assert.Contains("Chart view: Orders per hour", html);
+		Assert.Contains("Add a query to show this chart.", html);
+		Assert.DoesNotContain("Tenant SQL", html);
 
-    private sealed class RunChartCountingDispatcher(IDispatcher inner) : IDispatcher
-    {
-        public int CountReads { get; private set; }
+		fixture.Permissions.Denied = Permission.DataRead;
+		var reads = dispatcher.DataQueries;
+		await vm.RefreshDashboardChartsAsync();
+		Assert.False(vm.CanUseSqlCharts);
+		Assert.Null(vm.DashboardChartResults[chart.Id].Spec);
+		Assert.Equal(reads, dispatcher.DataQueries);
+		Assert.Equal(0, dispatcher.Commands);
+		await vm.DisposePageAsync();
+	}
 
-        public Task<TResult> Send<TResult>(ICommand<TResult> command, CancellationToken ct = default)
-            => inner.Send(command, ct);
-
-        public Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken ct = default)
-        {
-            if (query is GetProjectRunCountsQuery) CountReads++;
-            return inner.Query(query, ct);
-        }
-    }
+	[Fact]
+	public async Task A_single_SQL_number_defaults_to_a_compact_card_without_losing_zero()
+	{
+		await using var fixture = new Fixture();
+		await fixture.SeedAsync();
+		var dispatcher = new ToolDispatcher(fixture.ProjectId)
+		{
+			Data = new(["total"], [["0"]], 0, false)
+		};
+		var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, new(), new NoJs(),
+			new PlaceContextService(dispatcher, null!, null!, null!), fixture.Permissions);
+		await vm.LoadAsync(fixture.ProjectId);
+		vm.Conversation.Model = "";
+		await vm.NewDashboardChartAsync();
+		vm.ChartTitleDraft = "Orders";
+		await vm.SaveChartQueryAsync("SELECT count(*) AS total FROM orders");
+		var chart = Assert.Single(vm.Tiles.Charts);
+		Assert.Equal("square", vm.Tiles.TileSize(chart.Id.ToString()));
+		Assert.Equal(0d, vm.DashboardChartResults[chart.Id].Spec!.SingleValue);
+		var spec = vm.DashboardChartResults[chart.Id].Spec!;
+		Assert.DoesNotContain("SingleValue", spec.ToJson());
+		await using var provider = PageServices(vm).BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		var html = await renderer.Dispatcher.InvokeAsync(async () =>
+			(await renderer.RenderComponentAsync<PlaceContext.Host.Components.Shared.BuildChart>(
+				ParameterView.FromDictionary(new Dictionary<string, object?>
+				{
+					["Spec"] = spec, ["Source"] = "Tenant SQL", ["Switchable"] = true
+				}))).ToHtmlString());
+		Assert.Matches("""class="chart-stat"[^>]*><strong[^>]*>0</strong>""", html);
+		Assert.DoesNotContain("Tenant SQL", html);
+		Assert.DoesNotContain("pc-chart", html);
+		await vm.DisposePageAsync();
+	}
 }

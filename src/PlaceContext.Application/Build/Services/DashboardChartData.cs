@@ -9,9 +9,9 @@ public static class DashboardChartData
     public static async Task<ChartSpec?> ReadAsync(PlaceContextService service, IPermissionService permissions,
         Guid projectId, string title, string type, string? sql, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || type is not ("bar" or "line" or "pie")
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || !ChartViews.IsKnown(type)
             || sql is not null && (string.IsNullOrWhiteSpace(sql) || sql.Length > 32768))
-            throw new ArgumentException("Provide a chart title, a bar, line or pie type, and a read-only query of up to 32,768 characters.");
+            throw new ArgumentException("Provide a chart title, a supported visualization, and a read-only query of up to 32,768 characters.");
         var permission = sql is null ? Permission.JobsView : Permission.DataRead;
         if (!await permissions.HasAsync(Permission.ProjectsView, ct) || !await permissions.HasAsync(permission, ct))
             throw new UnauthorizedAccessException("You no longer have access to this chart's data.");

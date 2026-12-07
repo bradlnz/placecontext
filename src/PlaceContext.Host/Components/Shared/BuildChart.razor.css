@@ -5,3 +5,34 @@ summary { cursor: pointer; font-size: 12px; }
 .chart-table { overflow: auto; margin-top: 12px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); }
+
+.chart-view-control {
+	display:flex;
+	justify-content:flex-end;
+	align-items:center;
+	gap:7px;
+	margin-bottom:8px;
+	color:var(--text-3);
+	font-size:12px;
+}
+.chart-view-control select { min-height:32px; border-radius:6px; }
+.switchable-chart .chart-plot {
+	--chart-axis-label: var(--text);
+	border:1px solid var(--dashboard-grid);
+	border-radius:8px;
+	background:var(--dashboard-plot);
+}
+.switchable-chart ::deep svg [tabindex]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+
+.chart-stat {
+	display:flex;
+	flex:1;
+	align-items:center;
+	min-height:64px;
+	padding:2px 0 12px;
+	color:var(--text);
+	font-size:clamp(26px, 4vw, 46px);
+	font-variant-numeric:tabular-nums;
+	overflow-wrap:anywhere;
+}
+.chart-stat strong { font-weight:650; }

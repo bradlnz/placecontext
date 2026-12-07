@@ -14,9 +14,11 @@ public sealed record ChartSpec(
     [property: JsonPropertyName("labels")] IReadOnlyList<string> Labels,
     [property: JsonPropertyName("series")] IReadOnlyList<ChartSeries> Series)
 {
+	[JsonIgnore]
+	public double? SingleValue => Labels.Count == 1 && Series is [{ Values: [var value] }] ? value : null;
+
     public const int MaxLabels = 24;
     public const int MaxSeries = 4;
-    private static readonly string[] Types = { "bar", "line", "pie" };
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -54,7 +56,7 @@ public sealed record ChartSpec(
             return null;
         }
         var type = (spec.Type ?? "").Trim().ToLowerInvariant();
-        if (!Types.Contains(type))
+        if (!ChartViews.IsKnown(type))
         {
             return null;
         }
@@ -63,7 +65,7 @@ public sealed record ChartSpec(
             return null;
         }
         var labels = spec.Labels.Take(MaxLabels).Select(l => l ?? "").ToList();
-        var seriesLimit = type == "pie" ? 1 : MaxSeries;
+        var seriesLimit = type is "pie" or "donut" ? 1 : MaxSeries;
         var series = new List<ChartSeries>(seriesLimit);
         foreach (var s in spec.Series.Take(seriesLimit))
         {
@@ -91,7 +93,7 @@ public sealed record ChartSpec(
     /// become series over the first text column's labels; a table with no numeric column becomes a
     /// bar chart of its leading column's value counts. Null when nothing chartable exists.
     /// </summary>
-    public static ChartSpec? FromSample(string tableName, ProjectQueryResult result, bool requireCompleteNumbers = false)
+    public static ChartSpec? FromSample(string tableName, ProjectQueryResult result, bool requireCompleteNumbers = false, bool firstColumnIsLabel = false, int maxSeries = 3)
     {
         if (result.Columns.Count == 0 || result.Rows.Count == 0)
         {
@@ -99,8 +101,8 @@ public sealed record ChartSpec(
         }
         // Column classification: numeric when ≥80% of its non-empty cells parse as doubles.
         var numericCols = new List<int>();
-        var labelCol = -1;
-        for (var c = 0; c < result.Columns.Count; c++)
+        var labelCol = firstColumnIsLabel ? 0 : -1;
+        for (var c = firstColumnIsLabel ? 1 : 0; c < result.Columns.Count; c++)
         {
             var cells = result.Rows.Select(r => c < r.Count ? r[c] : null)
                 .Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
@@ -126,12 +128,12 @@ public sealed record ChartSpec(
             var labels = rows.Select((r, i) =>
                 labelCol >= 0 && labelCol < r.Count && !string.IsNullOrWhiteSpace(r[labelCol])
                     ? r[labelCol]! : (i + 1).ToString()).ToList();
-			if (requireCompleteNumbers && numericCols.Take(3).Any(c =>
+			if (requireCompleteNumbers && numericCols.Take(maxSeries).Any(c =>
 				rows.Any(r => c >= r.Count || !TryReadNumber(r[c], out _))))
 			{
 				throw new InvalidOperationException("A chart value is missing or invalid. Handle missing values explicitly in SQL.");
 			}
-            var series = numericCols.Take(3).Select(c => new ChartSeries(
+            var series = numericCols.Take(maxSeries).Select(c => new ChartSeries(
                 result.Columns[c],
                 rows.Select(r => c < r.Count && TryReadNumber(r[c], out var v) ? v : 0d).ToList()
             )).ToList();

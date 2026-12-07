@@ -8,21 +8,11 @@ namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed partial class BuildChatViewModel
 {
-    private readonly DashboardLayout _jobRunTiles = new()
-    {
-        Actions = [],
-        HiddenTiles = ["workflow", "chat", "chart"],
-        Charts =
-        [
-            new(new ChartSpec("bar", "Job run status", ["Running", "Queued", "Failed (24h)", "Succeeded (24h)"],
-                [new("Runs", [0, 0, 0, 0])]).ToJson(), "Current running and queued jobs; failed and succeeded jobs in the last 24 hours.") { Live = true },
-            new(new ChartSpec("pie", "Job outcomes (24 hours)", ["Failed (24h)", "Succeeded (24h)"],
-                [new("Runs", [0, 0])]).ToJson(), "Failed and succeeded jobs in the last 24 hours.") { Live = true }
-        ]
-    };
-    public DashboardLayout DisplayedTiles => HasSelectedModel ? Tiles : _jobRunTiles;
-    public string AddModelHref => Connections.Any(connection => connection.Models.Count > 0)
-        ? $"/project/{Conversation.ProjectId}/dashboard/settings/agent" : "/settings/models";
+	public DashboardLayout DisplayedTiles => Tiles;
+	public bool CanUseSqlCharts { get; private set; }
+	public bool CreatingDashboardChart { get; private set; }
+	public string ChartTitleDraft { get; set; } = "";
+	public string ChartViewDraft { get; set; } = "line";
 
     public sealed record DashboardChartResult(ChartSpec? Spec, DateTimeOffset? UpdatedAt, string? Error = null);
     public Dictionary<Guid, DashboardChartResult> DashboardChartResults { get; } = [];
@@ -35,11 +25,25 @@ public sealed partial class BuildChatViewModel
     public bool ChartQuerySaving { get; private set; }
     public IReadOnlyList<ProjectTableSchema> ChartQueryTables { get; private set; } = [];
 
-    public async Task EditChartQueryAsync(DashboardChart chart)
-    {
-        if (Locked || AgentLoading || !Tiles.Charts.Contains(chart)) return;
-        EditingChart = chart;
-        ChartSqlDraft = chart.Sql ?? "";
+	public Task NewDashboardChartAsync()
+	{
+		if (!CanUseSqlCharts || Locked || AgentLoading || ChartQuerySaving || Tiles.Charts.Count >= 8)
+			return Task.CompletedTask;
+		var chart = new DashboardChart(ChartDefinition("New chart").ToJson(), "Tenant SQL");
+		return OpenChartQueryAsync(chart, creating: true);
+	}
+
+	public Task EditChartQueryAsync(DashboardChart chart)
+		=> Locked || AgentLoading || ChartQuerySaving || !Tiles.Charts.Contains(chart)
+			? Task.CompletedTask : OpenChartQueryAsync(chart, creating: false);
+
+	private async Task OpenChartQueryAsync(DashboardChart chart, bool creating)
+	{
+		EditingChart = chart;
+		CreatingDashboardChart = creating;
+		ChartTitleDraft = creating ? "" : ChartSpec.TryParse(chart.ChartJson)?.Title ?? "Chart";
+		ChartViewDraft = ChartSpec.TryParse(chart.ChartJson)?.Type ?? "line";
+		ChartSqlDraft = chart.Sql ?? "";
         ChartQueryError = null;
         ChartQueryTables = [];
         var projectId = Conversation.ProjectId;
@@ -73,17 +77,30 @@ public sealed partial class BuildChatViewModel
         try
         {
             if (string.IsNullOrWhiteSpace(sql)) throw new ArgumentException("Enter a read-only SELECT query.");
-            var definition = ChartSpec.TryParse(chart.ChartJson)!;
-            var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
-                definition.Title ?? "Chart", definition.Type, sql);
+			var title = ChartTitleDraft.Trim();
+			if (title.Length is < 1 or > 200) throw new ArgumentException("Enter a title of up to 200 characters.");
+			var creating = CreatingDashboardChart;
+			var view = ChartViewDraft;
+			var spec = await DashboardChartData.ReadAsync(service, permissions, projectId, title, view, sql);
             if (version != _chartVersion) return;
             var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
-            var index = saved.ForAgent(Conversation.AgentId).Charts.FindIndex(c => c.Id == chart.Id);
-            if (index < 0) throw new InvalidOperationException("This chart was removed. Close the editor and reload the dashboard.");
-            var updated = chart with { Sql = sql, Live = true,
-                Source = "Project data query · up to 24 labels and 3 numeric series (one for pie).",
-                ChartJson = spec?.ToJson() ?? chart.ChartJson };
-            saved.ForAgent(Conversation.AgentId).Charts[index] = updated;
+			var layout = saved.ForAgent(Conversation.AgentId);
+			var charts = layout.Charts;
+			var index = charts.FindIndex(c => c.Id == chart.Id);
+			var updated = chart with { Sql = sql, Live = true, Source = "Tenant SQL",
+				ChartJson = ChartDefinition(title, view).ToJson() };
+			if (creating)
+			{
+				if (charts.Count >= 8) throw new InvalidOperationException("This dashboard already has eight charts.");
+				charts.Add(updated);
+				if (view == "number" || (view == "line" && spec?.SingleValue is not null))
+					layout.TileSizes[updated.Id.ToString()] = "square";
+			}
+			else
+			{
+				if (index < 0) throw new InvalidOperationException("This chart was removed. Close the editor and reload the dashboard.");
+				charts[index] = updated;
+			}
             await SaveDashboardAsync(saved);
             if (version != _chartVersion) return;
             if (!Tiles.Charts.Contains(updated)) throw new InvalidOperationException(Error ?? "Could not save the chart query.");
@@ -110,6 +127,7 @@ public sealed partial class BuildChatViewModel
         ++_chartVersion;
         ChartsRefreshing = false;
         DashboardChartResults.Clear();
+		CanUseSqlCharts = false;
         EditingChart = null;
         ChartQuerySaving = false;
     }
@@ -123,28 +141,30 @@ public sealed partial class BuildChatViewModel
 
     public async Task RefreshDashboardChartsAsync(CancellationToken ct = default)
     {
-        var layout = DisplayedTiles;
-        if (ChartsRefreshing || ChartQuerySaving || layout.Charts.Count == 0) return;
+        if (ChartsRefreshing || ChartQuerySaving) return;
         ChartsRefreshing = true;
         var version = _chartVersion;
         var projectId = Conversation.ProjectId;
         try
         {
-            var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
-            if (ReferenceEquals(layout, _jobRunTiles))
-            {
-                if (visibleCharts.Length > 0)
-                    await RefreshJobRunTilesAsync(visibleCharts, projectId, version, ct);
-                return;
-            }
-
+			var allowed = await permissions.HasAsync(Permission.ProjectsView, ct)
+				&& await permissions.HasAsync(Permission.DataRead, ct);
+			if (version != _chartVersion || ct.IsCancellationRequested) return;
+			CanUseSqlCharts = allowed;
+			var layout = DisplayedTiles;
+			var visibleCharts = layout.Charts.Where(c => !layout.HiddenTiles.Contains(c.Id.ToString())).ToArray();
             foreach (var chart in visibleCharts)
             {
                 ct.ThrowIfCancellationRequested();
                 DashboardChartResult result;
                 try
                 {
-                    if (!chart.Live) throw new InvalidOperationException("Recreate this chart with a live data source to see current values.");
+					if (!allowed) throw new UnauthorizedAccessException();
+					if (string.IsNullOrWhiteSpace(chart.Sql))
+					{
+						DashboardChartResults[chart.Id] = new(null, null, "Add a query to show this chart.");
+						continue;
+					}
                     var definition = ChartSpec.TryParse(chart.ChartJson)!;
                     var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
                         definition.Title ?? "Chart", definition.Type, chart.Sql, ct);
@@ -153,15 +173,16 @@ public sealed partial class BuildChatViewModel
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception)
                 {
-                    result = new(null, null, chart.Live
-                        ? "Could not refresh this chart. Check data access and the query; it will retry automatically."
-                        : "Recreate this chart with a live data source to see current values.");
+                    result = new(null, null, "Chart unavailable. Check data access and the saved query.");
                 }
                 if (version != _chartVersion || ct.IsCancellationRequested) return;
                 if (!DisplayedTiles.Charts.Contains(chart)) continue;
                 DashboardChartResults[chart.Id] = result;
-                if (ExpandedDashboardChartId == chart.Id && result.Spec is { } current)
-                    PreviewChart = new(current, chart.Source, chart.Live, chart.Sql);
+				if (ExpandedDashboardChartId == chart.Id)
+				{
+					if (result.Spec is { } current) PreviewChart = new(current, chart.Source, chart.Live, chart.Sql);
+					else CloseWorkspace();
+				}
                 NotifyStateChanged();
             }
         }
@@ -176,46 +197,5 @@ public sealed partial class BuildChatViewModel
         }
     }
 
-    private async Task RefreshJobRunTilesAsync(DashboardChart[] visibleCharts, Guid projectId,
-        int version, CancellationToken ct)
-    {
-        var statusChart = _jobRunTiles.Charts[0];
-        var outcomesChart = _jobRunTiles.Charts[1];
-        DashboardChartResult status;
-        DashboardChartResult outcomes;
-        try
-        {
-            ct.ThrowIfCancellationRequested();
-            var statusDefinition = ChartSpec.TryParse(statusChart.ChartJson)!;
-            var outcomesDefinition = ChartSpec.TryParse(outcomesChart.ChartJson)!;
-            // Both charts are views of the same job counts and must use one snapshot.
-            var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
-                statusDefinition.Title!, statusDefinition.Type, sql: null, ct);
-            var updatedAt = DateTimeOffset.UtcNow;
-            status = new(spec, updatedAt);
-            outcomes = new(spec is null ? null : outcomesDefinition with
-            {
-                Labels = spec.Labels.Skip(2).ToArray(),
-                Series = [new(spec.Series[0].Name, spec.Series[0].Values.Skip(2).ToArray())]
-            }, updatedAt);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception)
-        {
-            status = outcomes = new(null, null,
-                "Could not refresh this chart. Check data access and the query; it will retry automatically.");
-        }
-
-        if (version != _chartVersion || ct.IsCancellationRequested || !ReferenceEquals(DisplayedTiles, _jobRunTiles))
-            return;
-
-        foreach (var chart in visibleCharts)
-        {
-            var result = chart == outcomesChart ? outcomes : status;
-            DashboardChartResults[chart.Id] = result;
-            if (ExpandedDashboardChartId == chart.Id && result.Spec is { } current)
-                PreviewChart = new(current, chart.Source, chart.Live, chart.Sql);
-        }
-        // The caller's final notification publishes both tiles together.
-    }
+	private static ChartSpec ChartDefinition(string title, string type = "line") => new(type, title, ["Value"], [new("Value", [0])]);
 }

@@ -555,7 +555,7 @@ public sealed partial class BuildChatTests
         vm.SelectAgent(sharedAgent.Id.ToString());
         Assert.Contains("workflow", vm.Tiles.OrderedTiles());
         Assert.Equal("square", vm.Tiles.TileSize("chat"));
-        var chart = new BuildChatViewModel.ChartPreview(ChartSpec.TryParse("""{"type":"bar","title":"Runs","labels":["Succeeded"],"series":[{"name":"Runs","values":[12]}]}""")!, "Recent runs", Live: true);
+        var chart = new BuildChatViewModel.ChartPreview(ChartSpec.TryParse("""{"type":"bar","title":"Runs","labels":["Succeeded"],"series":[{"name":"Runs","values":[12]}]}""")!, "Recent runs", Live: true, Sql: "SELECT status, total FROM orders");
         await vm.PinDashboardChartAsync(chart);
         Assert.Single(vm.Tiles.Charts);
         vm.SelectAgent(privateAgent.Id.ToString());
@@ -631,7 +631,7 @@ public sealed partial class BuildChatTests
         Assert.Equal("wide", (await fixture.Store.GetSettingsAsync(fixture.ProjectId)).TileSize(actionId.ToString()));
         Assert.True(await vm.MoveDashboardTileAsync(actionId.ToString(), 0));
         Assert.Equal(actionId.ToString(), (await fixture.Store.GetSettingsAsync(fixture.ProjectId)).OrderedTiles()[0]);
-        var chart = new BuildChatViewModel.ChartPreview(ChartSpec.TryParse("""{"type":"bar","title":"Runs","labels":["Succeeded"],"series":[{"name":"Runs","values":[12]}]}""")!, "Project runs in the last 24 hours", Live: true);
+        var chart = new BuildChatViewModel.ChartPreview(ChartSpec.TryParse("""{"type":"bar","title":"Runs","labels":["Succeeded"],"series":[{"name":"Runs","values":[12]}]}""")!, "Project runs in the last 24 hours", Live: true, Sql: "SELECT status, total FROM orders");
         await vm.PinDashboardChartAsync(chart);
         await vm.PinDashboardChartAsync(chart);
         Assert.True(vm.IsChartPinned(chart));
@@ -826,7 +826,7 @@ public sealed partial class BuildChatTests
         dispatcher.Data = dispatcher.Data with { Rows = [["Ready", "13"]] };
         await vm.RefreshDashboardChartsAsync();
         Assert.Equal(13, vm.DashboardChartResults[pinned.Id].Spec!.Series[0].Values[0]);
-        await vm.PinDashboardChartAsync(vm.PreviewChart!);
+        await vm.PinDashboardChartAsync(preview);
         Assert.Single(vm.Dashboard.Charts);
         vm.CloseWorkspace();
         Assert.Null(vm.ExpandedDashboardChartId);
