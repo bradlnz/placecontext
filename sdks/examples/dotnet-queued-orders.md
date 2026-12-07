@@ -1,4 +1,4 @@
-# From a .NET queue to labelled data
+# Queue to Artifacts with the .NET SDK
 
 This demo uses a disposable PlaceContext project. A .NET SDK workflow takes
 synthetic orders from a named queue, tags each order, and writes the mapped
@@ -83,7 +83,12 @@ GROUP BY region
 ORDER BY region;
 ```
 
-For the capacity gauge, add another SQL chart with visualization **Gauge**:
+For an order count, select `mapped_orders` and `order_id`, then choose
+**Count**. The starter query counts non-null order IDs and displays a Stat.
+
+For a capacity gauge, select the numeric `quantity` field and choose
+**Gauge**. The starter totals the field and proposes a scale and thresholds.
+Replace the starter SQL with these fixed thresholds for the demo:
 
 ```sql
 SELECT sum(quantity) AS units,

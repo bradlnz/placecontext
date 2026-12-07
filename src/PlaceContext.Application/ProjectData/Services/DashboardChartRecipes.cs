@@ -6,9 +6,12 @@ namespace PlaceContext.Application.ProjectData;
 /// <summary>Starter queries from trusted schema metadata, never from an inferred or free-text identifier.</summary>
 public static class DashboardChartRecipes
 {
-	private static readonly IReadOnlyList<string> CategoricalViews = Array.AsReadOnly(new[] { "bar", "pie", "donut", "table" });
-	private static readonly IReadOnlyList<string> NumericViews = Array.AsReadOnly(new[] { "number", "histogram", "table" });
-	private static readonly IReadOnlyList<string> TemporalViews = Array.AsReadOnly(new[] { "line", "time-bars", "area", "table" });
+	public const string CountKey = "count";
+	private static readonly IReadOnlyList<string> CategoricalViews = Array.AsReadOnly(new[] { "bar", "pie", "donut", CountKey, "table" });
+	private static readonly IReadOnlyList<string> NumericViews = Array.AsReadOnly(new[] { "number", CountKey, "gauge", "histogram", "table" });
+	private static readonly IReadOnlyList<string> TemporalViews = Array.AsReadOnly(new[] { "line", "time-bars", "area", CountKey, "table" });
+
+	private static readonly IReadOnlyList<string> CountOnly = Array.AsReadOnly(new[] { CountKey });
 
 	public static IReadOnlyList<string> CompatibleViews(ProjectColumnInfo column) => NormalizedType(column.Type) switch
 	{
@@ -17,7 +20,7 @@ public static class DashboardChartRecipes
 		"smallint" or "integer" or "bigint" or "int2" or "int4" or "int8" or "numeric" or "decimal"
 			or "real" or "double precision" or "float4" or "float8" => NumericViews,
 		"date" or "timestamp" or "timestamp without time zone" or "timestamp with time zone" or "timestamptz" => TemporalViews,
-		_ => [],
+		_ => CountOnly,
 	};
 
 	public static DashboardChartRecipe? Create(ProjectTableSchema table, string sourceName, string fieldName, string type)
@@ -33,6 +36,27 @@ public static class DashboardChartRecipes
 		var relation = PostgreSqlIdentifier.Quote(table.Name);
 		var column = PostgreSqlIdentifier.Quote(field.Name);
 		var title = $"{sourceName} · {field.Name}";
+
+		if (type == CountKey)
+		{
+			return new($"{title} · count", "number",
+				$"""SELECT count({column}) AS records FROM {relation}""");
+		}
+
+		if (type == "gauge")
+		{
+			return new($"{title} · total", type,
+				$"""
+				WITH summary AS (
+				    SELECT coalesce(sum({column})::numeric, 0) AS total FROM {relation}
+				), gauge AS (
+				    SELECT total, greatest(100, ceil(total / 100) * 100) AS gauge_max
+				    FROM summary WHERE total >= 0
+				)
+				SELECT total, gauge_max * 0.70 AS warning_at, gauge_max * 0.90 AS critical_at, gauge_max
+				FROM gauge
+				""");
+		}
 
 		if (views == CategoricalViews)
 		{

@@ -64,15 +64,16 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 
 [![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
 
-**From a queue to a dashboard.** Live terminal requests send 24 synthetic orders
+**Queue to Artifacts.** Live terminal requests send 24 synthetic orders
 from four regions through a .NET workflow. The demo adds charts from the field
-picker and SQL, with a heatmap and threshold gauge alongside the order counts.
+picker, including Count and Gauge, and uses SQL for the review heatmap.
 A demo adapter posts an entity event to a second queue. The .NET worker creates
 a branded order summary you can open as a PDF in the run’s **Artifacts** tab.
 
 ![C# workflow code, a queue POST, mapped orders with labels, the chart picker, a dashboard heatmap and gauge, and a branded PDF order summary in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
 
-[.NET example and SQL](sdks/examples/dotnet-queued-orders.md)
+[.NET example and SQL](sdks/examples/dotnet-queued-orders.md) ·
+[Agents and humans in the loop](#quick-look)
 
 See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
 [data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.

@@ -62,30 +62,32 @@
 		else if (SelectedField is { } selected)
 		{
 			var options = DashboardChartRecipes.CompatibleViews(selected);
-			@if (options.Count == 0)
-			{
-				<p class="picker-hint">No starter chart for this field type. Use SQL to shape the data first.</p>
-			}
-			else
-			{
-				<div class="picker-example-label">Compatible charts · sample previews</div>
-				<div class="picker-options" role="group" aria-label="Compatible chart types">
-					@foreach (var option in ChartViews.All.Where(view => options.Contains(view.Key)))
+			<div class="picker-example-label">Compatible charts · sample previews</div>
+			<div class="picker-options" role="group" aria-label="Compatible chart types">
+				@foreach (var key in options)
+				{
+					var preview = key == DashboardChartRecipes.CountKey ? "number" : key;
+					var label = key switch
 					{
-						<div class="picker-option" @key="option.Key">
-							<button type="button" aria-pressed="@(_chartType == option.Key ? "true" : "false")"
-									@onclick="() => _chartType = option.Key">@option.Label</button>
-							<div class="picker-preview" aria-hidden="true" inert>
-								<BuildChart Spec="@DashboardChartExamples.For(option.Key)" Source="" PreviewOnly="true" />
-							</div>
+						DashboardChartRecipes.CountKey => "Count",
+						"number" => "Average",
+						_ => ChartViews.All.First(view => view.Key == key).Label
+					};
+					<div class="picker-option" @key="key">
+						<button type="button" aria-pressed="@(_chartType == key ? "true" : "false")"
+								@onclick="() => _chartType = key">@label</button>
+						<div class="picker-preview" aria-hidden="true" inert>
+							<BuildChart Spec="@DashboardChartExamples.For(preview)" Source="" PreviewOnly="true" />
 						</div>
-					}
-				</div>
-			}
-		}
-		@if (SelectedField is { } compatible && DashboardChartRecipes.CompatibleViews(compatible).Count > 0)
-		{
-			<p class="picker-hint">Review or edit the starter query in the SQL editor before saving.</p>
+					</div>
+				}
+			</div>
+			<p class="picker-hint">@(_chartType switch
+			{
+				DashboardChartRecipes.CountKey => "Count includes only records with a value in this field.",
+				"gauge" => "Gauge shows the field total. You can edit the scale and thresholds in SQL.",
+				_ => "Review or edit the starter query in the SQL editor before saving."
+			})</p>
 		}
 	</div>
 	<form class="picker-actions" method="dialog">
