@@ -9,6 +9,8 @@
   An open-source data and agentic workflow platform.
 </p>
 
+[Quickstart](#quickstart) · [Data platform](#data-platform) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
+
 ## From queue to artifacts
 
 ![C# workflow code, queue POSTs, agent and human review, the chart picker, a dashboard heatmap and gauge, and a branded PDF in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
@@ -22,8 +24,6 @@ scores; live runs use a Jev API token stored in the project vault.
 
 [.NET example and SQL](sdks/examples/dotnet-queued-orders.md) ·
 [Agents and humans in the loop](#quick-look)
-
-[Quickstart](#quickstart) · [Data platform](#data-platform) · [Capabilities](#what-you-can-build) · [How to run](#how-to-run-placecontext) · [SDKs](#connect-your-application-with-an-sdk) · [Docs](#documentation) · [Releases](https://github.com/bradlnz/placecontext/releases)
 
 Bring data from databases and event feeds into project SQL tables, shape it with
 typed mappings, and explore it through entities, relationships, and charts. Use
