@@ -62,16 +62,17 @@ In **Agent in the loop**, choose **Jev (TypeSafe)** under **Responding agent**.
 Existing steps default to **External agent** and continue to pause for a submitted
 response. The selection is preserved when editing, exporting, and importing workflows.
 
-Configure the question-generating model through `PlaceContext:Qemu:Agent`, then set
-`PlaceContext__TypeSafe__ApiKey` or `TYPESAFE_API_KEY` on the application server.
-Keep the key in deployment secrets rather than a workflow definition. The default
-model is pinned to `jev-1.14.0`; `PlaceContext__TypeSafe__Model` can select another
-model available to the account. The key is shared by Jev steps on that server.
+Get a key from [TypeSafe](https://docs.typesafe.ai/introduction/quickstart)
+and add it to the project Vault as `TYPESAFE_API_KEY`. The project key takes
+precedence over the server's `PlaceContext__TypeSafe__ApiKey` or
+`TYPESAFE_API_KEY`. Keep keys out of workflow definitions. The default model is
+`jev-1.14.0`; `PlaceContext__TypeSafe__Model` can select another model
+available to the account.
 
-The model generates one yes/no verification question from the instructions and
-preceding output. The runner sends that question and output to
-`https://api.typesafe.ai/v1/systemone`, using a `noul` question. Jev's result is
-saved under the configured response field, for example:
+Write the yes/no criterion in the step's instructions. PlaceContext submits it
+directly to `https://api.typesafe.ai/v1/systemone` as a `noul` question, with
+the workflow state as input. No separate question-writing model is required.
+PlaceContext saves Jev’s result under the configured response field, for example:
 
 ```json
 {
@@ -90,7 +91,8 @@ the output was approved. Set a condition on subsequent stages, such as
 `gte:agent_response.noul:0.9`, and choose an appropriate alternate path for other
 results. The threshold is a workflow decision, not an integration default.
 
-The request uses the preceding workflow output as remote model input. It is
+Jev receives workflow state, which can include original inputs and earlier step
+outputs. Only use this step when that data can be shared with TypeSafe. Input is
 limited to 65,536 characters and rejected rather than truncated. API errors,
 missing credentials, invalid probabilities, and timeouts fail the step before
 later stages run. The HTTP call has a 90-second deadline and does not retry
