@@ -39,19 +39,12 @@ p {
 }
 
 .board-panel {
+	container-type: inline-size;
 	min-width: 0;
-	padding-inline: 14px;
+	padding: 0 14px 12px;
 	border: 1px solid var(--border);
 	border-radius: 12px;
-	background: var(--card);
-}
-
-.board-attention {
-	border-top-width: 2px;
-}
-
-.board-attention:has(.board-row) {
-	border-top-color: var(--warn);
+	background: var(--dashboard-card-surface);
 }
 
 .board-panel-heading {
@@ -79,46 +72,73 @@ p {
 	color: var(--text-2);
 }
 
-.board-attention:has(.board-row) .board-icon {
-	background: var(--warn-bg);
-	color: var(--text);
-}
-
 .board-icon ::deep svg,
 .board-link ::deep svg {
 	width: 14px;
 	height: 14px;
 }
 
-ul {
+.board-log,
+.board-empty {
+	margin: 0;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--dashboard-plot, color-mix(in srgb, var(--card) 88%, var(--text)));
+}
+
+.board-log {
 	list-style: none;
 	padding: 0;
-	margin: 0;
 }
 
-.board-row,
 .board-empty {
-	padding-block: 10px;
-	border-top: 1px solid var(--border);
-}
-
-.board-empty strong {
-	display: block;
-	margin-bottom: 3px;
+	padding: 10px;
 }
 
 .board-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px 10px;
+}
+
+.board-row + .board-row {
+	border-top: 1px solid var(--border);
+}
+
+.board-row-meta {
+	grid-column: 1 / -1;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: 6px 12px;
+	gap: 5px 8px;
+}
+
+@container (min-width: 420px) {
+	.board-row {
+		grid-template-columns: 84px minmax(0, 1fr) auto;
+	}
+
+	.board-row-meta {
+		grid-column: auto;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 3px;
+	}
+}
+
+.board-time,
+.board-deadline time {
+	color: var(--text-3);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
 .board-row-content {
 	display: grid;
 	gap: 3px;
-	flex: 1 1 140px;
 	min-width: 0;
 }
 
@@ -141,12 +161,14 @@ strong {
 	justify-self: start;
 	align-items: center;
 	gap: 5px;
-	border-radius: 999px;
-	padding: 2px 7px;
+	border-radius: 5px;
+	padding: 2px 6px;
 	background: var(--card-2);
 	color: var(--text-2);
 	font-size: 11px;
 	font-weight: 600;
+	letter-spacing: .025em;
+	text-transform: uppercase;
 }
 
 .run-status::before {
@@ -155,6 +177,15 @@ strong {
 	height: 6px;
 	border-radius: 50%;
 	background: currentColor;
+}
+
+.run-status.is-review {
+	background: var(--warn-bg);
+	color: var(--text);
+}
+
+.run-status.is-review::before {
+	background: var(--warn);
 }
 
 .run-status.is-running {

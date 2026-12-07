@@ -10,24 +10,22 @@
 	</header>
 
 	<div class="board-grid">
-		<section class="board-panel board-attention" aria-label="Needs your attention">
+		<section class="board-panel" aria-label="Needs your attention">
 			<header class="board-panel-heading">
 				<span class="board-icon"><AppIcon Kind="human" /></span>
 				<h3>Needs your attention</h3>
 			</header>
 			@if (!WorkflowApprovals.Any() && !JobApprovals.Any())
 			{
-				<div class="board-empty">
-					<strong>No reviews to show</strong>
-					<p>No approvals found in recent runs.</p>
-				</div>
+				<p class="board-empty">No approvals found in recent runs.</p>
 			}
 			else
 			{
-				<ul>
+				<ul class="board-log">
 					@foreach (var run in WorkflowApprovals)
 					{
 						<li class="board-row" @key="run.RunId">
+							@RunMeta("Review", "is-review", run.StartedAt)
 							<div class="board-row-content">
 								<p class="board-kind">Workflow decision</p>
 								<strong>@run.WorkflowName</strong>
@@ -40,6 +38,7 @@
 					@foreach (var job in JobApprovals)
 					{
 						<li class="board-row" @key="job.RunId">
+							@RunMeta("Review", "is-review", job.StartedAt)
 							<div class="board-row-content">
 								<p class="board-kind">Execution safety approval</p>
 								<strong>@job.JobName</strong>
@@ -67,15 +66,12 @@
 					}
 					else
 					{
-						<ul>
+						<ul class="board-log">
 							@foreach (var run in ActiveWorkflows)
 							{
 								<li class="board-row" @key="run.RunId">
-									<div class="board-row-content">
-										<strong>@run.WorkflowName</strong>
-										<span class="run-status @(run.Status == ChainRunStatus.Running ? "is-running" : "")">@run.Status</span>
-									</div>
-									<a class="board-link" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run <AppIcon Kind="arrow-right" /></a>
+									@ActiveRun(run.WorkflowName, run.Status.ToString(), run.Status == ChainRunStatus.Running,
+										run.StartedAt, RunHref(run), $"View run: {run.WorkflowName}")
 								</li>
 							}
 						</ul>
@@ -96,15 +92,12 @@
 					}
 					else
 					{
-						<ul>
+						<ul class="board-log">
 							@foreach (var job in ActiveJobs)
 							{
 								<li class="board-row" @key="job.RunId">
-									<div class="board-row-content">
-										<strong>@job.JobName</strong>
-										<span class="run-status @(job.Status == DashboardJobStatus.Running ? "is-running" : "")">@job.Status</span>
-									</div>
-									<a class="board-link" href="@JobHref(job)" aria-label="@($"View job run: {job.JobName}")">View run <AppIcon Kind="arrow-right" /></a>
+									@ActiveRun(job.JobName, job.Status.ToString(), job.Status == DashboardJobStatus.Running,
+										job.StartedAt, JobHref(job), $"View job run: {job.JobName}")
 								</li>
 							}
 						</ul>
@@ -133,10 +126,26 @@
 		: PageRoutes.DashboardRun(ProjectId, run.RunId);
 	private string JobHref(DashboardJobActivityView job) => PageRoutes.JobRun(ProjectId, job.JobId, job.RunId);
 
+	private static RenderFragment ActiveRun(string name, string status, bool running, DateTimeOffset startedAt,
+		string href, string linkLabel) => @<text>
+		@RunMeta(status, running ? "is-running" : null, startedAt)
+		<div class="board-row-content"><strong>@name</strong></div>
+		<a class="board-link" href="@href" aria-label="@linkLabel">View run <AppIcon Kind="arrow-right" /></a>
+	</text>;
+
+	private static RenderFragment RunMeta(string status, string? style, DateTimeOffset startedAt) => @<div class="board-row-meta">
+		<span class="run-status @style">@status</span>
+		<time class="board-time" datetime="@IsoTime(startedAt)" title="@($"Started {DisplayTime(startedAt)}")">@startedAt.UtcDateTime.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture)</time>
+	</div>;
+
 	private static RenderFragment Deadline(DateTimeOffset? candidate) => @<text>
 		@if (candidate is { } deadline)
 		{
-			<p class="board-deadline">Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
+			<p class="board-deadline">Due <time datetime="@IsoTime(deadline)">@DisplayTime(deadline)</time></p>
 		}
 	</text>;
+
+	private static string IsoTime(DateTimeOffset value) => value.ToString("O", CultureInfo.InvariantCulture);
+	private static string DisplayTime(DateTimeOffset value)
+		=> value.UtcDateTime.ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture);
 }

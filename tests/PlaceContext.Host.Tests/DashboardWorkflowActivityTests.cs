@@ -46,10 +46,14 @@ public sealed partial class BuildChatTests
 			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
 		Assert.Contains("Needs your attention", html);
 		Assert.True(html.IndexOf("Needs your attention", StringComparison.Ordinal) < html.IndexOf("Active workflows", StringComparison.Ordinal));
-		Assert.True(html.IndexOf("Active jobs", StringComparison.Ordinal) < html.IndexOf("Project activity", StringComparison.Ordinal));
+		Assert.True(html.IndexOf("Active workflows", StringComparison.Ordinal) < html.IndexOf("Active jobs", StringComparison.Ordinal));
+		Assert.DoesNotContain("Project activity", html);
 		Assert.Contains("Workflow decision", html);
 		Assert.Contains("run-status is-running", html);
-		Assert.DoesNotContain("No reviews to show", html);
+		Assert.DoesNotContain("No approvals found in recent runs.", html);
+		Assert.Contains("board-row-meta", html);
+		Assert.Contains("run-status is-review", html);
+		Assert.Contains("Started 07 Dec, 00:00 UTC", html);
 		Assert.Contains("Ready to publish?", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{review}", html);
 		Assert.Contains("Action Board", html);
