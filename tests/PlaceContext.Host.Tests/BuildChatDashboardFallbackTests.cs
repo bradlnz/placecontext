@@ -70,7 +70,7 @@ public sealed partial class BuildChatTests
             (await renderer.RenderComponentAsync<PlaceContext.Host.Components.Pages.BuildChat>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { ["ProjectId"] = fixture.ProjectId }))).ToHtmlString());
         Assert.DoesNotContain("Add a model", html);
-		Assert.Contains("Project activity", html);
+		Assert.DoesNotContain("Project activity", html);
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 

@@ -84,7 +84,6 @@
 							{
 								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" />
 							}
-							<h2 class="dashboard-tiles-heading">Project activity</h2>
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">
                             @foreach (var key in Vm.DashboardTileKeys)
