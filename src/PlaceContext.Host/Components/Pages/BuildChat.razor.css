@@ -234,7 +234,6 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 
 .dashboard-tile.tile-resizing { box-sizing:border-box; z-index:2; box-shadow:0 0 0 2px var(--brand); }
 
-.dashboard-tiles-heading { margin:0 0 12px; font-size:16px; font-weight:600; }
 
 .dcmodal-overlay.workflow-human-input-overlay { align-items:center; justify-content:center; padding:16px; }
 .dcmodal-overlay.workflow-human-input-overlay > .dcmodal { width:640px; max-width:100%; height:auto; max-height:calc(100dvh - 32px); border:1px solid var(--border-2); border-radius:12px; box-shadow:0 24px 80px rgba(0,0,0,.4); }
@@ -242,3 +241,5 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 
 .dashboard-add-chart { min-height:36px; border-radius:8px; text-transform:none; letter-spacing:normal; }
 .chart-query-modal label { display:block; margin-bottom:5px; }
+
+.dashboard-chart { background:color-mix(in srgb, var(--card) 55%, var(--dashboard-plot)); }

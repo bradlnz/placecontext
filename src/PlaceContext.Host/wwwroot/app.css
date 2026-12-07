@@ -15,6 +15,7 @@
 #dcshell {
     --bg:var(--tenant-bg,#000000); --panel:var(--tenant-panel,#0b0b0b); --card:var(--tenant-panel,#0b0b0b); --card-2:#141414; --hover:#1c1c1c;
     --bg-tilt:#000000;
+	--dashboard-plot:#25282c; --dashboard-grid:#434950;
     --border:#303030; --border-2:#414141;
     --text:var(--tenant-text,#f5f5f5); --text-2:#d2d2d2; --text-3:#b1b1b1; --text-4:#888888;
     --brand:var(--tenant-accent,#ffffff); --brand-2:var(--tenant-accent,#dddddd); --brand-bg:rgba(255,255,255,0.08); --brand-fg:#000000;
@@ -31,6 +32,7 @@
 html[data-pc-theme="light"] #dcshell, html:not([data-pc-theme]) #dcshell[data-theme="light"] {
     --bg:#ffffff; --panel:#ffffff; --card:#ffffff; --card-2:#f3f4f6; --hover:#eef0f4;
     --bg-tilt:#ffffff;
+	--dashboard-plot:#f7f9fc; --dashboard-grid:#d6dde7;
     --border:#e5e7eb; --border-2:#cdd2da;
     --text:#202532; --text-2:#4d5666; --text-3:#626c7c; --text-4:#737d8c;
     --brand:var(--tenant-accent,#404040); --brand-2:var(--tenant-accent,#262626); --brand-bg:#f0f0f0; --brand-fg:#ffffff;

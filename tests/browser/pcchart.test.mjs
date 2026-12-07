@@ -192,3 +192,17 @@ test('dashboard series use labelled markers without changing the values when swi
   assert.equal(host.find('polygon').length, 0);
   assert.equal(host.find('rect')[1].getAttribute('aria-label'), 'Count · B: 7');
 });
+
+
+test('dashboard plots use their own brighter dark series and grid without changing other charts', async () => {
+  const h = setup(), dashboard = h.host('dashboard'), standard = h.host('standard');
+  h.theme('dark');
+  await flush();
+  const line = { ...spec, type: 'line' };
+  h.api.render('dashboard', line, true);
+  h.api.render('standard', line);
+  assert.equal(dashboard.find('polyline')[0].getAttribute('stroke'), '#7ee2b8');
+  assert.equal(standard.find('polyline')[0].getAttribute('stroke'), '#3987e5');
+  assert.ok(dashboard.find('line').some(line => line.getAttribute('stroke') === 'var(--dashboard-grid)'));
+  assert.ok(standard.find('line').every(line => line.getAttribute('stroke') !== 'var(--dashboard-grid)'));
+});

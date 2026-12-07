@@ -16,5 +16,10 @@ th,td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); 
 	font-size:12px;
 }
 .chart-view-control select { min-height:32px; border-radius:6px; }
-.switchable-chart .chart-plot { border:1px solid var(--border); border-radius:8px; background:var(--card-2); }
+.switchable-chart .chart-plot {
+	--chart-axis-label: var(--text);
+	border:1px solid var(--dashboard-grid);
+	border-radius:8px;
+	background:var(--dashboard-plot);
+}
 .switchable-chart ::deep svg [tabindex]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }

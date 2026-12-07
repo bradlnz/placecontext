@@ -4,7 +4,7 @@ window.pcchart = (() => {
   const LIGHT = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7', '#e34948', '#e87ba4', '#eb6834'];
   const DARK = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9', '#e66767', '#d55181', '#d95926'];
   const SQL_LIGHT = ['#176d52', '#1d65ba', '#ae5914', '#a33142'];
-  const SQL_DARK = ['#65c7a2', '#75aaf3', '#e9ae65', '#ee8293'];
+  const SQL_DARK = ['#7ee2b8', '#8cc8ff', '#ffd285', '#ff9aae'];
   const charts = new Map();
   const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
   let queued = false;
@@ -22,7 +22,7 @@ window.pcchart = (() => {
   }
 
   function label(svg, x, y, text, attributes = {}) {
-    const element = node('text', { x, y, fill: 'var(--text-2, #64748b)', ...attributes }, text);
+    const element = node('text', { x, y, fill: 'var(--chart-axis-label, var(--text-2, #64748b))', ...attributes }, text);
     svg.appendChild(element);
     return element;
   }
@@ -90,7 +90,7 @@ window.pcchart = (() => {
       const fraction = tick / 4;
       const value = (low * (1 - fraction) + high * fraction) * magnitude;
       const position = bottom - fraction * (bottom - top);
-      svg.appendChild(node('line', { x1: left, x2: right, y1: position, y2: position, stroke: 'var(--border, #dbe2ea)' }));
+      svg.appendChild(node('line', { x1: left, x2: right, y1: position, y2: position, stroke: dashboard ? 'var(--dashboard-grid)' : 'var(--border, #dbe2ea)' }));
       label(svg, left - 8, position + 4, number(value), { 'text-anchor': 'end' });
     }
     svg.appendChild(node('line', { x1: left, x2: right, y1: zero, y2: zero, stroke: 'var(--text-3, #94a3b8)' }));
@@ -101,7 +101,7 @@ window.pcchart = (() => {
       if (index % stride !== 0) {
         return;
       }
-      if (dashboard) svg.appendChild(node('line', { x1: x(index), x2: x(index), y1: top, y2: bottom, stroke: 'var(--border)' }));
+      if (dashboard) svg.appendChild(node('line', { x1: x(index), x2: x(index), y1: top, y2: bottom, stroke: 'var(--dashboard-grid)' }));
       const text = label(svg, x(index), bottom + 20, shorten(name, 12), { 'text-anchor': 'middle' });
       text.appendChild(node('title', {}, name));
     });
@@ -116,11 +116,11 @@ window.pcchart = (() => {
         }
         svg.appendChild(node('polyline', {
           points,
-          fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round',
+          fill: 'none', stroke: color, 'stroke-width': dashboard ? 2.25 : 2, 'stroke-linejoin': 'round',
         }));
         series.values.forEach((value, index) => mark(svg, 'circle',
-          { cx: x(index), cy: y(value), r: dashboard ? 4 : 3, fill: color,
-            ...(dashboard ? { stroke: 'var(--card-2)', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
+          { cx: x(index), cy: y(value), r: dashboard ? 4.5 : 3, fill: color,
+            ...(dashboard ? { stroke: 'var(--dashboard-plot)', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
         return;
       }
       const barWidth = Math.min(36, slot * 0.75 / spec.series.length);
