@@ -113,7 +113,17 @@ cluster and follow the
 [production Kubernetes guide](deploy/release/README.md#production-on-kubernetes).
 You provide workers, PostgreSQL, S3-compatible storage, TLS, and the required
 cluster add-ons. The installer deploys PlaceContext; it does not provision
-cloud infrastructure. One-click provider templates are not included.
+cloud infrastructure.
+
+### Try PlaceContext on a cloud VM
+
+For a single-VM evaluation, use one of the templates below. The installer
+sets up PlaceContext and bundled PostgreSQL. Open the portal through an SSH
+tunnel; these templates do not expose it on the internet.
+
+- **AWS:** [Create an evaluation stack with CloudFormation](deploy/evaluation/README.md#aws-cloudformation).
+- **Azure:** [Create an evaluation VM with Terraform](deploy/evaluation/README.md#azure-terraform).
+- **Google Cloud:** [Create an evaluation deployment with Infrastructure Manager or Terraform](deploy/evaluation/README.md#google-cloud-infrastructure-manager-or-terraform).
 
 In a mixed cluster, [configure job placement](src/PlaceContext.Host/Wiki/cluster-and-nodes.md#job-placement)
 to send container jobs to local or cloud workers independently of where the portal runs.
