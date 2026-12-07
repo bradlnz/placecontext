@@ -56,4 +56,32 @@ public sealed class DashboardChartRecipeTests
 		Assert.Contains($"ORDER BY bucket DESC LIMIT {ChartSpec.MaxLabels}", recipe.Sql);
 		Assert.EndsWith("ORDER BY bucket", recipe.Sql);
 	}
+
+	[Theory]
+	[InlineData("text")]
+	[InlineData("bigint")]
+	[InlineData("timestamp with time zone")]
+	[InlineData("jsonb")]
+	public void Count_returns_a_stat_of_non_null_field_values(string type)
+	{
+		var table = new ProjectTableSchema("order items", [new("""order"id""", type, true, false)]);
+		var recipe = DashboardChartRecipes.Create(table, "Orders", """order"id""", DashboardChartRecipes.CountKey);
+		Assert.NotNull(recipe);
+		Assert.Equal("number", recipe.Type);
+		Assert.Equal("""SELECT count("order""id") AS records FROM "order items" """.TrimEnd(), recipe.Sql);
+	}
+
+	[Fact]
+	public void Gauge_returns_an_editable_scale_and_bands_for_a_non_negative_total()
+	{
+		var table = new ProjectTableSchema("orders", [new("quantity", "bigint", true, false)]);
+		var recipe = DashboardChartRecipes.Create(table, "Orders", "quantity", "gauge");
+		Assert.NotNull(recipe);
+		Assert.Equal("gauge", recipe.Type);
+		Assert.Contains("""sum("quantity")::numeric""", recipe.Sql);
+		Assert.Contains("WHERE total >= 0", recipe.Sql);
+		Assert.Contains("gauge_max * 0.70 AS warning_at", recipe.Sql);
+		Assert.Contains("gauge_max * 0.90 AS critical_at", recipe.Sql);
+	}
+
 }
