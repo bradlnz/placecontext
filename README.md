@@ -13,7 +13,16 @@
 
 ## Demo: From intake queue to artifacts
 
+[![Watch the 52-second PlaceContext product overview](docs/images/placecontext-product-video.jpg)](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4)
+
+[Watch the 52-second product overview](https://cdn.jsdelivr.net/gh/bradlnz/placecontext@28a147cd596952f77c317ad9a1f6428e08a3f1c2/docs/images/placecontext-product-overview.mp4) · [Download MP4](docs/images/placecontext-product-overview.mp4?raw=true)
+
+<details>
+<summary>Full workflow walkthrough (GIF)</summary>
+
 ![PlaceContext demo of queue intake, agent and human review, the dashboard, and workflow artifacts](docs/images/dotnet-queue-data-tour.gif)
+
+</details>
 
 The .NET workflow uses [TypeSafe’s Jev](https://docs.typesafe.ai/introduction/quickstart)
 to check proposed data labels and sends low-confidence cases for human review.
