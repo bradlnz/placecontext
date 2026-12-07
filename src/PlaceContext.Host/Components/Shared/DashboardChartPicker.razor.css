@@ -25,7 +25,7 @@
 .picker-example-label { margin-bottom:-8px; color:var(--text-2); font-size:12px; }
 .picker-option {
 	position:relative; display:flex; flex-direction:column; gap:6px; min-width:0;
-	padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--dashboard-card-surface);
+	padding:8px; border:1px solid var(--border); border-radius:8px; background:transparent;
 }
 .picker-option button {
 	display:block; min-height:23px; padding:0 3px;

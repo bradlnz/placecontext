@@ -8,6 +8,7 @@ using PlaceContext.Infrastructure.Security;
 
 namespace PlaceContext.Infrastructure.Tests;
 
+[Collection(PostgresProjectRoleTestsCollection.Name)]
 public sealed class ProjectDataBatchWriteTests
 {
     [ChainInputResumeTests.PostgresFact]

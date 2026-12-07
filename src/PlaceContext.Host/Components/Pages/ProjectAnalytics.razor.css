@@ -303,7 +303,7 @@
 }
 
 .analytics-page { --font-sans:var(--font-workspace); font-family:var(--font-sans); }
-.sql-chart-card { background:var(--dashboard-card-surface); }
+.sql-chart-card { background:transparent; }
 .sql-chart-card .chart-name { margin:0; font-size:15px; }
 .sql-chart-card ::deep .chart-plot { height:285px; }
 .analytics-page[data-tv-mode] .sql-chart-card ::deep .chart-plot { height:clamp(300px, 42vh, 620px); }

@@ -5,6 +5,7 @@ using PlaceContext.Infrastructure.ProjectData;
 
 namespace PlaceContext.Infrastructure.Tests;
 
+[Collection(PostgresProjectRoleTestsCollection.Name)]
 public sealed class ProjectSqlIsolationTests
 {
     [ChainInputResumeTests.PostgresFact]
