@@ -9,6 +9,7 @@ using PlaceContext.TestSupport;
 
 namespace PlaceContext.Infrastructure.Tests;
 
+[Collection(PostgresProjectRoleTestsCollection.Name)]
 public sealed class DataMappingLabelsPostgresTests
 {
 	[ChainInputResumeTests.PostgresFact]
