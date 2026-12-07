@@ -64,11 +64,15 @@ shows monthly revenue, revenue share by category, and units sold by channel.
 
 [![PlaceContext Data Analytics showing a sales revenue line chart, category pie chart, and grouped sales totals](docs/images/sales-analytics.png)](docs/images/sales-analytics.png)
 
-On the **Dashboard**, pick an entity or table and a field to see compatible
-charts. Switch a chart to its underlying table, or scroll to load more charts.
-The recording uses synthetic site-monitoring data.
+**From a queue to a dashboard.** A live terminal request sends synthetic orders
+to a .NET workflow. It maps and labels the records, then the dashboard shows
+which orders need review. A demo adapter publishes an explicit entity event to
+a second queue. The .NET worker returns a PDF receipt you can open in the run’s
+**Artifacts** tab.
 
-![Dashboard chart previews, a threshold gauge and heatmap, and more charts loading as you scroll](docs/images/dashboard-chart-tour.gif)
+![C# workflow code, a queue POST, mapped orders with labels, dashboard charts, and the PDF receipt in workflow Artifacts](docs/images/dotnet-queue-data-tour.gif)
+
+[.NET example and SQL](sdks/examples/dotnet-queued-orders.md)
 
 See [project data](src/PlaceContext.Host/Wiki/project-data.md) for what works today and
 [data platform and modelling requirements](docs/data-platform-modelling.md) for the proposed next slice.
