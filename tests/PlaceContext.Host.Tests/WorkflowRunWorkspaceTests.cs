@@ -61,6 +61,11 @@ public sealed partial class BuildChatTests
 		Assert.Equal(run.Id, vm.OpenRun?.Id);
 
 		var html = await RenderRunArtifactsAsync(vm);
+		Assert.Contains("dc-run-list dccard run-artifact-list", html);
+		Assert.Contains("dc-run-row run-artifact-row", html);
+		Assert.Contains("dc-run-name", html);
+		Assert.Contains("run-artifact-marker", html);
+		Assert.Contains("aria-label=\"Preview Report.pdf\"", html);
 		Assert.Contains("321 bytes", html);
 		Assert.Contains($"/runs/{file.RunId}/artifacts/{file.Id}", html);
 		Assert.Contains("data-pc-pdf", html);

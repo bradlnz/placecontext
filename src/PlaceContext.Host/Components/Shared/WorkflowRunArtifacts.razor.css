@@ -3,7 +3,8 @@
 	gap: 12px;
 	min-width: 0;
 }
-header, li {
+.workflow-run-artifacts { container-type: inline-size; }
+header {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -11,13 +12,45 @@ header, li {
 	gap: 8px 12px;
 }
 h3, h4, p, ul { margin: 0; }
-ul { padding: 0; list-style: none; }
-li {
-	padding-block: 8px;
-	border-bottom: 1px solid var(--border);
+.run-artifact-list {
+	padding: 0;
+	list-style: none;
+	overflow: hidden;
 }
-li > div { min-width: 0; overflow-wrap: anywhere; }
-small { display: block; color: var(--text-3); }
+.run-artifact-row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+}
+.run-artifact-marker {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+	background: var(--card-2);
+	color: var(--text-2);
+}
+.run-artifact-file {
+	display: grid;
+	min-width: 0;
+	gap: 3px;
+}
+.run-artifact-file small {
+	color: var(--text-3);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+.run-artifact-preview-button {
+	min-height: 32px;
+	text-transform: none;
+	letter-spacing: normal;
+}
+@container (max-width: 300px) {
+	.run-artifact-row { grid-template-columns: auto minmax(0, 1fr); }
+	.run-artifact-preview-button { grid-column: 2; justify-self: start; }
+}
 .run-artifact-selection {
 	padding: 12px;
 	border: 1px solid var(--border);
