@@ -23,18 +23,17 @@ p {
 	overflow-wrap: anywhere;
 }
 
-.board-grid,
-.board-active {
+.board-grid {
 	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
 	gap: 12px;
-	align-content: start;
 	min-width: 0;
+	align-items: stretch;
 }
 
-@container (min-width: 780px) {
-	.board-grid {
-		grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-		align-items: start;
+@container (width >= 692px) and (width < 1044px) {
+	.board-grid:has(> :nth-child(3)) > :first-child {
+		grid-column: 1 / -1;
 	}
 }
 
@@ -156,41 +155,26 @@ strong {
 	font-weight: 600;
 }
 
-.run-status {
+.board-review-status {
 	display: inline-flex;
-	justify-self: start;
 	align-items: center;
 	gap: 5px;
 	border-radius: 5px;
 	padding: 2px 6px;
-	background: var(--card-2);
-	color: var(--text-2);
+	background: var(--warn-bg);
+	color: var(--text);
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: .025em;
 	text-transform: uppercase;
 }
 
-.run-status::before {
+.board-review-status::before {
 	content: "";
 	width: 6px;
 	height: 6px;
 	border-radius: 50%;
-	background: currentColor;
-}
-
-.run-status.is-review {
-	background: var(--warn-bg);
-	color: var(--text);
-}
-
-.run-status.is-review::before {
 	background: var(--warn);
-}
-
-.run-status.is-running {
-	background: var(--running-bg);
-	color: var(--running);
 }
 
 .board-link {

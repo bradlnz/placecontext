@@ -49,10 +49,10 @@ public sealed partial class BuildChatTests
 		Assert.True(html.IndexOf("Active workflows", StringComparison.Ordinal) < html.IndexOf("Active jobs", StringComparison.Ordinal));
 		Assert.DoesNotContain("Project activity", html);
 		Assert.Contains("Workflow decision", html);
-		Assert.Contains("run-status is-running", html);
+		Assert.Contains("class=\"run-status-badge\" data-status=\"Running\"", html);
 		Assert.DoesNotContain("No approvals found in recent runs.", html);
 		Assert.Contains("board-row-meta", html);
-		Assert.Contains("run-status is-review", html);
+		Assert.Contains("board-review-status", html);
 		Assert.Contains("Started 07 Dec, 00:00 UTC", html);
 		Assert.Contains("Ready to publish?", html);
 		Assert.Contains($"/project/{f.ProjectId}/workflows/{workflow}/runs/{review}", html);
