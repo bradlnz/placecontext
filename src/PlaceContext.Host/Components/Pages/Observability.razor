@@ -190,15 +190,15 @@ else
                         <div><span class="suite-caret"><AppIcon Kind="chevron-down" /></span><strong>Job run catalogue</strong><span>@Vm.Reports.Count across the workspace</span></div>
                         <span class="suite-result">@Vm.ActiveStatusCount(JobRunStatus.Succeeded) succeeded</span>
                     </header>
-                    <div class="run-list">
+                    <div class="run-list dc-run-list">
                         @foreach (var rep in Vm.Reports)
                         {
                             var run = rep.Run;
-                            <article class="run-row" @onclick="@(() => Vm.OpenRun(rep))">
+                            <article class="run-row dc-run-row" @onclick="@(() => Vm.OpenRun(rep))">
                                 <div class="run-row-inner">
                                     <span class="status-pill" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
                                     <div class="flex-fill">
-                                        <span class="job-name">@rep.JobName</span>
+                                        <span class="job-name dc-run-name">@rep.JobName</span>
                                         <span class="project-name">@rep.ProjectName</span>
                                     </div>
                                     <span class="note-sm">
@@ -247,15 +247,15 @@ else
                         <div><span class="suite-caret"><AppIcon Kind="chevron-down" /></span><strong>Workflow run catalogue</strong><span>@Vm.ChainReports.Count across the workspace</span></div>
                         <span class="suite-result">@Vm.ActiveStatusCount(JobRunStatus.Succeeded) succeeded</span>
                     </header>
-                    <div class="run-list">
+                    <div class="run-list dc-run-list">
                         @foreach (var rep in Vm.ChainReports)
                         {
                             var run = rep.Run;
-							<button type="button" class="run-row workflow-run-row" @onclick="() => Vm.NavigateToChainRunAsync(rep)">
+							<button type="button" class="run-row dc-run-row workflow-run-row" @onclick="() => Vm.NavigateToChainRunAsync(rep)">
 								<span class="run-row-inner">
 									<span class="status-pill" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
 									<span class="flex-fill">
-										<span class="job-name">@run.ChainName</span>
+										<span class="job-name dc-run-name">@run.ChainName</span>
 										<span class="project-name">@rep.ProjectName</span>
 									</span>
 									<span class="note-sm">
@@ -296,14 +296,14 @@ else
                         <div><span class="suite-caret"><AppIcon Kind="chevron-down" /></span><strong>Live trace catalogue</strong><span>@Vm.LiveTraces.Count on this replica</span></div>
                         <span class="suite-result">@Vm.ActiveStatusCount(JobRunStatus.Succeeded) succeeded</span>
                     </header>
-                    <div class="run-list">
+                    <div class="run-list dc-run-list">
                         @foreach (var t in Vm.LiveTraces)
                         {
-                            <article class="run-row" @onclick="@(() => Vm.OpenLiveTrace(t))">
+                            <article class="run-row dc-run-row" @onclick="@(() => Vm.OpenLiveTrace(t))">
                                 <div class="run-row-inner">
                                     <span class="status-pill" style="color:@Vm.Presentation.StatusColor(t.Status); background:@Vm.Presentation.StatusBackground(t.Status)">@Vm.Presentation.StatusLabel(t.Status)</span>
                                     <div class="flex-fill">
-                                        <span class="job-name">@(t.JobName ?? Vm.Presentation.AbbreviatedId(t.JobId))</span>
+                                        <span class="job-name dc-run-name">@(t.JobName ?? Vm.Presentation.AbbreviatedId(t.JobId))</span>
                                         <span class="project-name">trace @Vm.TraceLabel(t)…</span>
                                     </div>
                                     <span class="note-sm">@t.Shards.Count shard(s)</span>

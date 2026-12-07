@@ -86,7 +86,7 @@
                         {
 							@if (Vm.Conversation.ProjectId == ProjectId && (Vm.WorkflowActivity is not null || Vm.DashboardJobActivity is not null))
 							{
-								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" />
+								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">
@@ -498,7 +498,14 @@
             <div class="dcmodal-body">
 				<label for="dashboard-chart-title">Chart title</label>
 				<input id="dashboard-chart-title" class="dcinput" maxlength="200" @bind="Vm.ChartTitleDraft" />
-				<p>Use a read-only SELECT. Return one number for a count card, or labels and values for a chart.</p>
+				<label for="dashboard-chart-view">Visualization</label>
+				<select id="dashboard-chart-view" class="dcinput" @bind="Vm.ChartViewDraft" disabled="@Vm.ChartQuerySaving">
+					@foreach (var view in PlaceContext.Application.Features.ChartViews.All)
+					{
+						<option value="@view.Key">@view.Label</option>
+					}
+				</select>
+				<p>Use a read-only SELECT. @PlaceContext.Application.Features.ChartViews.QueryShape(Vm.ChartViewDraft)</p>
                 <div class="chart-query-editor"><WorkflowQueryEditor @ref="_chartQueryEditor" @key="editingChart.Id" Value="@Vm.ChartSqlDraft" Tables="@Vm.ChartQueryTables" Label="Chart SQL query" /></div>
                 @if (Vm.ChartQueryError is { } queryError) { <p role="alert">@queryError</p> }
             </div>

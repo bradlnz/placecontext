@@ -12,6 +12,7 @@ public sealed partial class BuildChatViewModel
 	public bool CanUseSqlCharts { get; private set; }
 	public bool CreatingDashboardChart { get; private set; }
 	public string ChartTitleDraft { get; set; } = "";
+	public string ChartViewDraft { get; set; } = "line";
 
     public sealed record DashboardChartResult(ChartSpec? Spec, DateTimeOffset? UpdatedAt, string? Error = null);
     public Dictionary<Guid, DashboardChartResult> DashboardChartResults { get; } = [];
@@ -41,6 +42,7 @@ public sealed partial class BuildChatViewModel
 		EditingChart = chart;
 		CreatingDashboardChart = creating;
 		ChartTitleDraft = creating ? "" : ChartSpec.TryParse(chart.ChartJson)?.Title ?? "Chart";
+		ChartViewDraft = ChartSpec.TryParse(chart.ChartJson)?.Type ?? "line";
 		ChartSqlDraft = chart.Sql ?? "";
         ChartQueryError = null;
         ChartQueryTables = [];
@@ -78,19 +80,21 @@ public sealed partial class BuildChatViewModel
 			var title = ChartTitleDraft.Trim();
 			if (title.Length is < 1 or > 200) throw new ArgumentException("Enter a title of up to 200 characters.");
 			var creating = CreatingDashboardChart;
-			var spec = await DashboardChartData.ReadAsync(service, permissions, projectId, title, "line", sql);
+			var view = ChartViewDraft;
+			var spec = await DashboardChartData.ReadAsync(service, permissions, projectId, title, view, sql);
             if (version != _chartVersion) return;
             var saved = JsonSerializer.Deserialize<DashboardSettings>(JsonSerializer.Serialize(Dashboard))!;
 			var layout = saved.ForAgent(Conversation.AgentId);
 			var charts = layout.Charts;
 			var index = charts.FindIndex(c => c.Id == chart.Id);
 			var updated = chart with { Sql = sql, Live = true, Source = "Tenant SQL",
-				ChartJson = ChartDefinition(title).ToJson() };
+				ChartJson = ChartDefinition(title, view).ToJson() };
 			if (creating)
 			{
 				if (charts.Count >= 8) throw new InvalidOperationException("This dashboard already has eight charts.");
 				charts.Add(updated);
-				if (spec?.SingleValue is not null) layout.TileSizes[updated.Id.ToString()] = "square";
+				if (view == "number" || (view == "line" && spec?.SingleValue is not null))
+					layout.TileSizes[updated.Id.ToString()] = "square";
 			}
 			else
 			{
@@ -163,7 +167,7 @@ public sealed partial class BuildChatViewModel
 					}
                     var definition = ChartSpec.TryParse(chart.ChartJson)!;
                     var spec = await DashboardChartData.ReadAsync(service, permissions, projectId,
-                        definition.Title ?? "Chart", "line", chart.Sql, ct);
+                        definition.Title ?? "Chart", definition.Type, chart.Sql, ct);
                     result = new(spec, DateTimeOffset.UtcNow);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -193,5 +197,5 @@ public sealed partial class BuildChatViewModel
         }
     }
 
-	private static ChartSpec ChartDefinition(string title) => new("line", title, ["Value"], [new("Value", [0])]);
+	private static ChartSpec ChartDefinition(string title, string type = "line") => new(type, title, ["Value"], [new("Value", [0])]);
 }

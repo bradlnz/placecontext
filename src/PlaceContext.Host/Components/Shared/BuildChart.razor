@@ -7,13 +7,10 @@
 	{
 		<div class="chart-view-control">
 			<select class="dcinput" id="@(_id + "-view")" aria-label="@($"Chart view: {Spec.Title ?? "Chart"}")" @bind:get="View" @bind:set="SetView">
-				@if (Spec.SingleValue is not null)
+				@foreach (var view in ChartViews.All.Where(v => ChartViews.Accepts(v.Key, Spec)))
 				{
-					<option value="number">Number</option>
+					<option value="@view.Key">@view.Label</option>
 				}
-				<option value="line">Line</option>
-				<option value="bar">Bars</option>
-				<option value="table">Table</option>
 			</select>
 		</div>
 	}
@@ -44,9 +41,10 @@
 	private readonly string _id = "build-chart-" + Guid.NewGuid().ToString("N");
 	private string? _selectedView;
 	private string? _rendered, _error;
-	private string View => _selectedView is null or "number"
-		? Spec.SingleValue is null ? "line" : "number"
-		: _selectedView;
+	private string View => _selectedView is { } selected && ChartViews.Accepts(selected, Spec)
+		? selected
+		: Spec.Type == "line" && Spec.SingleValue is not null ? "number"
+		: ChartViews.Accepts(Spec.Type, Spec) ? Spec.Type : "table";
 	private bool ShowingTable => Switchable && View == "table";
 	private bool ShowingNumber => Switchable && View == "number";
 	private void SetView(string? view) => _selectedView = view;

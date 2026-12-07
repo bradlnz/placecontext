@@ -1,0 +1,7 @@
+@using PlaceContext.Host.Components.ViewModels.Helpers
+
+<span class="run-status-badge" data-status="@Status" style="color:@StatusHelper.Color(Status); background:@StatusHelper.Background(Status)">@Status</span>
+
+@code {
+	[Parameter, EditorRequired] public string Status { get; set; } = "";
+}

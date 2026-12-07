@@ -20,7 +20,7 @@ public interface IChainRunRepository
             .Select(run => new ChainRunPollSnapshot(run.Id, null, run)).ToArray();
 
 	/// <summary>Bounded metadata for active runs and, when authorized, pending input candidates.</summary>
-	Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default);
+	Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default, int take = 5);
 
     /// <summary>The most recent chain runs across every chain and project (tenant-scoped), newest
     /// first — the cross-project Observability/Cluster chain lens.</summary>

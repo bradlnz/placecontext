@@ -19,6 +19,6 @@ public sealed class ListDashboardJobActivityHandler(IDashboardJobActivityReader 
 		}
 
 		var canApprove = await permissions.HasAsync(Permission.JobsManage, ct);
-		return await reader.ListAsync(query.ProjectId, clock.UtcNow, canApprove, ct);
+		return await reader.ListAsync(query.ProjectId, clock.UtcNow, canApprove, ct, Math.Clamp(query.Limit, 1, 25));
 	}
 }

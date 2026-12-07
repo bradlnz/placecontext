@@ -7,12 +7,11 @@ namespace PlaceContext.Infrastructure.Persistence;
 
 public sealed class DbDashboardJobActivityReader(AppDbContext db) : IDashboardJobActivityReader
 {
-	private const int VisiblePerGroup = 5;
-
 	public async Task<IReadOnlyList<DashboardJobActivityView>> ListAsync(Guid projectId, DateTimeOffset now,
-		bool includeApprovals, CancellationToken ct)
+		bool includeApprovals, CancellationToken ct, int take = 5)
 	{
 		await db.EnsureProjectAccessAsync(projectId, ct);
+		take = Math.Clamp(take, 1, 25);
 
 		var jobs = from run in db.JobRuns.AsNoTracking()
 			join job in db.Jobs.AsNoTracking() on run.JobId equals job.Id
@@ -34,7 +33,7 @@ public sealed class DbDashboardJobActivityReader(AppDbContext db) : IDashboardJo
 				select new DashboardJobActivityView(job.Id, job.JobId, job.Name,
 					job.Status == nameof(JobRunStatus.Queued) ? JobRunStatus.Queued : JobRunStatus.Running,
 					job.StartedAt, approval.Deadline))
-				.Take(VisiblePerGroup).ToListAsync(ct);
+				.Take(take).ToListAsync(ct);
 			jobs = jobs.Where(job => !pending.Any(approval => approval.RunId == job.Id));
 		}
 
@@ -42,7 +41,7 @@ public sealed class DbDashboardJobActivityReader(AppDbContext db) : IDashboardJo
 			.Select(job => new DashboardJobActivityView(job.Id, job.JobId, job.Name,
 				job.Status == nameof(JobRunStatus.Queued) ? JobRunStatus.Queued : JobRunStatus.Running,
 				job.StartedAt, null))
-			.Take(VisiblePerGroup).ToListAsync(ct);
+			.Take(take).ToListAsync(ct);
 
 		return [.. approvals, .. active];
 	}

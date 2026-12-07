@@ -5,6 +5,8 @@ window.pcchart = (() => {
   const DARK = ['#3987e5', '#199e70', '#c98500', '#008300', '#9085e9', '#e66767', '#d55181', '#d95926'];
   const SQL_LIGHT = ['#176d52', '#1d65ba', '#ae5914', '#a33142'];
   const SQL_DARK = ['#7ee2b8', '#8cc8ff', '#ffd285', '#ff9aae'];
+  const PLOT_TYPES = ['line', 'area', 'time-bars', 'bar', 'stacked', 'histogram', 'heatmap',
+    'pie', 'donut', 'gauge', 'bar-gauge', 'timeline', 'status', 'trend', 'xy', 'candlestick'];
   const charts = new Map();
   const format = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
   let queued = false;
@@ -41,7 +43,7 @@ window.pcchart = (() => {
   function parse(raw) {
     try {
       const spec = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      if (!spec || !['bar', 'line', 'pie'].includes(spec.type)
+      if (!spec || !PLOT_TYPES.includes(spec.type)
         || !Array.isArray(spec.labels) || !Array.isArray(spec.series)) {
         return null;
       }
@@ -83,8 +85,12 @@ window.pcchart = (() => {
     const values = spec.series.flatMap(series => series.values);
     const magnitude = values.reduce((max, value) => Math.max(max, Math.abs(value)), 0) || 1;
     const low = values.reduce((min, value) => Math.min(min, value / magnitude), 0);
-    const high = values.reduce((max, value) => Math.max(max, value / magnitude), 0) || (low === 0 ? 1 : 0);
-    const y = value => bottom - ((value / magnitude - low) / (high - low)) * (bottom - top);
+    const topValue = spec.type === 'stacked'
+      ? Math.max(...spec.labels.map((_, i) => spec.series.reduce((sum, series) => sum + series.values[i] / magnitude, 0)))
+      : values.reduce((max, value) => Math.max(max, value / magnitude), 0);
+    const high = topValue || (low === 0 ? 1 : 0);
+    const scaledY = value => bottom - ((value - low) / (high - low)) * (bottom - top);
+    const y = value => scaledY(value / magnitude);
     const zero = y(0);
     for (let tick = 0; tick <= 4; tick++) {
       const fraction = tick / 4;
@@ -95,26 +101,35 @@ window.pcchart = (() => {
     }
     svg.appendChild(node('line', { x1: left, x2: right, y1: zero, y2: zero, stroke: 'var(--text-3, #94a3b8)' }));
     const slot = (right - left) / spec.labels.length;
-    const x = index => left + (index + 0.5) * slot;
+    const axis = xPositions(spec, left, right, slot);
+    const x = index => axis[index];
+    const ordered = axis.toSorted((a, b) => a - b);
+    const spacing = ordered.reduce((min, value, index) => index && value > ordered[index - 1]
+      ? Math.min(min, value - ordered[index - 1]) : min, slot);
     const stride = Math.max(1, Math.ceil(spec.labels.length / Math.max(1, Math.floor((right - left) / 80))));
     spec.labels.forEach((name, index) => {
       if (index % stride !== 0) {
         return;
       }
       if (dashboard) svg.appendChild(node('line', { x1: x(index), x2: x(index), y1: top, y2: bottom, stroke: 'var(--dashboard-grid)' }));
-      const text = label(svg, x(index), bottom + 20, shorten(name, 12), { 'text-anchor': 'middle' });
+      const text = label(svg, x(index), bottom + 20, shorten(axisLabel(name, spec.labels), 12), { 'text-anchor': 'middle' });
       text.appendChild(node('title', {}, name));
     });
+    if (spec.type === 'candlestick') {
+      candles(svg, spec, x, y, spacing, palette);
+      return;
+    }
+    const stacks = Array(spec.labels.length).fill(0);
     spec.series.forEach((series, seriesIndex) => {
       const color = palette[seriesIndex % palette.length];
-      if (spec.type === 'line') {
+      if (['line', 'area', 'trend', 'xy'].includes(spec.type)) {
         const points = series.values.map((value, index) => `${x(index)},${y(value)}`).join(' ');
-        if (dashboard && spec.series.length === 1 && series.values.length > 1) {
+        if (spec.type === 'area' && series.values.length > 1) {
           svg.appendChild(node('polygon', {
             points: `${x(0)},${zero} ${points} ${x(series.values.length - 1)},${zero}`, fill: color, 'fill-opacity': 0.12,
           }));
         }
-        svg.appendChild(node('polyline', {
+        if (spec.type !== 'xy') svg.appendChild(node('polyline', {
           points,
           fill: 'none', stroke: color, 'stroke-width': dashboard ? 2.25 : 2, 'stroke-linejoin': 'round',
         }));
@@ -123,12 +138,19 @@ window.pcchart = (() => {
             ...(dashboard ? { stroke: 'var(--dashboard-plot)', 'stroke-width': 1.5 } : {}) }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
         return;
       }
-      const barWidth = Math.min(36, slot * 0.75 / spec.series.length);
-      series.values.forEach((value, index) => mark(svg, 'rect', {
-        x: x(index) - barWidth * spec.series.length / 2 + seriesIndex * barWidth,
-        y: Math.min(zero, y(value)), width: Math.max(0.1, barWidth - Math.min(2, barWidth / 10)),
-        height: Math.max(1, Math.abs(zero - y(value))), rx: 2, fill: color,
-      }, `${series.name} · ${spec.labels[index]}: ${number(value)}`));
+      const stacked = spec.type === 'stacked';
+      const groups = stacked ? 1 : spec.series.length;
+      const barWidth = Math.min(36, spacing * 0.75 / groups);
+      series.values.forEach((value, index) => {
+        const base = stacked ? scaledY(stacks[index]) : zero;
+        if (stacked) stacks[index] += value / magnitude;
+        const end = stacked ? scaledY(stacks[index]) : y(value);
+        mark(svg, 'rect', {
+          x: x(index) - barWidth * groups / 2 + (stacked ? 0 : seriesIndex * barWidth),
+          y: Math.min(base, end), width: Math.max(0.1, barWidth - Math.min(2, barWidth / 10)),
+          height: Math.max(1, Math.abs(base - end)), rx: 2, fill: color,
+        }, `${series.name} · ${spec.labels[index]}: ${number(value)}`);
+      });
     });
   }
 
@@ -140,7 +162,8 @@ window.pcchart = (() => {
     }
     const maximum = values.reduce((max, value) => Math.max(max, value), 0);
     const total = values.reduce((sum, value) => sum + (maximum ? value / maximum : 0), 0);
-    const radius = Math.max(20, Math.min(width / 2 - 20, bottom / 2 - 10));
+    const donut = spec.type === 'donut';
+    const radius = Math.max(20, Math.min(width / 2 - 20, bottom / 2 - (donut ? 27 : 10)));
     const cx = width / 2, cy = bottom / 2;
     const point = angle => [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
     if (total === 0) {
@@ -158,21 +181,134 @@ window.pcchart = (() => {
       const description = `${spec.labels[index]}: ${number(value)} (${number(fraction * 100)}%)`;
       const fill = palette[index % palette.length];
       if (fraction >= 1) {
-        mark(svg, 'circle', { cx, cy, r: radius, fill }, description);
+        mark(svg, 'circle', { cx, cy, r: radius, fill: donut ? 'none' : fill,
+          ...(donut ? { stroke: fill, 'stroke-width': 22 } : {}) }, description);
         return;
       }
       mark(svg, 'path', {
-        d: `M ${cx} ${cy} L ${point(start).join(' ')} A ${radius} ${radius} 0 ${fraction > 0.5 ? 1 : 0} 1 ${point(end).join(' ')} Z`,
-        fill, stroke: 'var(--card, #fff)', 'stroke-width': 1,
+        d: `M ${donut ? point(start).join(' ') : `${cx} ${cy} L ${point(start).join(' ')}`} A ${radius} ${radius} 0 ${fraction > 0.5 ? 1 : 0} 1 ${point(end).join(' ')}${donut ? '' : ' Z'}`,
+        fill: donut ? 'none' : fill, stroke: donut ? fill : 'var(--card, #fff)', 'stroke-width': donut ? 22 : 1,
       }, description);
       start = end;
     });
   }
 
+	function axisLabel(value, labels) {
+		if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(value)) return value;
+		return labels.every(label => label.slice(0, 10) === value.slice(0, 10))
+			? value.slice(11, 16) : value.slice(5, 16).replace('T', ' ');
+	}
+
+	function xPositions(spec, left, right, slot) {
+		const numeric = ['xy', 'trend'].includes(spec.type);
+		const timed = ['line', 'area', 'time-bars', 'candlestick'].includes(spec.type)
+			&& spec.labels.every(label => /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/i.test(label));
+		if (!numeric && !timed) return spec.labels.map((_, i) => left + (i + 0.5) * slot);
+		const values = spec.labels.map(label => numeric ? Number(label) : Date.parse(label));
+		if (values.some(value => !Number.isFinite(value))) return spec.labels.map((_, i) => left + (i + 0.5) * slot);
+		const magnitude = Math.max(...values.map(Math.abs)) || 1;
+		const scaled = values.map(value => value / magnitude);
+		const min = Math.min(...scaled), max = Math.max(...scaled);
+		return scaled.map(value => max === min ? (left + right) / 2
+			: left + slot / 2 + ((value - min) / (max - min)) * (right - left - slot));
+	}
+
+	function candles(svg, spec, x, y, slot, palette) {
+		if (spec.series.length !== 4) return;
+		const [opens, highs, lows, closes] = spec.series.map(series => series.values);
+		const width = Math.min(25, slot * 0.65);
+		spec.labels.forEach((name, i) => {
+			const cx = x(i), color = closes[i] >= opens[i] ? palette[0] : palette[3];
+			svg.appendChild(node('line', { x1: cx, x2: cx, y1: y(highs[i]), y2: y(lows[i]), stroke: color }));
+			mark(svg, 'rect', { x: cx - width / 2, y: Math.min(y(opens[i]), y(closes[i])), width,
+				height: Math.max(1, Math.abs(y(opens[i]) - y(closes[i]))), fill: color, rx: 1 },
+				`${name}: open ${number(opens[i])}, high ${number(highs[i])}, low ${number(lows[i])}, close ${number(closes[i])}`);
+		});
+	}
+
+	function histogram(spec) {
+		const series = spec.series[0], values = series.values;
+		const magnitude = Math.max(...values.map(Math.abs)) || 1;
+		const scaled = values.map(value => value / magnitude);
+		const min = Math.min(...scaled), max = Math.max(...scaled);
+		const count = min === max ? 1 : Math.ceil(Math.sqrt(values.length));
+		const step = (max - min) / count;
+		const labels = Array.from({ length: count }, (_, i) => {
+			const lower = number((min + step * i) * magnitude);
+			const upper = number((i === count - 1 ? max : min + step * (i + 1)) * magnitude);
+			return count === 1 ? lower : `${lower}–${upper}`;
+		});
+		const bins = Array(count).fill(0);
+		scaled.forEach(value => bins[step ? Math.min(count - 1, Math.floor((value - min) / step)) : 0]++);
+		return { ...spec, type: 'bar', labels, series: [{ name: 'Samples', values: bins }] };
+	}
+
+	function gauge(svg, spec, palette, width, bottom) {
+		const value = spec.series[0].values[0];
+		const radius = Math.min(width * 0.31, bottom * 0.58);
+		const x = width / 2, y = bottom * 0.79;
+		const track = `M ${x - radius} ${y} a ${radius} ${radius} 0 0 1 ${radius * 2} 0`;
+		const dash = Math.PI * radius;
+		const attrs = { d: track, fill: 'none', 'stroke-width': 13, 'stroke-linecap': 'round' };
+		svg.appendChild(node('path', { ...attrs, stroke: 'var(--dashboard-grid)' }));
+		if (value > 0) svg.appendChild(node('path', { ...attrs, stroke: palette[0], 'stroke-dasharray': `${dash * value / 100} ${dash}` }));
+		label(svg, x, y - 10, `${number(value)}%`, { 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 650 });
+		label(svg, x - radius, y + 26, '0%', { 'text-anchor': 'middle' });
+		label(svg, x + radius, y + 26, '100%', { 'text-anchor': 'middle' });
+	}
+
+	function barGauge(svg, spec, palette, width, bottom) {
+		const left = Math.min(110, width * 0.31), barWidth = width - left - 55;
+		const slot = Math.min(45, Math.max(5, (bottom - 16) / spec.labels.length));
+		spec.series[0].values.forEach((value, i) => {
+			const y = 12 + i * slot, h = Math.min(15, slot - 4);
+			if (slot >= 12 || i % Math.ceil(12 / slot) === 0) label(svg, left - 8, y + h - 2, shorten(spec.labels[i], 16), { 'text-anchor': 'end' });
+			svg.appendChild(node('rect', { x: left, y, rx: 3, width: barWidth, height: h, fill: 'var(--dashboard-grid)' }));
+			mark(svg, 'rect', { x: left, y, rx: 3, width: barWidth * value / 100, height: h, fill: palette[i % palette.length] },
+				`${spec.labels[i]}: ${number(value)}%`);
+			if (slot >= 12 || i % Math.ceil(12 / slot) === 0) label(svg, left + barWidth + 7, y + h - 2, `${number(value)}%`);
+		});
+	}
+
+	const STATE_NAMES = ['Down', 'Degraded', 'Healthy'];
+	const statusPalette = palette => [palette[3], palette[2], palette[0]];
+
+	function grid(svg, spec, palette, width, bottom) {
+		const states = spec.type !== 'heatmap';
+		const colors = statusPalette(palette);
+		const max = Math.max(...spec.series.flatMap(series => series.values)) || 1;
+		const left = Math.min(105, width * 0.32), slot = (width - left - 16) / spec.labels.length;
+		const h = Math.min(40, (bottom - 20) / spec.series.length);
+		const stride = Math.max(1, Math.ceil(65 / slot));
+		spec.series.forEach((series, row) => {
+			const y = 16 + row * h;
+			label(svg, left - 8, y + h / 2 + 3, shorten(series.name, 15), { 'text-anchor': 'end' });
+			for (let i = 0; i < series.values.length;) {
+				const start = i, value = series.values[i++];
+				while (spec.type === 'timeline' && series.values[i] === value) i++;
+				const text = states ? STATE_NAMES[value] : number(value);
+				const interval = i - start > 1 ? `${spec.labels[start]}–${spec.labels[i - 1]}` : spec.labels[start];
+				mark(svg, 'rect', {
+					x: left + start * slot, y, width: Math.max(1, slot * (i - start) - 2), height: h - 5, rx: 2,
+					fill: states ? colors[value] : palette[1], 'fill-opacity': states ? 0.86 : 0.08 + 0.92 * (value / max),
+				}, `${series.name} · ${interval}: ${text}`);
+			}
+		});
+		spec.labels.forEach((name, i) => {
+			if (i % stride === 0) label(svg, left + (i + 0.5) * slot, 32 + spec.series.length * h,
+				shorten(axisLabel(name, spec.labels), 10), { 'text-anchor': 'middle' });
+		});
+		if (!states) label(svg, left, 54 + spec.series.length * h, `Intensity: 0–${number(max)}`);
+	}
+
   function draw(state) {
     const { element, spec } = state;
     const width = Math.max(240, element.clientWidth || 640);
-    const names = spec?.type === 'pie' ? spec.labels : (spec?.series.length > 1 ? spec.series.map(series => series.name) : []);
+    const composition = ['pie', 'donut'].includes(spec?.type);
+    const statePlot = ['timeline', 'status'].includes(spec?.type);
+    const matrix = statePlot || spec?.type === 'heatmap';
+    const names = composition ? spec.labels : statePlot ? STATE_NAMES
+      : (!matrix && spec?.type !== 'candlestick' && spec?.series.length > 1 ? spec.series.map(series => series.name) : []);
     const legendHeight = Math.ceil(names.length / Math.max(1, Math.floor((width - 24) / 160))) * 20;
     const height = Math.max(180 + legendHeight, element.clientHeight || 280);
     const svg = node('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', height, role: 'img',
@@ -185,13 +321,13 @@ window.pcchart = (() => {
       svg.appendChild(node('desc', {}, spec.series.map(series => `${series.name}: ${series.values.map((value, index) => `${spec.labels[index]} ${number(value)}`).join('; ')}`).join('. ')));
       const palette = state.dashboard ? (theme === 'dark' ? SQL_DARK : SQL_LIGHT) : (theme === 'dark' ? DARK : LIGHT);
       const bottom = height - legendHeight - 32;
-      if (spec.type === 'pie') {
-        pie(svg, spec, palette, width, bottom);
-      }
-      if (spec.type !== 'pie') {
-        cartesian(svg, spec, palette, width, bottom, state.dashboard);
-      }
-      legend(svg, names, palette, width, height - legendHeight + 12);
+      svg.setAttribute('data-chart-view', spec.type);
+      if (composition) pie(svg, spec, palette, width, bottom);
+      else if (matrix) grid(svg, spec, palette, width, bottom);
+      else if (spec.type === 'gauge') gauge(svg, spec, palette, width, bottom);
+      else if (spec.type === 'bar-gauge') barGauge(svg, spec, palette, width, bottom);
+      else cartesian(svg, spec.type === 'histogram' ? histogram(spec) : spec, palette, width, bottom, state.dashboard);
+      legend(svg, names, statePlot ? statusPalette(palette) : palette, width, height - legendHeight + 12);
     }
     state.width = element.clientWidth;
     state.height = element.clientHeight;

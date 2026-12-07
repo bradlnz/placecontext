@@ -1,112 +1,248 @@
 @using System.Globalization
 @using PlaceContext.Application.Dtos
 @using PlaceContext.Domain.ValueObjects
+@implements IDisposable
+@inject IJSRuntime Js
 
-<div class="dashboard-workflow-activity" aria-label="Action Board">
+<section class="dashboard-workflow-activity" aria-label="Action Board">
 	<header class="board-heading">
 		<h2>Action Board</h2>
-		<p>See what needs a decision and what’s still moving in this project.</p>
+		<p>Review pending decisions and see what’s running in this project.</p>
 	</header>
 
-	<section aria-label="Needs your attention">
-		<h3><AppIcon Kind="human" /> Needs your attention</h3>
-		@if (!WorkflowApprovals.Any() && !JobApprovals.Any())
-		{
-			<p>No actionable approvals in the recent runs checked.</p>
-		}
-		else
-		{
-			<ul>
-				@foreach (var run in WorkflowApprovals)
-				{
-					<li @key="run.RunId">
-						<div><strong>@run.WorkflowName</strong><p>Workflow · @run.Question</p>@Deadline(run.ResponseDeadline)</div>
-						<a class="dcbtn primary" href="@RunHref(run)" aria-label="@($"Review and respond: {run.WorkflowName}")">Review and respond</a>
-					</li>
-				}
-				@foreach (var job in JobApprovals)
-				{
-					<li @key="job.RunId">
-						<div><strong>@job.JobName</strong><p>Job · Execution safety approval</p>@Deadline(job.ApprovalDeadline)</div>
-						<a class="dcbtn primary" href="@JobHref(job)" aria-label="@($"Review execution: {job.JobName}")">Review execution</a>
-					</li>
-				}
-			</ul>
-		}
-	</section>
-
-	<div class="board-active">
+	<div class="board-grid">
+		@Panel(DashboardActivitySection.Attention, "human", "No approvals found in recent runs.")
 		@if (Runs is not null)
 		{
-			<section aria-label="Active workflows">
-				<h3><AppIcon Kind="workflow" /> Active workflows</h3>
-				@if (!ActiveWorkflows.Any())
-				{
-					<p>No workflow runs in progress.</p>
-				}
-				else
-				{
-					<ul>
-						@foreach (var run in ActiveWorkflows)
-						{
-							<li @key="run.RunId">
-								<div><strong>@run.WorkflowName</strong><p class="run-status">@run.Status</p></div>
-								<a class="dcbtn" href="@RunHref(run)" aria-label="@($"View run: {run.WorkflowName}")">View run</a>
-							</li>
-						}
-					</ul>
-				}
-				<a class="board-footer" href="@PageRoutes.ProjectWorkflows(ProjectId)">All workflows</a>
-			</section>
+			@Panel(DashboardActivitySection.Workflows, "workflow", "No workflow runs in progress.", PageRoutes.ProjectWorkflows(ProjectId), "All workflows")
 		}
 		@if (Jobs is not null)
 		{
-			<section aria-label="Active jobs">
-				<h3><AppIcon Kind="clock" /> Active jobs</h3>
-				@if (!ActiveJobs.Any())
-				{
-					<p>No queued or running jobs.</p>
-				}
-				else
-				{
-					<ul>
-						@foreach (var job in ActiveJobs)
-						{
-							<li @key="job.RunId">
-								<div><strong>@job.JobName</strong><p class="run-status">@job.Status</p></div>
-								<a class="dcbtn" href="@JobHref(job)" aria-label="@($"View job run: {job.JobName}")">View run</a>
-							</li>
-						}
-					</ul>
-				}
-				<a class="board-footer" href="@PageRoutes.ProjectJobs(ProjectId)">All jobs</a>
-			</section>
+			@Panel(DashboardActivitySection.Jobs, "clock", "No queued or running jobs.", PageRoutes.ProjectJobs(ProjectId), "All jobs")
 		}
 	</div>
-</div>
+
+	<dialog class="board-drawer" @ref="_drawer" aria-labelledby="@_drawerTitleId">
+		<header class="board-drawer-heading">
+			<h3 id="@_drawerTitleId">@Title(_openSection)</h3>
+			<form method="dialog"><button type="submit" class="board-link" autofocus>Close</button></form>
+		</header>
+		<div class="board-drawer-content" aria-busy="@_loading">
+			@if (_loading)
+			{
+				<p role="status">Loading…</p>
+			}
+			else if (_drawerRows.Count > 0)
+			{
+				@DrawerRows(_drawerRows)
+				@if (_mayBeCapped)
+				{
+					<p class="board-drawer-note">Showing up to 25 from each source.</p>
+				}
+			}
+			else
+			{
+				<p role="status">@(_unavailable ? "Could not load more items." : "No recent items to show.")</p>
+			}
+		</div>
+	</dialog>
+</section>
 
 @code {
+	private const int ActivePreviewSize = 3;
+	private const int ExpandedLimit = 25;
+
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
 	[Parameter] public IReadOnlyList<WorkflowActivityView>? Runs { get; set; }
 	[Parameter] public IReadOnlyList<DashboardJobActivityView>? Jobs { get; set; }
+	[Parameter, EditorRequired] public Func<bool, bool, CancellationToken, Task<DashboardActivityRows>> LoadMoreAsync { get; set; } = null!;
 
-	private IEnumerable<WorkflowActivityView> WorkflowApprovals => (Runs ?? [])
-		.Where(run => run.Status == ChainRunStatus.AwaitingInput)
-		.OrderBy(run => run.ResponseDeadline ?? DateTimeOffset.MaxValue);
-	private IEnumerable<WorkflowActivityView> ActiveWorkflows => (Runs ?? [])
-		.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting);
-	private IEnumerable<DashboardJobActivityView> JobApprovals => (Jobs ?? []).Where(job => job.ApprovalDeadline is not null);
-	private IEnumerable<DashboardJobActivityView> ActiveJobs => (Jobs ?? []).Where(job => job.ApprovalDeadline is null);
+	private readonly string _drawerTitleId = $"board-drawer-{Guid.NewGuid():N}";
+	private ElementReference _drawer;
+	private DashboardActivitySection _openSection;
+	private IReadOnlyList<DashboardActivityEntry> _drawerRows = [];
+	private CancellationTokenSource? _drawerLoad;
+	private bool _loading;
+	private bool _unavailable;
+	private bool _mayBeCapped;
+
+	private RenderFragment Panel(DashboardActivitySection section, string icon, string empty,
+		string? browseUrl = null, string? browseLabel = null) => @<section class="board-panel" aria-label="@Title(section)">
+		<header class="board-panel-heading">
+			<span class="board-icon"><AppIcon Kind="@icon" /></span>
+			<h3>@Title(section)</h3>
+			@if (browseUrl is not null)
+			{
+				<a class="board-link board-section-link" href="@browseUrl">@browseLabel <AppIcon Kind="arrow-right" /></a>
+			}
+		</header>
+		@{
+			var rows = Entries(section, new(Runs, Jobs));
+			var previewSize = section == DashboardActivitySection.Attention ? 1 : ActivePreviewSize;
+		}
+		@if (rows.Count == 0)
+		{
+			<p class="board-empty">@empty</p>
+		}
+		else
+		{
+			@Rows(rows.Take(previewSize))
+			@if (rows.Count > previewSize)
+			{
+				<button type="button" class="board-link board-more" aria-haspopup="dialog"
+					aria-label="@($"View more: {Title(section)}")" @onclick="() => OpenAsync(section)">
+					View more <AppIcon Kind="arrow-right" />
+				</button>
+			}
+		}
+	</section>;
+
+	private static RenderFragment Rows(IEnumerable<DashboardActivityEntry> rows) => @<ul class="board-log">
+		@foreach (var row in rows)
+		{
+			<li class="board-row" @key="(row.RunId, row.Route)">
+				<div class="board-row-meta">
+					@if (row.ReviewType is not null)
+					{
+						<span class="board-review-status">Review</span>
+					}
+					else
+					{
+						<RunStatusBadge Status="@row.Status" />
+					}
+					<time class="board-time" datetime="@IsoTime(row.StartedAt)" title="@($"Started {DisplayTime(row.StartedAt)}")">@row.StartedAt.UtcDateTime.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture)</time>
+				</div>
+				<div class="board-row-content">
+					@if (row.ReviewType is not null) { <p class="board-kind">@row.ReviewType</p> }
+					<strong>@row.Name</strong>
+					@if (row.Question is not null) { <p>@row.Question</p> }
+					@if (row.DueAt is { } due)
+					{
+						<p class="board-deadline">Due <time datetime="@IsoTime(due)">@DisplayTime(due)</time></p>
+					}
+				</div>
+				<a class="board-link @(row.ReviewType is not null ? "board-review" : null)" href="@row.Route"
+					aria-label="@($"{row.LinkLabel}: {row.Name}")">@(row.ReviewType is null ? "View run" : row.LinkLabel) <AppIcon Kind="arrow-right" /></a>
+			</li>
+		}
+	</ul>;
+
+	private static RenderFragment DrawerRows(IEnumerable<DashboardActivityEntry> rows) => @<ul class="dc-run-list board-drawer-list">
+		@foreach (var row in rows)
+		{
+			<li class="dc-run-row board-drawer-row" @key="(row.RunId, row.Route)">
+				@if (row.ReviewType is not null)
+				{
+					<span class="board-review-status">Pending</span>
+				}
+				else
+				{
+					<RunStatusBadge Status="@row.Status" />
+				}
+				<div class="board-drawer-entry">
+					<strong class="dc-run-name" title="@row.Name">@row.Name</strong>
+					<p class="board-drawer-meta">
+						@if (row.ReviewType is not null)
+						{
+							@row.ReviewType
+							@if (row.DueAt is { } due)
+							{
+								<span> · Due <time datetime="@IsoTime(due)">@DisplayTime(due)</time></span>
+							}
+						}
+						else
+						{
+							<time datetime="@IsoTime(row.StartedAt)">@DisplayTime(row.StartedAt)</time>
+						}
+					</p>
+				</div>
+				<a class="board-link board-review" href="@row.Route"
+					aria-label="@($"{(row.ReviewType is not null ? "Review" : row.LinkLabel)}: {row.Name}")">
+					@(row.ReviewType is not null ? "Review" : "View run") <AppIcon Kind="arrow-right" />
+				</a>
+			</li>
+		}
+	</ul>;
+
+	private IReadOnlyList<DashboardActivityEntry> Entries(DashboardActivitySection section, DashboardActivityRows data)
+		=> section switch
+		{
+			DashboardActivitySection.Attention => [..
+				(data.Workflows ?? []).Where(run => run.Status == ChainRunStatus.AwaitingInput)
+					.Select(run => new DashboardActivityEntry(run.RunId, run.WorkflowName, "Review", run.StartedAt,
+						RunHref(run), "Review and respond", "Workflow decision", run.Question, run.ResponseDeadline))
+					.Concat((data.Jobs ?? []).Where(job => job.ApprovalDeadline is not null)
+						.Select(job => new DashboardActivityEntry(job.RunId, job.JobName, "Review", job.StartedAt,
+							JobHref(job), "Review execution", "Execution safety approval", DueAt: job.ApprovalDeadline)))
+					.OrderBy(entry => entry.DueAt ?? DateTimeOffset.MaxValue).ThenByDescending(entry => entry.StartedAt)],
+			DashboardActivitySection.Workflows => [..
+				(data.Workflows ?? []).Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting)
+					.Select(run => new DashboardActivityEntry(run.RunId, run.WorkflowName, run.Status.ToString(),
+						run.StartedAt, RunHref(run), "View run"))],
+			_ => [.. (data.Jobs ?? []).Where(job => job.ApprovalDeadline is null)
+				.Select(job => new DashboardActivityEntry(job.RunId, job.JobName, job.Status.ToString(),
+					job.StartedAt, JobHref(job), "View job run"))]
+		};
+
+	private async Task OpenAsync(DashboardActivitySection section)
+	{
+		DisposeLoad();
+		using var load = new CancellationTokenSource();
+		_drawerLoad = load;
+		_openSection = section;
+		_drawerRows = [];
+		_loading = true;
+		_unavailable = _mayBeCapped = false;
+		var includeWorkflows = section == DashboardActivitySection.Workflows
+			|| section == DashboardActivitySection.Attention && Runs is not null;
+		var includeJobs = section == DashboardActivitySection.Jobs
+			|| section == DashboardActivitySection.Attention && Jobs is not null;
+		try
+		{
+			await Js.InvokeVoidAsync("placecontext.showDialog", load.Token, _drawer);
+			var data = await LoadMoreAsync(includeWorkflows, includeJobs, load.Token);
+			if (ReferenceEquals(_drawerLoad, load) && !load.IsCancellationRequested)
+			{
+				_drawerRows = Entries(section, data);
+				_unavailable = includeWorkflows && data.Workflows is null || includeJobs && data.Jobs is null;
+				var workflows = _drawerRows.Count(row => row.ReviewType == "Workflow decision");
+				_mayBeCapped = section == DashboardActivitySection.Attention
+					? workflows >= ExpandedLimit || _drawerRows.Count - workflows >= ExpandedLimit
+					: _drawerRows.Count >= ExpandedLimit;
+			}
+		}
+		catch (OperationCanceledException) when (load.IsCancellationRequested) { }
+		catch (JSDisconnectedException) { }
+		finally
+		{
+			if (ReferenceEquals(_drawerLoad, load))
+			{
+				_loading = false;
+				_drawerLoad = null;
+			}
+		}
+	}
+
+	private static string Title(DashboardActivitySection section) => section switch
+	{
+		DashboardActivitySection.Attention => "Needs your attention",
+		DashboardActivitySection.Workflows => "Active workflows",
+		_ => "Active jobs"
+	};
+
+	private void DisposeLoad()
+	{
+		_drawerLoad?.Cancel();
+		_drawerLoad = null;
+	}
+
+	public void Dispose() => DisposeLoad();
 
 	private string RunHref(WorkflowActivityView run) => run.WorkflowId is { } workflowId
 		? PageRoutes.WorkflowRun(ProjectId, workflowId, run.RunId)
 		: PageRoutes.DashboardRun(ProjectId, run.RunId);
 	private string JobHref(DashboardJobActivityView job) => PageRoutes.JobRun(ProjectId, job.JobId, job.RunId);
-
-	private static RenderFragment Deadline(DateTimeOffset? candidate) => @<text>
-		@if (candidate is { } deadline)
-		{
-			<p>Respond by <time datetime="@deadline.ToString("O", CultureInfo.InvariantCulture)">@deadline.ToUniversalTime().ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture)</time></p>
-		}
-	</text>;
+	private static string IsoTime(DateTimeOffset value) => value.ToString("O", CultureInfo.InvariantCulture);
+	private static string DisplayTime(DateTimeOffset value)
+		=> value.UtcDateTime.ToString("dd MMM, HH:mm 'UTC'", CultureInfo.InvariantCulture);
 }

@@ -1764,7 +1764,7 @@ else if (EditorDepth == 0)
 				{
 					<div class="dccard run-card">
 						<button type="button" class="run-row" aria-label="@($"Open {run.Status} run from {Vm.Presentation.DateTime(run.StartedAt)}")" @onclick="@(() => Vm.OpenChainRunAsync(run))">
-							<span class="status-chip" style="color:@Vm.Presentation.StatusColor(run.Status); background:@Vm.Presentation.StatusBackground(run.Status)">@run.Status</span>
+							<RunStatusBadge Status="@run.Status" />
 							@if (run.Status == "AwaitingInput")
 							{
 								<span class="run-attention-label"><AppIcon Kind="human" /> Needs input</span>

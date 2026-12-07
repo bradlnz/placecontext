@@ -38,15 +38,15 @@ public sealed class InMemoryChainRunRepository : IChainRunRepository
             .Take(take)
             .ToList());
 
-	public Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default)
+	public Task<IReadOnlyList<ChainRunActivity>> ListProjectActivityAsync(Guid projectId, bool includeInput, CancellationToken ct = default, int take = 5)
 	{
 		var projectRuns = _runs.Values.Where(run => run.ProjectId == projectId && run.FinishedAt is null)
 			.OrderByDescending(run => run.StartedAt).ThenBy(run => run.Id);
-		var activity = projectRuns.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting).Take(5)
+		var activity = projectRuns.Where(run => run.Status is ChainRunStatus.Running or ChainRunStatus.Waiting).Take(Math.Clamp(take, 1, 25))
 			.Select(run => new ChainRunActivity(run.Id, run.ChainId, run.ChainName, run.Status, run.StartedAt, null));
 		if (includeInput)
 			activity = activity.Concat(projectRuns.Where(run => run.Status == ChainRunStatus.AwaitingInput && run.InputRequestJson is not null)
-				.Take(30).Select(run => new ChainRunActivity(run.Id, run.ChainId, run.ChainName, run.Status, run.StartedAt, run.InputRequestJson)));
+				.Take(Math.Max(30, Math.Clamp(take, 1, 25) * 6)).Select(run => new ChainRunActivity(run.Id, run.ChainId, run.ChainName, run.Status, run.StartedAt, run.InputRequestJson)));
 		return Task.FromResult<IReadOnlyList<ChainRunActivity>>(activity.ToArray());
 	}
 

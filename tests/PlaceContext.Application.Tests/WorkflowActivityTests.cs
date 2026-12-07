@@ -53,4 +53,20 @@ public sealed class WorkflowActivityTests
 		Assert.Empty(await handler.HandleAsync(query));
 	}
 
+	[Fact]
+	public async Task Expanded_workflow_activity_can_show_more_than_the_preview_limit()
+	{
+		var now = DateTimeOffset.UtcNow;
+		var project = Guid.NewGuid();
+		var repository = new InMemoryChainRunRepository();
+		var chain = JobChain.Create(project, "Scoped workflow", null, [Guid.NewGuid()], now);
+		for (var i = 0; i < 32; i++)
+			await repository.AddAsync(ChainRun.Start(chain, ["step"], now.AddMinutes(-i)));
+
+		var handler = new ListWorkflowActivityHandler(repository, new WorkflowActivityTestPermissions(), new FakeClock(now));
+		Assert.Equal(5, (await handler.HandleAsync(new(project))).Count);
+		Assert.Equal(25, (await handler.HandleAsync(new(project, 100))).Count);
+		Assert.Empty(await handler.HandleAsync(new(Guid.NewGuid(), 25)));
+	}
+
 }

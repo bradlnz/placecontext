@@ -1,5 +1,6 @@
 using PlaceContext.Application.Access.Models;
 using PlaceContext.Application.Dtos;
+using PlaceContext.Host.Components.Models;
 
 namespace PlaceContext.Host.Components.ViewModels;
 
@@ -27,9 +28,9 @@ public sealed partial class BuildChatViewModel
 		{
 			// Use the scoped dispatcher sequentially: its EF context is not thread safe.
 			var workflows = await ReadBoardRowsAsync(Permission.ChainsManage,
-				service.ListWorkflowActivityAsync, projectId, ct);
+				(id, token) => service.ListWorkflowActivityAsync(id, token), projectId, ct);
 			var jobs = await ReadBoardRowsAsync(Permission.JobsView,
-				service.ListDashboardJobActivityAsync, projectId, ct);
+				(id, token) => service.ListDashboardJobActivityAsync(id, token), projectId, ct);
 			if (Conversation.ProjectId == projectId && !ct.IsCancellationRequested)
 				SetWorkflowActivity(projectId, workflows, jobs);
 		}
@@ -38,6 +39,23 @@ public sealed partial class BuildChatViewModel
 		{
 			_workflowActivityRefreshing = false;
 		}
+	}
+
+	public async Task<DashboardActivityRows> LoadMoreDashboardActivityAsync(bool includeWorkflows, bool includeJobs, CancellationToken ct)
+	{
+		const int drawerLimit = 25;
+		var projectId = Conversation.ProjectId;
+		if (projectId == Guid.Empty || Loading || ChatOpen) return new(null, null);
+		var workflows = includeWorkflows
+			? await ReadBoardRowsAsync(Permission.ChainsManage,
+				(id, token) => service.ListWorkflowActivityAsync(id, token, drawerLimit), projectId, ct)
+			: null;
+		var jobs = includeJobs
+			? await ReadBoardRowsAsync(Permission.JobsView,
+				(id, token) => service.ListDashboardJobActivityAsync(id, token, drawerLimit), projectId, ct)
+			: null;
+		return Conversation.ProjectId == projectId && !ct.IsCancellationRequested
+			? new(workflows, jobs) : new(null, null);
 	}
 
 	private async Task<IReadOnlyList<T>?> ReadBoardRowsAsync<T>(string permission,
