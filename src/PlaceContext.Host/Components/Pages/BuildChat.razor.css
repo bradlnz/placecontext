@@ -1,4 +1,5 @@
 .build-chat { --chat-bg: var(--panel); --chat-surface: color-mix(in srgb, var(--panel) 96%, var(--text)); display: flex; height: 100%; min-height: 0; position: relative; background: var(--chat-bg); color: var(--text); }
+.dashboard-landing { --font-sans:var(--font-workspace); font-family:var(--font-sans); }
 .chat-main { container-type: inline-size; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .chat-header { flex: none; min-height: 64px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; }
 .chat-header-start,.chat-header-actions { display: flex; align-items: center; gap: 8px; }
@@ -233,16 +234,7 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 
 .dashboard-tile.tile-resizing { box-sizing:border-box; z-index:2; box-shadow:0 0 0 2px var(--brand); }
 
-.dashboard-tiles-heading {
-	display:flex;
-	flex-wrap:wrap;
-	align-items:center;
-	justify-content:space-between;
-	gap:8px 16px;
-	margin-bottom:12px;
-}
-.dashboard-tiles-heading h2 { margin:0; font-size:16px; font-weight:600; }
-.dashboard-model-link { min-height:36px; border-radius:8px; text-transform:none; letter-spacing:normal; }
+.dashboard-tiles-heading { margin:0 0 12px; font-size:16px; font-weight:600; }
 
 .dcmodal-overlay.workflow-human-input-overlay { align-items:center; justify-content:center; padding:16px; }
 .dcmodal-overlay.workflow-human-input-overlay > .dcmodal { width:640px; max-width:100%; height:auto; max-height:calc(100dvh - 32px); border:1px solid var(--border-2); border-radius:12px; box-shadow:0 24px 80px rgba(0,0,0,.4); }

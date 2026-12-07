@@ -1,14 +1,6 @@
-@font-face {
-	font-family: "Hanken Grotesk";
-	src: url("fonts/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
-	font-style: normal;
-	font-weight: 100 900;
-	font-display: swap;
-}
-
 .chains-page,
 .runs-body {
-	--font-sans: "Hanken Grotesk", Arial, Helvetica, sans-serif;
+	--font-sans: var(--font-workspace);
 	font-family: var(--font-sans);
 }
 

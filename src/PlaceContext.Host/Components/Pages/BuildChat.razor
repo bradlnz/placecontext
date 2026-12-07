@@ -84,14 +84,8 @@
 							{
 								<DashboardWorkflowActivity ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" />
 							}
-                            <div class="dashboard-tiles-heading">
-                                <h2>Project activity</h2>
-                                @if (!Vm.HasSelectedModel)
-                                {
-                                    <a class="dcbtn dashboard-model-link" href="@Vm.AddModelHref" title="Optional: use the assistant to ask questions and customize this dashboard"><AppIcon Kind="plus" /> Add a model</a>
-                                }
-                            </div>
-                            <p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
+							<h2 class="dashboard-tiles-heading">Project activity</h2>
+							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles">
                             @foreach (var key in Vm.DashboardTileKeys)
                             {
