@@ -233,3 +233,13 @@ strong {
 		min-height: 44px;
 	}
 }
+
+@container (max-width: 419px) {
+	.board-row:has(.board-review) > :is(.board-row-content, .board-review) {
+		grid-column: 1 / -1;
+	}
+
+	.board-review {
+		justify-self: start;
+	}
+}
