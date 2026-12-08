@@ -39,17 +39,23 @@ jobs:
           docker buildx build --platform "linux/$TARGET_ARCH" \
             --output "type=local,platform-split=false,dest=$RUNNER_TEMP/placecontext-image" .
 
-      - name: Verify installed libmount
+      - name: Verify patched runtime packages
         shell: bash
         env:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           db="$RUNNER_TEMP/placecontext-image/var/lib/dpkg"
-          status="$(dpkg-query --admindir="$db" -W -f='${Status}' libmount1)"
-          arch="$(dpkg-query --admindir="$db" -W -f='${Architecture}' libmount1)"
-          version="$(dpkg-query --admindir="$db" -W -f='${Version}' libmount1)"
-          test "$status" = 'install ok installed'
-          test "$arch" = "$TARGET_ARCH"
-          dpkg --compare-versions "$version" ge 2.39.3-9ubuntu6.7
-          printf 'libmount1 %s %s\n' "$arch" "$version"
+          verify_package() {
+            local package="$1" minimum="$2" status arch version
+            status="$(dpkg-query --admindir="$db" -W -f='${Status}' "$package")"
+            arch="$(dpkg-query --admindir="$db" -W -f='${Architecture}' "$package")"
+            version="$(dpkg-query --admindir="$db" -W -f='${Version}' "$package")"
+            test "$status" = 'install ok installed'
+            test "$arch" = "$TARGET_ARCH"
+            dpkg --compare-versions "$version" ge "$minimum"
+            printf '%s %s %s\n' "$package" "$arch" "$version"
+          }
+          verify_package libc6 2.39-0ubuntu8.13
+          verify_package libc-bin 2.39-0ubuntu8.13
+          verify_package libmount1 2.39.3-9ubuntu6.7
