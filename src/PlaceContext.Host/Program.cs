@@ -54,6 +54,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
 builder.Services.AddApplication();
+builder.Services.AddSingleton<PlaceContext.Host.Apps.AppCatalog>();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 // OpenTelemetry: traces + metrics for the jobs pipeline (and ASP.NET/runtime), giving a realtime,

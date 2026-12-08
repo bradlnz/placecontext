@@ -1,0 +1,71 @@
+@page "/settings/apps"
+@layout SettingsLayout
+@attribute [Authorize(Policy = Policies.DefaultAdmin)]
+@using PlaceContext.Host.Apps
+@inject AppCatalog Catalog
+
+<PageTitle>PlaceContext · App catalog</PageTitle>
+
+<main class="app-catalog">
+    <header>
+        <h2>App catalog</h2>
+        <p>Find connections for your workspace.</p>
+    </header>
+
+    <section class="dccard catalog-section" aria-labelledby="built-in-connections">
+        <h3 id="built-in-connections">Built-in connections</h3>
+        <ul class="catalog-list">
+            <li><a href="/settings/connections">PostgreSQL</a><small>Project database</small></li>
+            <li><a href="/settings/connections#search-index">OpenSearch</a><small>Project search index</small></li>
+            <li><a href="/settings/mcp">Your own MCP servers</a><small>External tools</small></li>
+        </ul>
+    </section>
+
+    @if (Catalog.ManagedHosting)
+    {
+        <section class="dccard catalog-section" aria-labelledby="managed-apps">
+            <h3 id="managed-apps">Managed apps</h3>
+            @if (Catalog.ManagedCount == 0)
+            {
+                <p>The managed catalog is not configured for this deployment.</p>
+            }
+            else
+            {
+                var matches = Catalog.Search(_query, _page, out var total);
+                <p>Catalog preview. Listing an app doesn't connect it or grant access.</p>
+                <label for="app-catalog-search">Search apps</label>
+                <input class="dcinput" id="app-catalog-search" type="search" maxlength="100"
+                       value="@_query" @oninput="Filter" />
+                <p role="status">@total.ToString("N0") matching apps</p>
+                <ul class="catalog-list" aria-label="Matching apps">
+                    @foreach (var app in matches)
+                    {
+                        <li @key="app.Id"><strong>@app.Name</strong><small>@app.Category</small></li>
+                    }
+                </ul>
+                @if (total > AppCatalog.PageSize)
+                {
+                    <div class="catalog-pagination">
+                        <button class="dcbtn" type="button" disabled="@(_page == 0)" @onclick="Previous">Previous</button>
+                        <span>Page @(_page + 1) of @((total - 1) / AppCatalog.PageSize + 1)</span>
+                        <button class="dcbtn" type="button" disabled="@(_page >= (total - 1) / AppCatalog.PageSize)" @onclick="() => Next(total)">Next</button>
+                    </div>
+                }
+            }
+        </section>
+    }
+</main>
+
+@code {
+    private string _query = "";
+    private int _page;
+
+    private void Filter(ChangeEventArgs args)
+    {
+        _query = args.Value as string ?? "";
+        _page = 0;
+    }
+
+    private void Previous() => _page = Math.Max(0, _page - 1);
+    private void Next(int total) => _page = Math.Min((total - 1) / AppCatalog.PageSize, _page + 1);
+}

@@ -19,6 +19,7 @@ public sealed class SettingsLayoutViewModel : PageViewModel
         new("Project", "Events", "events"),
         new("Access", "OAuth & SSO", "authentication"),
         new("Providers", "Models", "models"),
+        new("Providers", "App catalog", "apps"),
         new("Providers", "MCP servers", "mcp"),
         new("Providers", "Communications", "communications"),
         new("Access", "Members & roles", "access"),
