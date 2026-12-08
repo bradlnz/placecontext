@@ -105,7 +105,7 @@ public sealed class CloudHostingPostgresTests
             Assert.Equal(RunPlans.Basic, plan);
             entered.SetResult();
             await release.Task.WaitAsync(ct);
-            return "namespace";
+            return CloudWorkspaceReconcileState.Ready;
         }, NullLogger.Instance, default);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await using (var second = store.Open(id))
@@ -128,7 +128,7 @@ public sealed class CloudHostingPostgresTests
             await check.CloudWorkspaces.ExecuteUpdateAsync(s => s.SetProperty(x => x.State, "provisioning")
                 .SetProperty(x => x.NextAttemptAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
             Assert.True(await CloudWorkspaceProvisioner.ProcessOneAsync(check,
-                (_, _, _) => Task.FromResult("recovered"), NullLogger.Instance, default));
+                (_, _, _) => Task.FromResult(CloudWorkspaceReconcileState.Ready), NullLogger.Instance, default));
             Assert.Equal("ready", (await check.CloudWorkspaces.AsNoTracking().SingleAsync()).State);
         }
         // A slow worker cannot mark a newer lease ready, even if its cluster operation succeeds.
@@ -140,7 +140,7 @@ public sealed class CloudHostingPostgresTests
             {
                 await using var replacement = store.Open(id);
                 await replacement.CloudWorkspaces.ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseToken, Guid.NewGuid()));
-                return "late success";
+                return CloudWorkspaceReconcileState.Ready;
             }, NullLogger.Instance, default);
             Assert.Equal("provisioning", (await db.CloudWorkspaces.AsNoTracking().SingleAsync()).State);
             await db.CloudWorkspaces.ExecuteUpdateAsync(s => s.SetProperty(x => x.Attempts, 5)

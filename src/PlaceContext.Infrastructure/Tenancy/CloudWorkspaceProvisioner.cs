@@ -21,7 +21,10 @@ public sealed class CloudWorkspaceProvisioner(IServiceScopeFactory scopes,
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (await ProcessOneAsync(db, runtime.PrepareAsync, logger, stoppingToken)) continue;
+                if (await ProcessOneAsync(db, PrepareSharedWorkspaceAsync, logger, stoppingToken))
+                {
+                    continue;
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "Cloud workspace provisioning worker failed."); }
@@ -29,8 +32,15 @@ public sealed class CloudWorkspaceProvisioner(IServiceScopeFactory scopes,
         }
     }
 
+    private async Task<CloudWorkspaceReconcileState> PrepareSharedWorkspaceAsync(
+        Guid tenantId, string plan, CancellationToken ct)
+    {
+        await runtime.PrepareAsync(tenantId, plan, ct);
+        return CloudWorkspaceReconcileState.Ready;
+    }
+
     internal static async Task<bool> ProcessOneAsync(AppDbContext db,
-        Func<Guid, string, CancellationToken, Task<string>> prepare,
+        Func<Guid, string, CancellationToken, Task<CloudWorkspaceReconcileState>> reconcile,
         ILogger logger, CancellationToken ct)
     {
         CloudWorkspaceRow work;
@@ -68,11 +78,27 @@ public sealed class CloudWorkspaceProvisioner(IServiceScopeFactory scopes,
             var plan = await db.TenantRunPlans.IgnoreQueryFilters().AsNoTracking()
                 .Where(x => x.TenantId == work.TenantId && x.Plan != RunPlans.Developer)
                 .Select(x => x.Plan).SingleOrDefaultAsync(timeout.Token) ?? work.Plan;
-            await prepare(work.TenantId, plan, timeout.Token);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE cloud_workspaces SET "State" = 'ready', "LeaseToken" = NULL
-                WHERE "TenantId" = {work.TenantId} AND "LeaseToken" = {token}
-                """, ct);
+            var state = await reconcile(work.TenantId, plan, timeout.Token);
+            switch (state)
+            {
+                case CloudWorkspaceReconcileState.Pending:
+                    // A healthy but unfinished reconcile doesn't consume the attempt reserved by the claim.
+                    // Release the lease so a restart or another worker can observe the same resource.
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE cloud_workspaces SET "State" = 'pending', "LeaseToken" = NULL,
+                            "Attempts" = {work.Attempts}, "NextAttemptAt" = now() + interval '15 seconds'
+                        WHERE "TenantId" = {work.TenantId} AND "LeaseToken" = {token}
+                        """, ct);
+                    break;
+                case CloudWorkspaceReconcileState.Ready:
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE cloud_workspaces SET "State" = 'ready', "LeaseToken" = NULL
+                        WHERE "TenantId" = {work.TenantId} AND "LeaseToken" = {token}
+                        """, ct);
+                    break;
+                default:
+                    throw new InvalidOperationException("Unrecognized workspace reconciliation state.");
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)

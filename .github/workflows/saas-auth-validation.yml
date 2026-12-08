@@ -66,11 +66,11 @@ jobs:
             --configuration Release --no-build --no-restore \
             --filter "FullyQualifiedName~ManagedSignupRouteTests|FullyQualifiedName~LoginViewModelTests|FullyQualifiedName~ExternalSsoLoginTests|FullyQualifiedName~PublicUrlAndTenantSlugTests|FullyQualifiedName~SecurityBoundaryTests|FullyQualifiedName~McpOAuthStateTests|FullyQualifiedName~DotnetSecurityBaselineTests|FullyQualifiedName~InternalHttpsListenerTests"
 
-      - name: Test signup transaction, verification and credential safety
+      - name: Test signup, provisioning and credential safety
         run: |
           dotnet test tests/PlaceContext.Infrastructure.Tests/PlaceContext.Infrastructure.Tests.csproj \
             --configuration Release --no-build --no-restore \
-            --filter "FullyQualifiedName~ManagedWorkspaceSignupPostgresTests|FullyQualifiedName~AuthServiceTests|FullyQualifiedName~TenantWriteIsolationTests|FullyQualifiedName~RoleDefinitionRepositoryTests|FullyQualifiedName~ProjectSqlIsolationTests|FullyQualifiedName~ProjectDataBatchWriteTests|FullyQualifiedName~InternalDataTlsPolicyTests|FullyQualifiedName~ProjectDatabaseTlsTests|FullyQualifiedName~InternalHttpTransportTests|FullyQualifiedName~CloudConfigurationTests|FullyQualifiedName~CompatibleObjectStoreTests"
+            --filter "FullyQualifiedName~ManagedWorkspaceSignupPostgresTests|FullyQualifiedName~CloudHostingPostgresTests|FullyQualifiedName~AuthServiceTests|FullyQualifiedName~TenantWriteIsolationTests|FullyQualifiedName~RoleDefinitionRepositoryTests|FullyQualifiedName~ProjectSqlIsolationTests|FullyQualifiedName~ProjectDataBatchWriteTests|FullyQualifiedName~InternalDataTlsPolicyTests|FullyQualifiedName~ProjectDatabaseTlsTests|FullyQualifiedName~InternalHttpTransportTests|FullyQualifiedName~CloudConfigurationTests|FullyQualifiedName~CompatibleObjectStoreTests"
 
       - name: Verify existing workflow execution suite is unaffected
         run: |

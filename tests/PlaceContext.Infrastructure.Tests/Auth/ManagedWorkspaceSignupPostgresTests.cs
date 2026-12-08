@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using PlaceContext.Application.Auth;
@@ -8,6 +9,7 @@ using PlaceContext.Application.Billing;
 using PlaceContext.Application.Tenancy;
 using PlaceContext.Infrastructure.Auth;
 using PlaceContext.Infrastructure.Persistence;
+using PlaceContext.Infrastructure.Tenancy;
 using PlaceContext.Infrastructure.Tests.AgentWorkflows;
 using PlaceContext.Application.Access.Enums;
 
@@ -105,6 +107,13 @@ public sealed class ManagedWorkspaceSignupPostgresTests
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 service.StartAsync(input, new Uri("https://placecontext.io")));
             Assert.Equal(1, await db.Tenants.CountAsync());
+
+            var other = input with { Slug = "other-ops", Email = "other@example.test", Plan = RunPlans.Basic };
+            await service.StartAsync(other, new Uri("https://placecontext.io"));
+            var otherToken = mailer.Link!.Query.Split("verify=")[1];
+            await service.VerifyAsync(otherToken);
+            var peer = await db.Tenants.SingleAsync(x => x.Slug == other.Slug);
+            await AssertProvisioningReconcilesAsync(db, tenant.Id, peer.Id);
         }
         finally
         {
@@ -178,6 +187,54 @@ public sealed class ManagedWorkspaceSignupPostgresTests
             await using var cmd = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE", conn);
             await cmd.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task AssertProvisioningReconcilesAsync(AppDbContext db, Guid slowTenant, Guid peer)
+    {
+        var resources = new Dictionary<Guid, string>();
+        var ready = new HashSet<Guid> { peer };
+        var log = NullLogger.Instance;
+        Task<CloudWorkspaceReconcileState> Reconcile(Guid id, string plan, CancellationToken ct)
+        {
+            if (!resources.TryAdd(id, plan))
+            {
+                Assert.Equal(resources[id], plan);
+            }
+            return Task.FromResult(ready.Contains(id)
+                ? CloudWorkspaceReconcileState.Ready : CloudWorkspaceReconcileState.Pending);
+        }
+
+        Assert.Empty(resources);
+        Assert.True(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
+        Assert.True(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
+        Assert.Equal(2, resources.Count);
+        Assert.Equal(RunPlans.Standard, resources[slowTenant]);
+        Assert.Equal(RunPlans.Basic, resources[peer]);
+        var work = db.CloudWorkspaces.IgnoreQueryFilters().AsNoTracking();
+        var awaiting = await work.SingleAsync(x => x.TenantId == slowTenant);
+        Assert.Equal("pending", awaiting.State);
+        Assert.True(awaiting.NextAttemptAt > DateTimeOffset.UtcNow);
+        Assert.Equal("ready", (await work.SingleAsync(x => x.TenantId == peer)).State);
+        Assert.False(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
+
+        for (var observation = 0; observation < 7; observation++)
+        {
+            await work.Where(x => x.TenantId == slowTenant).ExecuteUpdateAsync(update =>
+                update.SetProperty(row => row.NextAttemptAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            Assert.True(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
+            awaiting = await work.SingleAsync(x => x.TenantId == slowTenant);
+            Assert.Equal("pending", awaiting.State);
+            Assert.Equal(0, awaiting.Attempts);
+            Assert.Null(awaiting.LeaseToken);
+            Assert.Equal(2, resources.Count);
+        }
+
+        ready.Add(slowTenant);
+        await work.Where(x => x.TenantId == slowTenant).ExecuteUpdateAsync(update =>
+            update.SetProperty(row => row.NextAttemptAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        Assert.True(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
+        Assert.Equal("ready", (await work.SingleAsync(x => x.TenantId == slowTenant)).State);
+        Assert.False(await CloudWorkspaceProvisioner.ProcessOneAsync(db, Reconcile, log, default));
     }
 
     private static WorkspaceSignupInput ValidInput() => new(
