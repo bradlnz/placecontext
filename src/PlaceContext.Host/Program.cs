@@ -53,6 +53,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 
+builder.Services.AddSingleton(HostedSignupDestination.FromConfiguration(builder.Configuration));
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -492,6 +493,7 @@ await BootstrapEncryptionAsync();
 
 app.UseResponseCompression();
 app.UseWebSockets();
+app.UseMiddleware<HostedSignupMiddleware>();
 app.UseMiddleware<ServiceAppGateway>();
 app.UseRouting();
 // Keep service-app routing first; portal assets skip tenant/database work.

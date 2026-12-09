@@ -4,6 +4,7 @@
 
 @using PlaceContext.Application.Billing
 @using PlaceContext.Host.Tenancy
+@inject HostedSignupDestination HostedSignup
 @using Microsoft.Extensions.Options
 @using PlaceContext.Host.Components.ViewModels
 @inject LoginViewModel Vm
@@ -107,12 +108,12 @@
 
     private bool IsApex => Hosting.Value.ManagedHosting
         && ManagedSignupUrls.IsApexHost(new Uri(Nav.Uri).Host, Config);
-    private bool PublicSignupEnabled => Hosting.Value.ManagedHosting
+    private bool PublicSignupEnabled => HostedSignup.Url is not null || Hosting.Value.ManagedHosting
         && Hosting.Value.RequireExplicitTenantProvisioning && Signup.Value.Enabled
         && ManagedSignupUrls.PublicOrigin(Config) is not null;
     private string WorkspaceSuffix => "." + (ManagedSignupUrls.PublicOrigin(Config)?.Host ?? "placecontext.io");
-    private string SignupUrl => ManagedSignupUrls.PublicOrigin(Config) is { } origin
-        ? new Uri(origin, "/signup").AbsoluteUri : "/signup";
+    private string SignupUrl => HostedSignup.Url?.AbsoluteUri ?? (ManagedSignupUrls.PublicOrigin(Config) is { } origin
+        ? new Uri(origin, "/signup").AbsoluteUri : "/signup");
     private bool SsoAvailable => PlaceContext.Host.Controllers.AuthController.ExternalSsoConfigured(Config);
 
     protected override async Task OnParametersSetAsync()

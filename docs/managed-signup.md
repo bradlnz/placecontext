@@ -122,3 +122,18 @@ Kubernetes namespace quotas apply to Kubernetes jobs. Host-local Docker build/ru
 and browser VM execution retain their existing individual limits; they do not
 become Kubernetes-managed through this change. Provision suitable execution hosts
 and audit those runners before enabling them for public tenants.
+
+## Optional external signup
+
+Set `PLACECONTEXT_SIGNUP_SERVICE_URL` to a separate, browser-accessible HTTPS
+signup page to delegate **new registrations**. The app redirects fresh visits
+to `/signup` on the canonical public host. It sends no form data, query
+parameters, or verification tickets. The external service owns its signup
+session and any handoff into a new workspace. Existing workspace discovery
+and sign-in are unchanged.
+
+When set, the legacy signup and verification endpoints are disabled, even
+if the external service is down. Finish or retire any outstanding local
+verification and completion links before switching. Leave the variable unset
+to keep the current behavior. Deploy and verify the external service before
+setting it; this option does not deploy or provision anything.
