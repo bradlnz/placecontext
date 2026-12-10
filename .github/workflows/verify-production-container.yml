@@ -62,3 +62,9 @@ jobs:
           verify_package libicu74 74.2-1ubuntu3.3
           verify_package libzstd1 1.5.5+dfsg2-2ubuntu0.1
           verify_package tar 1.35+dfsg-3ubuntu0.5
+          root="$RUNNER_TEMP/placecontext-image"
+          test -d "$root/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16"
+          test -d "$root/usr/share/dotnet/shared/Microsoft.AspNetCore.App/10.0.16"
+          test -f "$root/app/host/Microsoft.Bcl.Cryptography.dll"
+          jq -e '.libraries["Microsoft.Bcl.Cryptography/10.0.16"] != null' \
+            "$root/app/host/PlaceContext.Host.deps.json" >/dev/null

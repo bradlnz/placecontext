@@ -6,7 +6,7 @@ COPY src/PlaceContext.DesktopAgent/ ./
 RUN cargo test --locked && \
     cargo rustc --locked --release --target x86_64-unknown-linux-gnu -- -C target-feature=+crt-static
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY . .
@@ -15,7 +15,7 @@ RUN arch="$TARGETARCH"; [ "$arch" != amd64 ] || arch=x64; \
     dotnet restore src/PlaceContext.Host/PlaceContext.Host.csproj -a "$arch" && \
     dotnet publish src/PlaceContext.Host/PlaceContext.Host.csproj -c Release -o /app/host -a "$arch" --no-restore -p:QemuAgentPrebuilt=true
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" \
       org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
       org.opencontainers.image.licenses="Apache-2.0"

@@ -20,7 +20,7 @@ data-shaping work jobs do, and its stdlib covers json/csv/dates without dependen
 - `node`  → base `node:22-slim`, default entrypoint `index.js`, invoked `node /work/index.js`.
 - `go`    → base `golang:1.23-alpine`, default entrypoint `main.go`, invoked `go run /work/main.go`.
 - `ruby`  → base `ruby:3.3-slim`, default entrypoint `main.rb`, invoked `ruby /work/main.rb`.
-- `dotnet`→ base `mcr.microsoft.com/dotnet/sdk:10.0.404`, default entrypoint `main.cs`, invoked `dotnet run /work/main.cs` (.NET 10 file-based app). The first run is slower (an implicit
+- `dotnet`→ base `mcr.microsoft.com/dotnet/sdk:10.0.405`, default entrypoint `main.cs`, invoked `dotnet run /work/main.cs` (.NET 10 file-based app). The first run is slower (an implicit
   restore is baked once and reused afterwards). File-based apps disable reflection-based
   `System.Text.Json` by default — use a source-generated `JsonSerializerContext`, or add
   `#:property JsonSerializerIsReflectionEnabledByDefault=true` at the top of the file.
