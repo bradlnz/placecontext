@@ -52,14 +52,18 @@ Docker-based environment. You don't need to clone the repo or install .NET.
 curl -fsSL https://get.placecontext.io/install.sh | bash
 ```
 
-Open [localhost:7700](http://localhost:7700) and create a project. Then
-[try the order workflow with the .NET SDK](sdks/examples/dotnet-queued-orders.md).
-Start by running the order validation job locally without a model. The guide
-also shows how to connect a worker and send a sample order through the queue.
+Open [localhost:7700](http://localhost:7700) and create a project. See the
+[installer guide](deploy/release/README.md#locallab) for prerequisites.
 
-See the [installer guide](deploy/release/README.md#locallab) for prerequisites
-or the [native Linux guide](deploy/release/native-runtime.md) for the Docker-free
-install.
+**Try a workflow without a model.** Follow the [.NET release approval guide](sdks/examples/dotnet-release-approval.md).
+First run the sample job locally with .NET 10; it returns three synthetic
+checks without a server. To try the full Yes/No workflow, the guide walks through
+connecting a worker to a disposable [native Linux install](deploy/release/native-runtime.md).
+Nothing is published or deployed.
+
+**Explore the full demo.** The [.NET order intake walkthrough](sdks/examples/dotnet-queued-orders.md)
+covers queues, data labels, charts, and PDF artifacts. The recording uses the
+matching source build; some screens and options are newer than v0.1.26.
 
 ## Data platform
 
