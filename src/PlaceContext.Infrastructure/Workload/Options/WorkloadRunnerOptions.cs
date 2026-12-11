@@ -204,7 +204,7 @@ public sealed class WorkloadRunnerOptions
         // warm image once so sealed (no-network) runs restore offline from the baked fallback.
         ["dotnet"] = new RuntimeDefinition
         {
-            BaseImage = "mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d",
+            BaseImage = "mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd",
             InvokeCommand = new[] { "dotnet", "run", "/work/{entrypoint}" },
             DefaultEntrypoint = "main.cs",
             SandboxMemory = "1g",
