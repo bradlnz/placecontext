@@ -43,10 +43,10 @@ human review. Inspect the evidence, decision, and outcome in the same run.
 
 ## Quickstart
 
-### Run your first workflow
+### Explore the portal (Linux or macOS)
 
-Install PlaceContext with Bash on Linux or macOS. The installer starts a local
-Docker-based environment. You don't need to clone the repo or install .NET.
+Install PlaceContext with Bash to start a local Docker-based environment.
+You don't need the .NET SDK for this option.
 
 ```bash
 curl -fsSL https://get.placecontext.io/install.sh | bash
@@ -55,11 +55,18 @@ curl -fsSL https://get.placecontext.io/install.sh | bash
 Open [localhost:7700](http://localhost:7700) and create a project. See the
 [installer guide](deploy/release/README.md#locallab) for prerequisites.
 
-**Try a workflow without a model.** Follow the [.NET release approval guide](sdks/examples/dotnet-release-approval.md).
-First run the sample job locally with .NET 10; it returns three synthetic
-checks without a server. To try the full Yes/No workflow, the guide walks through
-connecting a worker to a disposable [native Linux install](deploy/release/native-runtime.md).
-Nothing is published or deployed.
+### Try the .NET approval example
+
+Follow the [.NET release approval guide](sdks/examples/dotnet-release-approval.md).
+With .NET 10, you can run the first job locally and see three synthetic checks.
+That part needs neither a PlaceContext server nor an AI model.
+
+To try the full Yes/No workflow, the guide uses a disposable
+[native Linux install](deploy/release/native-runtime.md) with PostgreSQL
+instead of the Docker option above. If you run both on one Linux machine,
+stop the Docker instance first or give the native instance a different port
+and use that URL for the worker. The workflow records your decision without
+publishing or deploying anything.
 
 **Explore the full demo.** The [.NET order intake walkthrough](sdks/examples/dotnet-queued-orders.md)
 covers queues, data labels, charts, and PDF artifacts. The recording uses the
