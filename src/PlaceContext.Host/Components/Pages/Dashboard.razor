@@ -3,19 +3,29 @@
 @attribute [Authorize(Policy = Permission.ProjectsView)]
 @implements IDisposable
 @inject PortalUiState Ui
+@inject DashboardViewModel Vm
 
 <PageTitle>PlaceContext — Dashboard</PageTitle>
-@if (Ui.CurrentProjectId is { } projectId)
+@if (Vm.Loading)
+{
+    <section class="page" role="status" aria-label="Loading projects"><Skeleton Kind="list" Rows="3" /></section>
+}
+else if (Vm.Error is { } error)
+{
+    <section class="page"><h1>Dashboard</h1><p role="alert">@error</p><button class="dcbtn" @onclick="Vm.LoadAsync">Try again</button></section>
+}
+else if (Vm.HasProjects && Ui.CurrentProjectId is { } projectId)
 {
     <BuildChat @key="projectId" ProjectId="projectId" />
 }
 else
 {
-    <section class="page"><h1>Dashboard</h1><p>Select a project to build with your assistant.</p></section>
+    <section class="page"><h1>No projects yet</h1><p>Ask your workspace owner to create a project or give you access to one.</p></section>
 }
 
 @code {
     protected override void OnInitialized() => Ui.OnChanged += Refresh;
+    protected override Task OnInitializedAsync() => Vm.LoadAsync();
     private void Refresh() => _ = InvokeAsync(StateHasChanged);
     public void Dispose() => Ui.OnChanged -= Refresh;
 }

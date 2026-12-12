@@ -4,6 +4,18 @@
 @inject AuthenticationSettingsViewModel Vm
 
 <PageTitle>PlaceContext — OAuth &amp; SSO</PageTitle>
+@if (Vm.ExternalCloud)
+{
+    <div class="authentication-settings">
+        <h1>Company sign-in</h1>
+        <CloudAccountPanel Title="Sign in through PlaceContext Cloud" Area="signin" LinkText="Open Cloud sign-in settings"
+            Description="Manage your company identity provider in Cloud settings. Those settings show whether company sign-in is connected." />
+        <p>For automation that works with this project's data and workflows, use a scoped API token.</p>
+        <a class="dcbtn" href="/settings/api-tokens">API tokens</a>
+    </div>
+}
+else
+{
 <div class="authentication-settings">
     <h2>OAuth &amp; single sign-on</h2>
     <p>Connect your identity provider for workspace sign-in, or let a trusted application use PlaceContext to sign in its users.</p>
@@ -32,5 +44,7 @@
     { <section class="dccard" aria-label="Generated authentication configuration"><h3>Configuration to apply on the server</h3><pre tabindex="0">@generated</pre><p>Merge the relevant section into your deployment configuration, restart the host, then test sign-in in a separate browser session.</p></section> }
     <a href="/wiki/sso-and-oauth">Read the OAuth and SSO setup guide</a>
 </div>
+
+}
 
 @code { protected override void OnInitialized() => Vm.Initialize(); }

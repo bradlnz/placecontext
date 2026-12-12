@@ -6,6 +6,7 @@
 @implements IDisposable
 
 
+@if (Vm.ExternalCloud) { <p>These providers send messages from your workflows. Account verification and sign-in are managed in Cloud.</p> }
 <PageTitle>PlaceContext — Communications</PageTitle>
 
 <div class="communications-page">
@@ -50,7 +51,7 @@
                             {
                                 <span class="flag-badge default">Default</span>
                             }
-                            @if (provider.UseForTwoFactor)
+                            @if (!Vm.ExternalCloud && provider.UseForTwoFactor)
                             {
                                 <span class="flag-badge twofactor">2FA</span>
                             }
@@ -65,9 +66,12 @@
                             {
                                 <button class="dcbtn xs" @onclick="@(() => Vm.SetDefaultAsync(provider.Id))">Make default</button>
                             }
+                            @if (!Vm.ExternalCloud)
+                            {
                             <button class="dcbtn xs" @onclick="@(() => Vm.ToggleTwoFactorAsync(provider))">
                                 @(provider.UseForTwoFactor ? "Remove 2FA" : "Use for 2FA")
                             </button>
+                            }
                             <button class="dcbtn xs" @onclick="@(() => Vm.StartTest(provider))">Test</button>
                             <button class="dcbtn xs" @onclick="@(() => Vm.StartEdit(provider))">Edit</button>
                             @if (Vm.ConfirmDeleteId == provider.Id)

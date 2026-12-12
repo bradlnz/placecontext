@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @using PlaceContext.Host.Components.ViewModels
 @inject AboutViewModel Vm
+@inject IConfiguration Configuration
 
 <PageTitle>PlaceContext — About</PageTitle>
 
@@ -30,6 +31,15 @@
             </p>
         </div>
 
+        @if (CloudTenantExperience.IsEnabled(Configuration))
+        {
+            <div class="section"><div class="section-title">Your Cloud workspace</div>
+                <p class="section-body">Use projects to organize data, jobs, agents and workflows. PlaceContext manages the hosting. Manage your workspace account and subscription through the Cloud dashboard.</p>
+                <a href="/settings/cloud">Cloud account and billing</a>
+            </div>
+        }
+        else
+        {
         <div class="section">
             <div class="section-title">Deployment</div>
             <p class="section-body">
@@ -39,6 +49,7 @@
             </p>
         </div>
 
+        }
         <div class="section">
             <div class="section-title">Product</div>
             <p class="section-body">

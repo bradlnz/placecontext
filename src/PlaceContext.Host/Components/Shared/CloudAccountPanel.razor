@@ -1,0 +1,24 @@
+@inject IConfiguration Configuration
+<section class="dccard" aria-label="Cloud account management">
+    <h2>@Title</h2>
+    <p>@Description</p>
+    @if (Destination is { } destination)
+    {
+        <a class="dcbtn primary" href="@destination">@LinkText</a>
+    }
+    else
+    {
+        <p role="status">The Cloud account link is unavailable. Contact your workspace administrator.</p>
+    }
+</section>
+@code {
+    [Parameter] public string Title { get; set; } = "Cloud account";
+    [Parameter] public string Description { get; set; } = "Manage your account in the Cloud dashboard.";
+    [Parameter] public string LinkText { get; set; } = "Open Cloud dashboard";
+    [Parameter] public string Area { get; set; } = "billing";
+    private string? Destination => Area switch {
+        "signin" => CloudTenantExperience.SignInSettingsUrl(Configuration),
+        "account" => CloudTenantExperience.AccountUrl(Configuration),
+        _ => CloudTenantExperience.DashboardUrl(Configuration)
+    };
+}

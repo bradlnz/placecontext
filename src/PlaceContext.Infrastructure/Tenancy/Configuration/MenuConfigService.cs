@@ -26,9 +26,13 @@ public sealed class MenuConfigService : IMenuConfigService
     private readonly ICurrentTenant _tenant;
     private readonly IPermissionService _perms;
     private readonly ICurrentUser _currentUser;
+    private readonly PlaceContext.Application.Hosting.CloudTenantPolicy? _cloud;
+    private CatalogItem[] AvailableCatalog => _cloud?.ManagedTenant == true
+        ? WorkspaceCatalog.Where(item => item.Id is not ("cluster" or "networking")).ToArray() : WorkspaceCatalog;
 
-    public MenuConfigService(IServiceScopeFactory scopeFactory, ICurrentTenant tenant, IPermissionService perms, ICurrentUser currentUser)
+    public MenuConfigService(IServiceScopeFactory scopeFactory, ICurrentTenant tenant, IPermissionService perms, ICurrentUser currentUser, PlaceContext.Application.Hosting.CloudTenantPolicy? cloud = null)
     {
+        _cloud = cloud;
         _scopeFactory = scopeFactory;
         _tenant = tenant;
         _perms = perms;
@@ -66,7 +70,7 @@ public sealed class MenuConfigService : IMenuConfigService
 
     public MenuLayout DefaultLayout()
     {
-        var ws = WorkspaceCatalog.Select((c, i) => new MenuItemOverride(
+        var ws = AvailableCatalog.Select((c, i) => new MenuItemOverride(
             c.Id, null, i * 10, true, c.DefaultSection)).ToList();
         return new MenuLayout(ws);
     }
@@ -129,7 +133,7 @@ public sealed class MenuConfigService : IMenuConfigService
         var layout = await GetLayoutAsync(ct);
         var perms = await SafePermsAsync(ct);
         var isDefaultAdmin = await SafeIsDefaultAdminAsync(ct);
-        var byId = WorkspaceCatalog.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var byId = AvailableCatalog.ToDictionary(c => c.Id, StringComparer.Ordinal);
         var items = new List<ResolvedMenuItem>();
         foreach (var o in layout.Workspace.OrderBy(x => x.Order))
         {
@@ -265,7 +269,7 @@ public sealed class MenuConfigService : IMenuConfigService
     /// <summary>Ensure every catalog id appears once; unknown stored ids are dropped.</summary>
     private MenuLayout MergeWithCatalog(MenuLayoutDto stored)
     {
-        return new MenuLayout(MergeSide(stored.Workspace, WorkspaceCatalog));
+        return new MenuLayout(MergeSide(stored.Workspace, AvailableCatalog));
     }
 
     private static List<MenuItemOverride> MergeSide(List<MenuItemDto>? stored, CatalogItem[] catalog)

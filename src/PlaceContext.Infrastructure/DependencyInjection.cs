@@ -54,6 +54,9 @@ public static class DependencyInjection
 		if (native && configuration.GetValue<bool>("PlaceContext:SaaS:ManagedHosting"))
 			throw new InvalidOperationException("Managed hosting requires the cluster runtime.");
 
+        services.AddSingleton(new PlaceContext.Application.Hosting.CloudTenantPolicy(
+            configuration.GetValue<bool>(PlaceContext.Application.Hosting.CloudTenantPolicy.ConfigurationKey)));
+
         services.Configure<PlaceContextOptions>(configuration.GetSection("PlaceContext"));
         services.Configure<Billing.PaymentBillingOptions>(
             configuration.GetSection("PlaceContext:Stripe"));

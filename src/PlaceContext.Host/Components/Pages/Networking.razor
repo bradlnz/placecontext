@@ -1,6 +1,7 @@
 @using PlaceContext.Application.Access.Models
 @page "/project/{ProjectId:guid}/networking"
 @attribute [Authorize(Policy = Permission.SettingsManage)]
+@attribute [Authorize(Policy = Policies.SelfHostedInfrastructure)]
 @layout PlaceContext.Host.Components.Layout.ProjectLayout
 @implements IDisposable
 @inject NetworkingViewModel Vm

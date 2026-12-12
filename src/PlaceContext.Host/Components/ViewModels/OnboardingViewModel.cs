@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Components;
 using PlaceContext.Application;
 using PlaceContext.Application.Build;
 using PlaceContext.Application.Cluster;
+using PlaceContext.Application.Access;
+using PlaceContext.Application.Access.Models;
 
 namespace PlaceContext.Host.Components.ViewModels;
 
@@ -10,8 +12,16 @@ public sealed class OnboardingViewModel(
     NavigationManager navigation,
     PortalUiState ui,
     IModelConnections modelConnections,
-    Microsoft.Extensions.Options.IOptions<PlaceContext.Application.Billing.RunBillingDeploymentOptions>? hosting = null) : PageViewModel
+    Microsoft.Extensions.Options.IOptions<PlaceContext.Application.Billing.RunBillingDeploymentOptions>? hosting = null,
+    IConfiguration? configuration = null,
+    IPermissionService? permissions = null) : PageViewModel
 {
+    public bool IsCloudTenant => CloudTenantExperience.IsEnabled(configuration);
+    public string? CloudDashboardUrl => CloudTenantExperience.DashboardUrl(configuration);
+    public string ProjectName { get; set; } = "";
+    public bool CreatingProject { get; private set; }
+    public string? ProjectError { get; private set; }
+    private string? _newProjectPath;
     public bool Loading { get; private set; }
     public string? Error { get; private set; }
     public SetupGuideStep Step { get; private set; }
@@ -20,7 +30,8 @@ public sealed class OnboardingViewModel(
     public bool HasModelSetup { get; private set; }
     public string? ModelError { get; private set; }
     public string WorkspaceName => ui.CurrentProjectName ?? "Your workspace";
-    public string DashboardUrl => ui.CurrentProjectId is { } id ? $"/project/{id}/dashboard" : "/";
+    public bool HasProject => ui.CurrentProjectId is not null;
+    public string DashboardUrl => ui.CurrentProjectId is { } id ? $"/project/{id}/dashboard" : "/overview";
     public string WorkflowsUrl => ui.CurrentProjectId is { } id ? PageRoutes.ProjectWorkflows(id) : DashboardUrl;
     public string DataUrl => ui.CurrentProjectId is { } id ? PageRoutes.ProjectData(id) : DashboardUrl;
     public bool HasReadyWorker => Cluster is { IsRealCluster: true } && Cluster.Nodes.Any(node => node.Ready && !node.IsControlPlane);
@@ -41,6 +52,11 @@ public sealed class OnboardingViewModel(
 
     public async Task LoadAsync()
     {
+        if (IsCloudTenant)
+        {
+            ui.Set("Get started", "create your first project");
+            return;
+        }
         if (hosting?.Value.ManagedHosting == true)
         {
             navigation.NavigateTo("/cloud", replace: true);
@@ -109,4 +125,48 @@ public sealed class OnboardingViewModel(
 
     public void OpenCluster() => navigation.NavigateTo(PageRoutes.ClusterSettings);
     public void SkipGuide() => navigation.NavigateTo(DashboardUrl);
+
+    public async Task CreateCloudProjectAsync()
+    {
+        if (CreatingProject) return;
+        CreatingProject = true;
+        ProjectError = null;
+        NotifyStateChanged();
+        try
+        {
+            if (!IsCloudTenant || permissions is null
+                || !await permissions.HasAsync(Permission.SettingsManage))
+            {
+                ProjectError = "Only workspace administrators can create a project here.";
+                return;
+            }
+            var name = ProjectName.Trim();
+            if (name.Length is 0 or > 120)
+            {
+                ProjectError = "Enter a project name between 1 and 120 characters.";
+                return;
+            }
+            var root = configuration?["PlaceContext:WorkspaceRoot"];
+            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root))
+            {
+                ProjectError = "Project storage is not ready. Please contact support.";
+                return;
+            }
+            // The host chooses storage. Reuse the path after a lost response so
+            // the existing idempotent project command cannot create a duplicate.
+            _newProjectPath ??= Path.Combine(root, "projects", Guid.NewGuid().ToString("N"));
+            var project = await service.CreateProjectAsync(_newProjectPath, name);
+            ui.SetProject(project.Id, project.Name);
+            navigation.NavigateTo($"/project/{project.Id}/dashboard", forceLoad: true);
+        }
+        catch
+        {
+            ProjectError = "Could not create your project. Please try again.";
+        }
+        finally
+        {
+            CreatingProject = false;
+            NotifyStateChanged();
+        }
+    }
 }
