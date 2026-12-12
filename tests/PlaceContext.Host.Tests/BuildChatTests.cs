@@ -2607,7 +2607,9 @@ public sealed partial class BuildChatTests
         var ui = new PortalUiState();
         ui.SetProject(fixture.ProjectId, "Test project");
         var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, ui, new NoJs(), fixture.Service, fixture.Permissions);
-        var services = new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton(ui).AddSingleton<IJSRuntime, NoJs>().AddTransient<RunOutputViewModel>();
+        var services = new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton(ui).AddSingleton<IJSRuntime, NoJs>()
+            .AddSingleton(new DashboardViewModel(fixture.Service, new DashboardNavigation("/"), ui, fixture.Permissions))
+            .AddTransient<RunOutputViewModel>();
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
@@ -3062,6 +3064,8 @@ public sealed partial class BuildChatTests
 
     private sealed class ToolDispatcher(Guid projectId) : IDispatcher
     {
+        private ProjectSummaryView Project => new(projectId, "test", "/tmp", "Registered", false, 0, 0, 0);
+
         public Dictionary<string, int> Counts = new() { ["Running"] = 3 };
         public PlaceContext.Application.ProjectData.ProjectQueryResult Data = new(["status", "total"], [["Ready", "2"]], 0, false);
         public TaskCompletionSource<PlaceContext.Application.ProjectData.ProjectQueryResult>? PendingData;
@@ -3113,7 +3117,8 @@ public sealed partial class BuildChatTests
             }
             object result = query switch
             {
-                GetProjectByIdQuery => new ProjectSummaryView(projectId, "test", "/tmp", "Registered", false, 0, 0, 0),
+                GetProjectsQuery => new[] { Project },
+                GetProjectByIdQuery => Project,
                 ListJobsQuery => Jobs,
                 GetProjectRunCountsQuery => Counts,
                 ListProjectTableSchemasQuery => TableSchemas,
