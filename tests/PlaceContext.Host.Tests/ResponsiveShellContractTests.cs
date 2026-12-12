@@ -33,7 +33,7 @@ public sealed class ResponsiveShellContractTests
         var markup = ReadHostSource("Components/Layout/SettingsLayout.razor");
         var styles = ReadHostSource("Components/Layout/SettingsLayout.razor.css");
 
-        Assert.Contains("class=\"settings-toggle\"", markup);
+        Assert.Matches(@"class=""[^""]*\bsettings-toggle\b[^""]*""", markup);
         Assert.Contains("aria-controls=\"settings-sections\"", markup);
         Assert.Contains("aria-expanded=\"@(Vm.NavigationOpen ? \"true\" : \"false\")\"", markup);
         Assert.Contains("id=\"settings-sections\"", markup);

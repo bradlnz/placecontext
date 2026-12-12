@@ -10,7 +10,8 @@ public sealed class CloudWorkspaceViewModel(ICloudWorkspace workspace, IServiceS
     IOptions<RunBillingDeploymentOptions> options, ICurrentTenant tenant, IConfiguration configuration,
     NavigationManager navigation, ILogger<CloudWorkspaceViewModel> logger, PortalUiState? ui = null) : PageViewModel
 {
-    public bool Enabled => options.Value.ManagedHosting;
+    public bool ExternalCloud => CloudTenantExperience.IsEnabled(configuration);
+    public bool Enabled => !ExternalCloud && options.Value.ManagedHosting;
     public bool Busy { get; private set; }
     public string? Error { get; private set; }
     public CloudWorkspaceStatus? Workspace { get; private set; }

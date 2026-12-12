@@ -32,13 +32,15 @@ public sealed class SettingsLayoutViewModel : PageViewModel
     private readonly PortalUiState? _ui;
     private bool _canManageEvents;
     private readonly bool _managedHosting;
+    private readonly bool _cloudTenant;
 
     public SettingsLayoutViewModel(
         NavigationManager navigation,
         IServiceScopeFactory scopeFactory,
         ICurrentUser currentUser,
         PortalUiState? ui = null,
-        Microsoft.Extensions.Options.IOptions<PlaceContext.Application.Billing.RunBillingDeploymentOptions>? hosting = null
+        Microsoft.Extensions.Options.IOptions<PlaceContext.Application.Billing.RunBillingDeploymentOptions>? hosting = null,
+        IConfiguration? configuration = null
     )
     {
         _navigation = navigation;
@@ -46,15 +48,24 @@ public sealed class SettingsLayoutViewModel : PageViewModel
         _currentUser = currentUser;
         _ui = ui;
         _managedHosting = hosting?.Value.ManagedHosting == true;
+        _cloudTenant = CloudTenantExperience.IsEnabled(configuration);
     }
+
+    public bool ExternalCloud => _cloudTenant;
+    public string Description => _cloudTenant ? "Manage project access, integrations and workspace preferences." : "Configure workspace access, providers, execution and maintenance.";
 
     public bool NavigationOpen
     {
         get; private set;
     }
-    public IEnumerable<SettingsItem> VisibleItems => Items.Where(item => item.Path != "cloud" || _managedHosting).Where(item => item.Path == "events"
+    public IEnumerable<SettingsItem> VisibleItems => Items
+        .Where(item => !_cloudTenant || item.Path != "cluster")
+        .Where(item => item.Path != "cloud" || _managedHosting || _cloudTenant).Where(item => item.Path == "events"
         ? _canManageEvents && _ui?.CurrentProjectId is not null
-        : IsDefaultAdmin || item.Path == ApiTokensPath);
+        : IsDefaultAdmin || item.Path == ApiTokensPath)
+        .Select(item => !_cloudTenant ? item : item with { Label = item.Path switch {
+            "cloud" => "Billing & account", "authentication" => "Company sign-in",
+            "access" => "Project access", "backup" => "Import & export", _ => item.Label } });
     public string Search { get; set; } = "";
     public IEnumerable<IGrouping<string, SettingsItem>> VisibleGroups => VisibleItems
         .Where(item => string.IsNullOrWhiteSpace(Search) || (item.Group + " " + item.Label).Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))

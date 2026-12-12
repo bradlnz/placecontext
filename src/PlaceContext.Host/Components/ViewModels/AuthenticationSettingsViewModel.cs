@@ -5,6 +5,7 @@ namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed class AuthenticationSettingsViewModel(IConfiguration configuration, NavigationManager navigation) : PageViewModel
 {
+    public bool ExternalCloud => CloudTenantExperience.IsEnabled(configuration);
     public string Authority { get; set; } = "";
     public string ClientId { get; set; } = "";
     public string CallbackUrl { get; set; } = "";
@@ -20,6 +21,7 @@ public sealed class AuthenticationSettingsViewModel(IConfiguration configuration
 
     public void Initialize()
     {
+        if (ExternalCloud) return;
         var sso = configuration.GetSection("PlaceContext:Sso");
         Authority = sso["Authority"] ?? "";
         ClientId = sso["ClientId"] ?? "";
@@ -31,6 +33,7 @@ public sealed class AuthenticationSettingsViewModel(IConfiguration configuration
 
     public void Generate(bool sso)
     {
+        if (ExternalCloud) { Generated = null; return; }
         Error = null;
         Generated = null;
         if (sso && (!Https(Authority) || !Https(CallbackUrl) || string.IsNullOrWhiteSpace(ClientId) || ClientId.Length > 256)

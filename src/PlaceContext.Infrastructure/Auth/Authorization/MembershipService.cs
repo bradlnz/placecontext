@@ -25,8 +25,9 @@ public sealed class MembershipService : IMembershipService
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly IRoleDefinitionRepository _roles;
-    public MembershipService(AppDbContext db, ICurrentUser currentUser, IRoleDefinitionRepository roles)
-        => (_db, _currentUser, _roles) = (db, currentUser, roles);
+    private readonly PlaceContext.Application.Hosting.CloudTenantPolicy? _cloud;
+    public MembershipService(AppDbContext db, ICurrentUser currentUser, IRoleDefinitionRepository roles, PlaceContext.Application.Hosting.CloudTenantPolicy? cloud = null)
+        => (_db, _currentUser, _roles, _cloud) = (db, currentUser, roles, cloud);
 
     public async Task<IReadOnlyList<MemberView>> ListMembersAsync(CancellationToken ct = default)
     {
@@ -45,6 +46,7 @@ public sealed class MembershipService : IMembershipService
 
     public async Task DeleteMemberAsync(Guid userId, CancellationToken ct = default)
     {
+        _cloud?.RequireSelfHosted("Account membership");
         var row = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (row is null)
         {
@@ -76,6 +78,7 @@ public sealed class MembershipService : IMembershipService
 
     public async Task SetRoleAsync(Guid userId, string roleName, CancellationToken ct = default)
     {
+        _cloud?.RequireSelfHosted("Account membership");
         var role = await ResolveAssignableRoleAsync(roleName, "Cannot assign the Owner role this way.", ct);
 
         var row = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
@@ -97,6 +100,7 @@ public sealed class MembershipService : IMembershipService
 
     public async Task<InviteView> CreateInviteAsync(string email, string roleName, CancellationToken ct = default)
     {
+        _cloud?.RequireSelfHosted("Account membership");
         var role = await ResolveAssignableRoleAsync(roleName, "Cannot invite someone as Owner.", ct);
 
         email = (email ?? string.Empty).Trim().ToLowerInvariant();
@@ -122,6 +126,7 @@ public sealed class MembershipService : IMembershipService
 
     public async Task<AuthUser?> AcceptInviteAsync(string token, string displayName, string password, CancellationToken ct = default)
     {
+        _cloud?.RequireSelfHosted("Account membership");
         var policyError = PasswordPolicy.Validate(password);
         if (policyError is not null)
         {

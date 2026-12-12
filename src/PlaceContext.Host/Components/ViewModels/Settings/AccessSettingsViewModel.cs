@@ -15,9 +15,11 @@ public sealed class AccessSettingsViewModel(
     ICurrentUser CurrentUser,
     PortalUiState Ui,
     NavigationManager Nav,
-    IJSRuntime JS
+    IJSRuntime JS,
+    IConfiguration? configuration = null
 ) : PageViewModel
 {
+    public bool ExternalCloud => CloudTenantExperience.IsEnabled(configuration);
     public const string PageRoute = "/settings/access";
     public const string ScrollFunction = "placecontext.scrollToElement";
     public IReadOnlyList<string> Permissions => Permission.All;

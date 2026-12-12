@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = Permission.ProjectsView)]
 @implements IDisposable
 @inject OverviewViewModel Vm
+@inject IConfiguration Configuration
 @using PlaceContext.Host.Components.ViewModels
 
 <PageTitle>PlaceContext — Overview</PageTitle>
@@ -72,7 +73,13 @@
     else if (Vm.Projects.Count == 0)
     {
         <div class="dccard empty-card">
-            No projects yet. Projects register themselves through the MCP <code>create_project</code> tool when a client starts working in a repo.
+            @if (CloudTenantExperience.IsEnabled(Configuration))
+            {
+                <p>No projects yet.</p>
+                <AuthorizeView Policy="@Permission.SettingsManage"><Authorized><a class="dcbtn primary" href="/onboarding">Create your first project</a></Authorized><NotAuthorized><p>Ask your workspace owner for project access.</p></NotAuthorized></AuthorizeView>
+            }
+            else
+            { <p>No projects yet. Projects register themselves through the MCP <code>create_project</code> tool when a client starts working in a repo.</p> }
         </div>
     }
     else

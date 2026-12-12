@@ -64,6 +64,17 @@ public sealed class PortalUiState
         OnChanged?.Invoke();
     }
 
+    public void ClearProject()
+    {
+        if (CurrentProjectId is null && CurrentProjectName is null)
+        {
+            return;
+        }
+        CurrentProjectId = null;
+        CurrentProjectName = null;
+        OnChanged?.Invoke();
+    }
+
     public void SetMainNavOpener(Action openMainNav)
     {
         OpenMainNav = openMainNav;

@@ -147,6 +147,8 @@
                             }
                             @if (Vm.Projects.Count == 0) { <p>No projects available.</p> }
                         </div>
+                        @if (Vm.CloudDashboardUrl is { } cloudDashboard)
+                        { <a class="dcbtn" href="@cloudDashboard">Cloud dashboard</a> }
                         <div class="user-actions topbar-user-actions">
                             <form method="post" action="/auth/logout" class="logout-form">
                                 <AntiforgeryToken />

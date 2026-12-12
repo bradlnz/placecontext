@@ -6,6 +6,46 @@
 
 <PageTitle>PlaceContext — Workspace setup</PageTitle>
 
+@if (Vm.IsCloudTenant)
+{
+    <main class="setup-guide" aria-label="Cloud getting started">
+        <header class="guide-head">
+            <div class="guide-kicker">LET'S GET YOU STARTED</div>
+            <h1>Welcome to PlaceContext.</h1>
+            <p>Your Cloud workspace is ready. Bring your data, tools and agents together.</p>
+        </header>
+        <section class="guide-card" aria-labelledby="cloud-project-title">
+            @if (Vm.HasProject)
+            {
+                <h2 id="cloud-project-title">Start building.</h2>
+                <p>Your project is ready for data, agents and workflows.</p>
+                <a class="dcbtn primary" href="@Vm.DashboardUrl">Open project →</a>
+            }
+            else
+            {
+                <h2 id="cloud-project-title">Create your first project</h2>
+                <p>Give your workflows, data and agents a place to work together.</p>
+                <form @onsubmit="Vm.CreateCloudProjectAsync" @onsubmit:preventDefault>
+                    <div class="dcfield"><label for="cloud-project-name">Project name</label>
+                        <input id="cloud-project-name" class="dcinput" maxlength="120" required
+                               autocomplete="off" @bind="Vm.ProjectName" @bind:event="oninput" disabled="@Vm.CreatingProject" /></div>
+                    @if (Vm.ProjectError is { } error) { <p class="guide-error" role="alert">@error</p> }
+                    <button type="submit" class="dcbtn primary" disabled="@Vm.CreatingProject">@(Vm.CreatingProject ? "Creating…" : "Create project")</button>
+                </form>
+            }
+            <div class="starter-list">
+                <a class="starter-card" href="/settings/models"><span class="choice-icon"><AppIcon Kind="message" /></span><div><strong>Connect a model</strong><p>Add your preferred provider when you are ready to use agents.</p></div><span aria-hidden="true">→</span></a>
+                @if (Vm.CloudDashboardUrl is { } cloudDashboard)
+                {
+                    <a class="starter-card" href="@cloudDashboard"><span class="choice-icon"><AppIcon Kind="grid" /></span><div><strong>Cloud dashboard</strong><p>Manage your subscription and workspace account.</p></div><span aria-hidden="true">→</span></a>
+                }
+            </div>
+            <footer class="guide-actions"><button type="button" class="dcbtn" @onclick="Vm.SkipGuide">Set up later</button></footer>
+        </section>
+    </main>
+}
+else
+{
 <main class="setup-guide">
     <header class="guide-head">
         <div class="guide-kicker">LET'S GET YOU STARTED</div>
@@ -40,7 +80,7 @@
                         <span class="choice-icon"><AppIcon Kind="share" /></span><strong>In the cloud</strong><small>Connect the cloud workers or Kubernetes cluster you manage.</small><span class="choice-check" aria-hidden="true">@(Vm.IsCloud ? "Selected ✓" : "Select cloud")</span>
                     </button>
                 </div>
-                <div class="guide-note"><AppIcon Kind="check" /><p><strong>Your owner account is ready.</strong> Your default project is ready for data, agents and workflows.</p></div>
+                <div class="guide-note"><AppIcon Kind="check" /><p><strong>Your owner account is ready.</strong> @(Vm.HasProject ? "Your project is ready for data, agents and workflows." : "Create your first project to start working with data, agents and workflows.")</p></div>
             }
             else if (Vm.Step == SetupGuideStep.Cluster)
             {
@@ -96,6 +136,8 @@
         </section>
     </div>
 </main>
+
+}
 
 @code {
     protected override void OnInitialized() => Vm.Attach(() => InvokeAsync(StateHasChanged));
