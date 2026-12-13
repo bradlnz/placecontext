@@ -4,7 +4,7 @@
 @inject MainLayoutViewModel Vm
 
 
-<div id="dcshell" data-theme="@Vm.Theme" class="shell" style="@Vm.BrandCssOverrides">
+<div id="dcshell" data-theme="@Vm.Theme" class="shell @(Vm.IsCloudTenant ? "cloud-top-nav" : null)" style="@Vm.BrandCssOverrides">
 
     <!-- SIDEBAR — structure from tenant menu config; still filtered by effective permissions. -->
     <aside class="sidebar @(Vm.NavOpen ? "open" : null)" aria-label="Primary navigation">
