@@ -11,18 +11,32 @@
 	<main class="setup-guide cloud-guide" aria-label="Cloud getting started">
 		<header class="guide-head">
 			<span class="cloud-ready"><AppIcon Kind="check" /> Workspace ready</span>
-			<h1>Welcome to PlaceContext Cloud</h1>
+			<h1>Set up your workspace</h1>
 			<p>A project brings your data, workflows and agents together.</p>
 		</header>
+
+		<ol class="cloud-setup-steps" aria-label="Workspace setup">
+			<li aria-current="@(Vm.HasProject ? null : "step")">
+				<span class="cloud-step-index">@if (Vm.HasProject) { <AppIcon Kind="check" /> } else { <text>1</text> }</span>
+				<span>Create project</span>
+			</li>
+			<li aria-current="@(Vm.HasProject ? "step" : null)">
+				<span class="cloud-step-index">2</span>
+				<span>Run a workflow</span>
+			</li>
+		</ol>
 
 		<div class="cloud-start-layout">
 			<section class="cloud-project-card" aria-labelledby="cloud-project-title">
 				<span class="choice-icon cloud-project-icon"><AppIcon Kind="folder" /></span>
 				@if (Vm.HasProject)
 				{
-					<h2 id="cloud-project-title">Start building</h2>
-					<p>Open your project to start working with data, workflows and agents.</p>
-					<a class="dcbtn primary cloud-primary" href="@Vm.DashboardUrl">Open project <AppIcon Kind="arrow-right" /></a>
+					<h2 id="cloud-project-title">Run a workflow</h2>
+					<p>Open Workflows to create or run one. Connecting a model is optional.</p>
+					<div class="cloud-project-actions">
+						<a class="dcbtn primary cloud-primary" href="@Vm.WorkflowsUrl">Open workflows <AppIcon Kind="arrow-right" /></a>
+						<a class="dcbtn cloud-skip" href="@Vm.DashboardUrl">Open dashboard</a>
+					</div>
 				}
 				else
 				{

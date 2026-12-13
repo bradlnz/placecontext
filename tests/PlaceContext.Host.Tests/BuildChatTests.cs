@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -67,8 +68,9 @@ public sealed partial class BuildChatTests
 		Assert.Equal(Guid.Empty, vm.Conversation.ProjectId);
 	}
 
-    private static IServiceCollection PageServices(BuildChatViewModel vm) =>
+    private static IServiceCollection PageServices(BuildChatViewModel vm, IConfiguration? configuration = null) =>
         new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton<IJSRuntime, NoJs>()
+            .AddSingleton<IConfiguration>(configuration ?? new ConfigurationBuilder().Build())
             .AddTransient<ChainPipelineViewModel>().AddTransient<ChainCanvasViewModel>()
             .AddTransient(_ => new ExecutionApprovalViewModel(new NoExecutionApprovals(), new Permissions()));
 
@@ -2607,7 +2609,7 @@ public sealed partial class BuildChatTests
         var ui = new PortalUiState();
         ui.SetProject(fixture.ProjectId, "Test project");
         var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, ui, new NoJs(), fixture.Service, fixture.Permissions);
-        var services = new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton(ui).AddSingleton<IJSRuntime, NoJs>()
+        var services = PageServices(vm).AddSingleton(ui)
             .AddSingleton(new DashboardViewModel(fixture.Service, new DashboardNavigation("/"), ui, fixture.Permissions))
             .AddTransient<RunOutputViewModel>();
         await using var provider = services.BuildServiceProvider();

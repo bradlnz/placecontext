@@ -139,3 +139,37 @@
 @media (max-width: 960px) {
 	.cloud-start-layout { grid-template-columns: 1fr; gap: 24px; }
 }
+
+.cloud-guide .guide-head { margin-bottom: 20px; }
+.cloud-guide .guide-head h1 { font-size: clamp(26px, 2.4vw, 34px); }
+.cloud-setup-steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+	list-style: none;
+	padding: 0 0 16px;
+	margin: 0 0 20px;
+	border-bottom: 1px solid var(--border);
+}
+.cloud-setup-steps li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--text-3);
+	font-size: 13px;
+}
+.cloud-setup-steps [aria-current="step"] { color: var(--text); font-weight: 650; }
+.cloud-step-index {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: 1px solid var(--border-2);
+	border-radius: 6px;
+}
+.cloud-setup-steps [aria-current="step"] .cloud-step-index {
+	background: var(--text);
+	color: var(--bg);
+	border-color: transparent;
+}
+.cloud-step-index ::deep svg { width: 14px; height: 14px; }

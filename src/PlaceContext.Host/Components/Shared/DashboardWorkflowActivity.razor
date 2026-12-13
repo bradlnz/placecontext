@@ -4,7 +4,7 @@
 @implements IDisposable
 @inject IJSRuntime Js
 
-<section class="dashboard-workflow-activity" aria-label="Action Board">
+<section class="dashboard-workflow-activity @(PrioritizeAttention ? "board-priority" : null)" aria-label="Action Board">
 	<header class="board-heading">
 		<h2>Action Board</h2>
 		<p>Review pending decisions and see what’s running in this project.</p>
@@ -55,6 +55,7 @@
 	[Parameter, EditorRequired] public Guid ProjectId { get; set; }
 	[Parameter] public IReadOnlyList<WorkflowActivityView>? Runs { get; set; }
 	[Parameter] public IReadOnlyList<DashboardJobActivityView>? Jobs { get; set; }
+	[Parameter] public bool PrioritizeAttention { get; set; }
 	[Parameter, EditorRequired] public Func<bool, bool, CancellationToken, Task<DashboardActivityRows>> LoadMoreAsync { get; set; } = null!;
 
 	private readonly string _drawerTitleId = $"board-drawer-{Guid.NewGuid():N}";

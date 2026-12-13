@@ -325,3 +325,15 @@ strong {
 .board-drawer-row .board-link {
 	white-space: nowrap;
 }
+
+.board-priority .board-heading h2 { font-size: 20px; }
+.board-priority .board-grid { grid-template-columns: minmax(0, 1fr); }
+.board-priority .board-grid > :first-child { grid-column: 1 / -1; }
+.board-priority .board-grid > :first-child:has(.board-review-status) {
+	border-inline-start: 2px solid var(--warn);
+}
+@container (min-width: 572px) {
+	.board-priority .board-grid:has(> :nth-child(3)) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}

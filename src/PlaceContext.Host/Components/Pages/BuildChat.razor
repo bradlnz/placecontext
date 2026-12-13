@@ -6,6 +6,7 @@
 @layout PlaceContext.Host.Components.Layout.ProjectLayout
 @implements IAsyncDisposable
 @inject BuildChatViewModel Vm
+@inject IConfiguration Configuration
 @using PlaceContext.Application.Build
 
 <PageTitle>PlaceContext — Dashboard</PageTitle>
@@ -51,7 +52,7 @@
 										  LoadSourcesAsync="Vm.LoadDashboardChartSourcesAsync" UseRecipe="UseDashboardChartRecipeAsync"
 										  WriteSql="() => Vm.NewDashboardChartAsync()" />
 				}
-                <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
+                <a class="chat-toolbar-button @(!Vm.ChatOpen && CloudTenantExperience.IsEnabled(Configuration) ? "cloud-workflows-link" : null)" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
                 {
                     @if (Vm.CanShareDemo) { <button type="button" class="chat-icon-button" aria-label="Share session" title="Share session" disabled="@Vm.NavigationLocked" @onclick="Vm.OpenDemoShareAsync"><AppIcon Kind="share" /></button> }
@@ -90,7 +91,7 @@
                         {
 							@if (Vm.Conversation.ProjectId == ProjectId && (Vm.WorkflowActivity is not null || Vm.DashboardJobActivity is not null))
 							{
-								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
+								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" PrioritizeAttention="CloudTenantExperience.IsEnabled(Configuration)" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles" data-max-tile-row="@DashboardLayout.MaxTileRow">

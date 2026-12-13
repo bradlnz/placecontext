@@ -266,3 +266,14 @@ pre { overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: a
 .dashboard-chart-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; margin-top:16px; }
 .dashboard-chart-page-status { color:var(--text-2); font-size:12px; }
 .dashboard-chart-load-more[aria-disabled="true"] { opacity:.6; cursor:default; }
+
+.chat-toolbar-button.cloud-workflows-link {
+	background: var(--brand);
+	border-color: var(--brand);
+	color: var(--brand-fg);
+	border-radius: 7px;
+}
+.chat-toolbar-button.cloud-workflows-link:hover {
+	background: var(--brand-2);
+	color: var(--brand-fg);
+}
