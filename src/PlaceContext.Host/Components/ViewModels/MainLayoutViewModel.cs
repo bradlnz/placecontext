@@ -145,7 +145,6 @@ public sealed class MainLayoutViewModel : PageViewModel, IDisposable
     public bool IsLightTheme => Theme == ThemeNames.Light;
     public string BrandCssOverrides => Brand.CssOverrides();
     public bool IsCloudTenant => CloudTenantExperience.IsEnabled(_configuration);
-    public string? CloudDashboardUrl => IsCloudTenant ? CloudTenantExperience.DashboardUrl(_configuration) : null;
     public string ProductName => Brand.ProductName ?? "PlaceContext";
     public bool HasLogo => Brand.LogoDataUri is not null;
 

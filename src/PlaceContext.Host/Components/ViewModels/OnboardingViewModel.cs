@@ -17,7 +17,6 @@ public sealed class OnboardingViewModel(
     IPermissionService? permissions = null) : PageViewModel
 {
     public bool IsCloudTenant => CloudTenantExperience.IsEnabled(configuration);
-    public string? CloudDashboardUrl => CloudTenantExperience.DashboardUrl(configuration);
     public string ProjectName { get; set; } = "";
     public bool CreatingProject { get; private set; }
     public string? ProjectError { get; private set; }

@@ -1704,9 +1704,10 @@ public sealed partial class BuildChatTests
         Assert.Contains("Run a workflow", html);
         Assert.DoesNotContain("dashboard-row-drop", html);
         Assert.DoesNotContain("draggable=", html);
-        Assert.Contains("dashboard-drag-handle", html);
-        Assert.Contains("dashboard-resize", html);
-        Assert.Contains("Remove Run a workflow from dashboard", html);
+        Assert.Contains("Edit dashboard", html);
+        Assert.DoesNotContain("dashboard-drag-handle", html);
+        Assert.DoesNotContain("dashboard-resize", html);
+        Assert.DoesNotContain("Remove Run a workflow from dashboard", html);
         Assert.DoesNotContain("Arrange tiles", html);
         Assert.DoesNotContain("aria-label=\"Agent settings\"", html);
         Assert.Contains("Job statistics", html);

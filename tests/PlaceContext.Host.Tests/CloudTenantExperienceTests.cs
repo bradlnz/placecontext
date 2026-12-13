@@ -42,7 +42,6 @@ public sealed class CloudTenantExperienceTests
         Assert.True(vm.IsCloudTenant);
         Assert.Null(vm.Cluster);
         Assert.Null(navigation.Destination);
-        Assert.Equal("https://cloud.example/dashboard", vm.CloudDashboardUrl);
     }
 
     [Theory]
