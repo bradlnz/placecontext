@@ -47,7 +47,7 @@ button:focus-visible,select:focus-visible { outline: 2px solid var(--brand); out
 .chart-query-modal [role="alert"] { color:var(--bad); overflow-wrap:anywhere; }
 .dashboard-chart-heading { display:flex; align-items:center; gap:8px; padding:12px 16px 0; }
 .dashboard-chart-heading h2 { flex:1; margin:0; font-size:18px; font-weight:550; }
-.dashboard-chart-date { padding:0 16px; color:var(--text-3); font-size:11px; }
+.dashboard-chart-date { padding:0 16px; color:var(--text-2); font-size:12px; }
 .dashboard-chart-content { flex:1; min-height:0; padding:12px 16px; overflow:auto; }
 .dashboard-chart-content ::deep .build-chart { display:flex; flex-direction:column; height:100%; }
 .dashboard-chart-content ::deep .chart-plot { flex:1; min-height:80px; height:auto; }

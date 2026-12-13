@@ -10,14 +10,14 @@
 .board-heading h2 {
 	margin: 0 0 4px;
 	font-size: 24px;
-	font-weight: 550;
+	font-weight: 600;
 	line-height: 1.2;
 	letter-spacing: -.025em;
 }
 
 p {
 	margin: 0;
-	color: var(--text-3);
+	color: var(--text-2);
 	font-size: 13px;
 	line-height: 1.45;
 	overflow-wrap: anywhere;
@@ -58,7 +58,7 @@ p {
 .board-panel-heading h3 {
 	margin: 0;
 	font-size: 14px;
-	font-weight: 550;
+	font-weight: 600;
 }
 
 .board-icon {
@@ -129,8 +129,8 @@ p {
 
 .board-time,
 .board-deadline time {
-	color: var(--text-3);
-	font-size: 11px;
+	color: var(--text-2);
+	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -143,7 +143,7 @@ p {
 
 strong {
 	font-size: 14px;
-	font-weight: 550;
+	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
