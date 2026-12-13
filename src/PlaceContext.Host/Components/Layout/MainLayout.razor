@@ -10,22 +10,51 @@
     <!-- SIDEBAR — structure from tenant menu config; still filtered by effective permissions. -->
     <aside class="sidebar @(Vm.NavOpen ? "open" : null)" aria-label="Primary navigation">
         <div class="brand-row" title="@Vm.OrganizationName">
-            @if (Vm.Brand.LogoDataUri is { } logo)
-            {
-                <img src="@logo" alt="logo" class="brand-logo" />
-            }
-            else
-            {
-                <span class="placecontext-mark" aria-hidden="true"></span>
-            }
-            <div class="brand-text">
-                <span class="title-14">@Vm.ProductName</span>
-            </div>
+            @WorkspaceBrand()
             <button class="sidebar-close" @onclick="Vm.CloseNavigation" aria-label="Close navigation"><AppIcon Kind="close" /></button>
         </div>
 
+        <nav class="nav-list sidebar-nav-list" aria-label="Workspace">
+            @{
+                string? lastSection = null;
+            }
+            @foreach (var item in Vm.TopLevel)
+            {
+                if (Vm.IsSection(item))
+                {
+                    lastSection = item.Label;
+                    <div class="nav-section">@item.Label</div>
+                    continue;
+                }
+                var children = Vm.ChildrenOf(item.Id);
+                var isGroup = Vm.IsGroup(item);
+                // Accordion groups are their own visual grouping — no section header above them.
+                if (!isGroup && !string.IsNullOrEmpty(item.Section) && item.Section != lastSection)
+                {
+                    lastSection = item.Section;
+                    <div class="nav-section">@item.Section</div>
+                }
+				@NavigationItem(item, "sidebar")
+            }
+        </nav>
+
+        <div class="user-bar">
+            @WorkspaceIdentity()
+        </div>
+    </aside>
+
+    @* Mobile nav backdrop — click anywhere outside the sidebar to close it. *@
+    @if (Vm.NavOpen)
+    {
+        <div class="nav-backdrop" @onclick="Vm.CloseNavigation"></div>
+    }
+
+    <!-- MAIN -->
+    <main class="main">
+        <header class="topbar">
 		@if (Vm.IsCloudTenant)
 		{
+			<div class="brand-row cloud-brand" title="@Vm.OrganizationName">@WorkspaceBrand()</div>
 			<nav class="nav-list cloud-nav-list" aria-label="Workspace" @key="Vm.NavigationPath">
 				@{
 					var sectionIndex = 0;
@@ -55,59 +84,7 @@
 					</div>
 				}
 			</nav>
-			@WorkspaceSearch("workspace-search-cloud")
 		}
-        <nav class="nav-list sidebar-nav-list" aria-label="Workspace">
-            @{
-                string? lastSection = null;
-            }
-            @foreach (var item in Vm.TopLevel)
-            {
-                if (Vm.IsSection(item))
-                {
-                    lastSection = item.Label;
-                    <div class="nav-section">@item.Label</div>
-                    continue;
-                }
-                var children = Vm.ChildrenOf(item.Id);
-                var isGroup = Vm.IsGroup(item);
-                // Accordion groups are their own visual grouping — no section header above them.
-                if (!isGroup && !string.IsNullOrEmpty(item.Section) && item.Section != lastSection)
-                {
-                    lastSection = item.Section;
-                    <div class="nav-section">@item.Section</div>
-                }
-				@NavigationItem(item, "sidebar")
-            }
-        </nav>
-
-        <div class="user-bar">
-            <AuthorizeView>
-                <Authorized>
-                    <div class="user-info">
-                        <div class="user-avatar">@Vm.Initials(context.User.Identity?.Name)</div>
-                        <div class="user-detail">
-                            <div class="user-name">@context.User.Identity?.Name</div>
-                            <div class="user-role">@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</div>
-                        </div>
-                    </div>
-                </Authorized>
-                <NotAuthorized>
-                    <span class="not-signed-in">Not signed in</span>
-                </NotAuthorized>
-            </AuthorizeView>
-        </div>
-    </aside>
-
-    @* Mobile nav backdrop — click anywhere outside the sidebar to close it. *@
-    @if (Vm.NavOpen)
-    {
-        <div class="nav-backdrop" @onclick="Vm.CloseNavigation"></div>
-    }
-
-    <!-- MAIN -->
-    <main class="main">
-        <header class="topbar">
             <div class="topbar-left">
                 <button class="nav-toggle" @onclick="Vm.ToggleNavigation" title="Menu" aria-label="Toggle navigation">
                     <svg class="shell-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -116,7 +93,7 @@
                 <span class="topbar-sub">@Vm.Subtitle</span>
             </div>
         <div class="topbar-right">
-                @WorkspaceSearch("workspace-search-standard")
+                @WorkspaceSearch()
                 <NotificationsBell />
                 <AuthorizeView>
                     <Authorized>
@@ -149,6 +126,7 @@
                         </div>
                     </Authorized>
                 </AuthorizeView>
+                @if (Vm.IsCloudTenant) { <div class="user-bar cloud-user-bar">@WorkspaceIdentity()</div> }
             </div>
         </header>
 
@@ -249,7 +227,38 @@
 		}
 	</text>;
 
-	private RenderFragment WorkspaceSearch(string placement) => @<button type="button" class="dcsearch-trigger @placement"
+	private RenderFragment WorkspaceBrand() => @<text>
+            @if (Vm.Brand.LogoDataUri is { } logo)
+            {
+                <img src="@logo" alt="logo" class="brand-logo" />
+            }
+            else
+            {
+                <span class="placecontext-mark" aria-hidden="true"></span>
+            }
+            <div class="brand-text">
+                <span class="title-14">@Vm.ProductName</span>
+            </div>
+	</text>;
+
+	private RenderFragment WorkspaceIdentity() => @<text>
+            <AuthorizeView>
+                <Authorized>
+                    <div class="user-info">
+                        <div class="user-avatar">@Vm.Initials(context.User.Identity?.Name)</div>
+                        <div class="user-detail">
+                            <div class="user-name">@context.User.Identity?.Name</div>
+                            <div class="user-role">@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</div>
+                        </div>
+                    </div>
+                </Authorized>
+                <NotAuthorized>
+                    <span class="not-signed-in">Not signed in</span>
+                </NotAuthorized>
+            </AuthorizeView>
+	</text>;
+
+	private RenderFragment WorkspaceSearch() => @<button type="button" class="dcsearch-trigger"
 		aria-label="Search workspace" aria-haspopup="dialog" aria-keyshortcuts="/" title="Search workspace (/)" @onclick="Vm.OpenSearch">
 		<svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
 		<span class="dcsearch-text">Search workflows, jobs, agents</span><kbd>/</kbd>
