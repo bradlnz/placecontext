@@ -8,41 +8,60 @@
 
 @if (Vm.IsCloudTenant)
 {
-    <main class="setup-guide" aria-label="Cloud getting started">
-        <header class="guide-head">
-            <div class="guide-kicker">LET'S GET YOU STARTED</div>
-            <h1>Welcome to PlaceContext.</h1>
-            <p>Your Cloud workspace is ready. Bring your data, tools and agents together.</p>
-        </header>
-        <section class="guide-card" aria-labelledby="cloud-project-title">
-            @if (Vm.HasProject)
-            {
-                <h2 id="cloud-project-title">Start building.</h2>
-                <p>Your project is ready for data, agents and workflows.</p>
-                <a class="dcbtn primary" href="@Vm.DashboardUrl">Open project →</a>
-            }
-            else
-            {
-                <h2 id="cloud-project-title">Create your first project</h2>
-                <p>Give your workflows, data and agents a place to work together.</p>
-                <form @onsubmit="Vm.CreateCloudProjectAsync" @onsubmit:preventDefault>
-                    <div class="dcfield"><label for="cloud-project-name">Project name</label>
-                        <input id="cloud-project-name" class="dcinput" maxlength="120" required
-                               autocomplete="off" @bind="Vm.ProjectName" @bind:event="oninput" disabled="@Vm.CreatingProject" /></div>
-                    @if (Vm.ProjectError is { } error) { <p class="guide-error" role="alert">@error</p> }
-                    <button type="submit" class="dcbtn primary" disabled="@Vm.CreatingProject">@(Vm.CreatingProject ? "Creating…" : "Create project")</button>
-                </form>
-            }
-            <div class="starter-list">
-                <a class="starter-card" href="/settings/models"><span class="choice-icon"><AppIcon Kind="message" /></span><div><strong>Connect a model</strong><p>Add your preferred provider when you are ready to use agents.</p></div><span aria-hidden="true">→</span></a>
-                @if (Vm.CloudDashboardUrl is { } cloudDashboard)
-                {
-                    <a class="starter-card" href="@cloudDashboard"><span class="choice-icon"><AppIcon Kind="grid" /></span><div><strong>Cloud dashboard</strong><p>Manage your subscription and workspace account.</p></div><span aria-hidden="true">→</span></a>
-                }
-            </div>
-            <footer class="guide-actions"><button type="button" class="dcbtn" @onclick="Vm.SkipGuide">Set up later</button></footer>
-        </section>
-    </main>
+	<main class="setup-guide cloud-guide" aria-label="Cloud getting started">
+		<header class="guide-head">
+			<span class="cloud-ready"><AppIcon Kind="check" /> Workspace ready</span>
+			<h1>Welcome to PlaceContext Cloud</h1>
+			<p>A project brings your data, workflows and agents together.</p>
+		</header>
+
+		<div class="cloud-start-layout">
+			<section class="cloud-project-card" aria-labelledby="cloud-project-title">
+				<span class="choice-icon cloud-project-icon"><AppIcon Kind="folder" /></span>
+				@if (Vm.HasProject)
+				{
+					<h2 id="cloud-project-title">Start building</h2>
+					<p>Open your project to start working with data, workflows and agents.</p>
+					<a class="dcbtn primary cloud-primary" href="@Vm.DashboardUrl">Open project <AppIcon Kind="arrow-right" /></a>
+				}
+				else
+				{
+					<h2 id="cloud-project-title">Create your first project</h2>
+					<form class="cloud-project-form" @onsubmit="Vm.CreateCloudProjectAsync" @onsubmit:preventDefault>
+						<div class="cloud-project-field">
+							<label for="cloud-project-name">Project name</label>
+							<input id="cloud-project-name" class="dcinput" maxlength="120" required placeholder="e.g. Orders"
+								   autocomplete="off" @bind="Vm.ProjectName" @bind:event="oninput" disabled="@Vm.CreatingProject" />
+						</div>
+						@if (Vm.ProjectError is { } error) { <p class="guide-error" role="alert">@error</p> }
+						<div class="cloud-project-actions">
+							<button type="submit" class="dcbtn primary cloud-primary" disabled="@Vm.CreatingProject">
+								<AppIcon Kind="plus" /> @(Vm.CreatingProject ? "Creating…" : "Create project")
+							</button>
+							<button type="button" class="dcbtn cloud-skip" @onclick="Vm.SkipGuide">Set up later</button>
+						</div>
+					</form>
+				}
+			</section>
+
+			<aside class="cloud-shortcuts" aria-labelledby="cloud-shortcuts-title">
+				<h2 id="cloud-shortcuts-title">Workspace settings</h2>
+				<a class="starter-card" href="/settings/models">
+					<span class="choice-icon"><AppIcon Kind="agent" /></span>
+					<div><strong>Connect a model</strong><p>Optional. Add a provider when you’re ready to use agents.</p></div>
+					<span class="cloud-link-icon"><AppIcon Kind="chevron-right" /></span>
+				</a>
+				@if (Vm.CloudDashboardUrl is { } cloudDashboard)
+				{
+					<a class="starter-card" href="@cloudDashboard">
+						<span class="choice-icon"><AppIcon Kind="ledger" /></span>
+						<div><strong>Cloud dashboard</strong><p>Manage your subscription and workspace account.</p></div>
+						<span class="cloud-link-icon"><AppIcon Kind="external-link" /></span>
+					</a>
+				}
+			</aside>
+		</div>
+	</main>
 }
 else
 {

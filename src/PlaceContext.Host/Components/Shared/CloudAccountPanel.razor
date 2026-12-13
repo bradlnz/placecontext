@@ -1,15 +1,18 @@
 @inject IConfiguration Configuration
-<section class="dccard" aria-label="Cloud account management">
-    <h2>@Title</h2>
-    <p>@Description</p>
-    @if (Destination is { } destination)
-    {
-        <a class="dcbtn primary" href="@destination">@LinkText</a>
-    }
-    else
-    {
-        <p role="status">The Cloud account link is unavailable. Contact your workspace administrator.</p>
-    }
+<section class="cloud-account-panel" aria-label="Cloud account management">
+	<span class="cloud-account-icon"><AppIcon Kind="@(Area switch { "signin" => "key", "account" => "settings", _ => "ledger" })" /></span>
+	<div class="cloud-account-content">
+		<h2>@Title</h2>
+		<p>@Description</p>
+		@if (Destination is { } destination)
+		{
+			<a class="dcbtn primary cloud-account-link" href="@destination">@LinkText <AppIcon Kind="external-link" /></a>
+		}
+		else
+		{
+			<p role="status">The Cloud account link is unavailable. Contact your workspace administrator.</p>
+		}
+	</div>
 </section>
 @code {
     [Parameter] public string Title { get; set; } = "Cloud account";

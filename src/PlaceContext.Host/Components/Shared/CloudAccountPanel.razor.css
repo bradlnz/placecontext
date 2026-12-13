@@ -1,0 +1,42 @@
+.cloud-account-panel {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+	padding: clamp(16px, 3vw, 26px);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--card-2);
+}
+.cloud-account-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--card);
+}
+.cloud-account-icon ::deep svg { width: 20px; height: 20px; }
+.cloud-account-content { min-width: 0; }
+.cloud-account-content h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.cloud-account-content p { margin: 6px 0 0; color: var(--text-2); line-height: 1.55; }
+.cloud-account-content .cloud-account-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 9px 12px;
+	margin: 16px 0 0;
+	border-radius: 7px;
+	font-size: 13px;
+	text-transform: none;
+	letter-spacing: normal;
+	text-decoration: none;
+	white-space: normal;
+}
+.cloud-account-link ::deep svg { width: 15px; height: 15px; }
+
+@media (max-width: 480px) {
+	.cloud-account-panel { flex-direction: column; gap: 12px; }
+}

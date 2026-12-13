@@ -76,3 +76,66 @@
     .guide-actions { align-items:stretch; }
     .guide-actions .dcbtn { flex:1; }
 }
+
+.cloud-guide { max-width: 1000px; }
+.cloud-guide .guide-head { margin-bottom: 28px; }
+.cloud-ready {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 9px;
+	border-radius: 6px;
+	background: var(--success-bg);
+	color: var(--chart-low);
+	font-size: 12px;
+	font-weight: 600;
+}
+.cloud-ready ::deep svg, .cloud-link-icon ::deep svg, .cloud-primary ::deep svg { width: 16px; height: 16px; }
+.cloud-start-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+	align-items: start;
+	gap: 24px;
+}
+.cloud-project-card {
+	min-width: 0;
+	padding: clamp(18px, 3vw, 32px);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--card-2);
+}
+.cloud-project-icon, .cloud-shortcuts .choice-icon { border-radius: 8px; }
+.cloud-project-icon { border: 1px solid var(--border-2); background: var(--card); }
+.cloud-project-card h2 {
+	margin: 18px 0 14px;
+	font-size: clamp(20px, 2vw, 25px);
+	line-height: 1.2;
+	letter-spacing: -.025em;
+}
+.cloud-project-card p { color: var(--text-2); line-height: 1.5; }
+.cloud-project-card .guide-error { color: var(--bad); }
+.cloud-project-field { display: grid; gap: 8px; }
+.cloud-project-field label { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.cloud-project-field .dcinput { width: 100%; min-height: 44px; padding: 10px 12px; }
+.cloud-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.cloud-guide .cloud-primary, .cloud-guide .cloud-skip {
+	min-height: 44px;
+	gap: 8px;
+	padding: 10px 14px;
+	border-radius: 7px;
+	font-size: 13px;
+	font-weight: 650;
+	text-transform: none;
+	letter-spacing: normal;
+}
+.cloud-guide .cloud-primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+.cloud-guide .cloud-primary:not(:disabled):hover { background: var(--brand-2); }
+.cloud-guide .cloud-skip { border-color: transparent; color: var(--text-2); }
+.cloud-guide .cloud-skip:hover { color: var(--text); background: var(--hover); }
+.cloud-shortcuts { display: grid; gap: 10px; min-width: 0; }
+.cloud-shortcuts h2 { margin: 0 0 4px; font-size: 14px; font-weight: 650; }
+.cloud-shortcuts .starter-card { gap: 12px; padding: 14px; border-radius: 9px; }
+.cloud-link-icon { line-height: 0; color: var(--text-3); }
+@media (max-width: 960px) {
+	.cloud-start-layout { grid-template-columns: 1fr; gap: 24px; }
+}
