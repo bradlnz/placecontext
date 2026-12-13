@@ -5,6 +5,7 @@ namespace PlaceContext.Host.Auth;
 /// name IS the permission — see <see cref="Permission"/>).</summary>
 public static class Policies
 {
+    public const string SelfHostedInfrastructure = "SelfHostedInfrastructure";
     /// <summary>Persisted workspace owners and super admins can inspect application tables.</summary>
     public const string DatabaseInspection = "DatabaseInspection";
 

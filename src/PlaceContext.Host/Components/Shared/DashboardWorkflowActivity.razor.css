@@ -10,14 +10,14 @@
 .board-heading h2 {
 	margin: 0 0 4px;
 	font-size: 24px;
-	font-weight: 650;
+	font-weight: 600;
 	line-height: 1.2;
 	letter-spacing: -.025em;
 }
 
 p {
 	margin: 0;
-	color: var(--text-3);
+	color: var(--text-2);
 	font-size: 13px;
 	line-height: 1.45;
 	overflow-wrap: anywhere;
@@ -43,7 +43,7 @@ p {
 	padding: 0 14px 12px;
 	border: 1px solid var(--border);
 	border-radius: 12px;
-	background: var(--dashboard-card-surface);
+	background: transparent;
 }
 
 .board-panel-heading {
@@ -58,7 +58,7 @@ p {
 .board-panel-heading h3 {
 	margin: 0;
 	font-size: 14px;
-	font-weight: 650;
+	font-weight: 600;
 }
 
 .board-icon {
@@ -67,7 +67,7 @@ p {
 	flex: 0 0 28px;
 	height: 28px;
 	border-radius: 8px;
-	background: var(--card-2);
+	border: 1px solid var(--border);
 	color: var(--text-2);
 }
 
@@ -82,7 +82,7 @@ p {
 	margin: 0;
 	border: 1px solid var(--border);
 	border-radius: 8px;
-	background: var(--dashboard-plot, color-mix(in srgb, var(--card) 88%, var(--text)));
+	background: transparent;
 }
 
 .board-log {
@@ -129,8 +129,8 @@ p {
 
 .board-time,
 .board-deadline time {
-	color: var(--text-3);
-	font-size: 11px;
+	color: var(--text-2);
+	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -143,6 +143,7 @@ p {
 
 strong {
 	font-size: 14px;
+	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 
@@ -152,7 +153,7 @@ strong {
 }
 
 .board-kind {
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .board-review-status {
@@ -186,7 +187,7 @@ strong {
 	padding: 4px 8px;
 	color: var(--text-2);
 	font-size: 12px;
-	font-weight: 600;
+	font-weight: 500;
 	text-decoration: none;
 }
 
@@ -324,4 +325,16 @@ strong {
 
 .board-drawer-row .board-link {
 	white-space: nowrap;
+}
+
+.board-priority .board-heading h2 { font-size: 20px; }
+.board-priority .board-grid { grid-template-columns: minmax(0, 1fr); }
+.board-priority .board-grid > :first-child { grid-column: 1 / -1; }
+.board-priority .board-grid > :first-child:has(.board-review-status) {
+	border-inline-start: 2px solid var(--warn);
+}
+@container (min-width: 572px) {
+	.board-priority .board-grid:has(> :nth-child(3)) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }

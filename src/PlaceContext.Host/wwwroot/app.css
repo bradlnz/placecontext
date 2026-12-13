@@ -23,6 +23,7 @@
     --button-bg:transparent; --button-hover:#ffffff; --button-hover-text:#000000; --button-border:#ffffff90; --button-text:#ffffff;
     --good:#b5b5b5; --good-bg:rgba(255,255,255,0.08);
     --running:#4caf78; --running-bg:rgba(76,175,120,0.12);
+    --waiting:#b9dcff; --waiting-bg:#1b324a;
     --success:#63d991; --success-bg:rgba(99,217,145,0.12);
     --warn:#d9822b; --warn-bg:rgba(217,130,43,0.16);
     --bad:#db3737; --bad-bg:rgba(219,55,55,0.15);
@@ -42,6 +43,7 @@ html[data-pc-theme="light"] #dcshell, html:not([data-pc-theme]) #dcshell[data-th
     --button-bg:transparent; --button-hover:#202532; --button-hover-text:#ffffff; --button-border:#20253290; --button-text:#202532;
     --good:#525252; --good-bg:rgba(0,0,0,0.06);
     --running:#187746; --running-bg:rgba(24,119,70,0.10);
+    --waiting:#24466f; --waiting-bg:#e4efff;
     --success:#208247; --success-bg:rgba(32,130,71,0.10);
     --warn:#bf7326; --warn-bg:rgba(217,130,43,0.12);
     --bad:#c23030; --bad-bg:rgba(219,55,55,0.10);

@@ -65,10 +65,10 @@ public sealed partial class BuildChatTests
         Assert.DoesNotContain("dashboard-drag-handle", html);
         Assert.DoesNotContain("dashboard-resize", html);
 
-		Assert.Contains("Add chart", html);
-		Assert.Contains("Entity or table", html);
-		Assert.Contains("Write SQL instead", html);
-		Assert.Contains("Continue to SQL", html);
+		Assert.Contains("Edit dashboard", html);
+		Assert.DoesNotContain("Add chart", html);
+		Assert.DoesNotContain("Edit query for Orders per hour", html);
+		Assert.Contains("Expand Orders per hour", html);
 		Assert.DoesNotContain("Draft with assistant", html);
 		Assert.Contains("Chart view: Orders per hour", html);
 		Assert.Contains("Add a query to show this chart.", html);

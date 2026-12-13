@@ -6,6 +6,7 @@
 @layout PlaceContext.Host.Components.Layout.ProjectLayout
 @implements IAsyncDisposable
 @inject BuildChatViewModel Vm
+@inject IConfiguration Configuration
 @using PlaceContext.Application.Build
 
 <PageTitle>PlaceContext — Dashboard</PageTitle>
@@ -35,7 +36,7 @@
                 <button class="chat-icon-button" aria-label="History" title="Session history" aria-expanded="@Vm.ShowHistory" aria-controls="@(Vm.ViewId + "-build-history")" @onclick="Vm.ToggleHistoryAsync"><AppIcon Kind="history" /></button>
                 <button class="chat-icon-button" aria-label="New chat" title="New chat" disabled="@Vm.NavigationLocked" @onclick="Vm.NewAsync"><AppIcon Kind="edit" /></button>
                             <div class="model-picker">
-                                <label for="@(Vm.ViewId + "-chat-agent")" class="visually-hidden">Agent</label><select id="@(Vm.ViewId + "-chat-agent")" value="@(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" @onchange="e => Vm.SelectAgent(e.Value?.ToString())" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving)">@foreach (var profile in Vm.DashboardAgents) { <option value="@profile.Id">@profile.DisplayName</option> }</select>
+                                <label for="@(Vm.ViewId + "-chat-agent")" class="visually-hidden">Agent</label><select id="@(Vm.ViewId + "-chat-agent")" value="@(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" @onchange="SelectDashboardAgent" disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving)">@foreach (var profile in Vm.DashboardAgents) { <option value="@profile.Id">@profile.DisplayName</option> }</select>
                             </div>
             </div>
             <div class="chat-header-actions">
@@ -43,7 +44,12 @@
                 { <button type="button" class="chat-toolbar-button" aria-label="Open original session" title="Open original session" disabled="@Vm.NavigationLocked" @onclick="() => Vm.OpenAsync(parentId)"><AppIcon Kind="history" /><span>Original session</span></button> }
                 @if (Vm.Conversation.Messages.Count > 0 && !Vm.WorkspaceVisible)
                 { <button type="button" class="chat-toolbar-button" aria-label="Open workspace" @onclick="Vm.OpenWorkspace"><AppIcon Kind="chain" /><span>Workspace</span></button> }
-				@if (!Vm.Loading && !Vm.ChatOpen && Vm.CanUseSqlCharts)
+				@if (!Vm.Loading && !Vm.ChatOpen && !Vm.PreviewRunActive && (Vm.CanUseSqlCharts || Vm.HasSelectedModel))
+				{
+					<button type="button" class="chat-toolbar-button" aria-label="@(DashboardEditing ? "Done editing" : "Edit dashboard")"
+							disabled="@(Vm.Locked || Vm.AgentLoading || Vm.ChartQuerySaving)" @onclick="ToggleDashboardEditing"><AppIcon Kind="@(DashboardEditing ? "check" : "edit")" /><span>@(DashboardEditing ? "Done editing" : "Edit dashboard")</span></button>
+				}
+				@if (DashboardEditing && Vm.CanUseSqlCharts)
 				{
 					<button type="button" class="chat-toolbar-button dashboard-add-chart" aria-label="Add chart" title="Add chart" aria-haspopup="dialog" disabled="@(!Vm.CanAddDashboardChart)"
 							@onclick="OpenDashboardChartPickerAsync"><AppIcon Kind="plus" /><span>Add chart</span></button>
@@ -51,7 +57,7 @@
 										  LoadSourcesAsync="Vm.LoadDashboardChartSourcesAsync" UseRecipe="UseDashboardChartRecipeAsync"
 										  WriteSql="() => Vm.NewDashboardChartAsync()" />
 				}
-                <a class="chat-toolbar-button" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
+                <a class="chat-toolbar-button @(!Vm.ChatOpen && CloudTenantExperience.IsEnabled(Configuration) ? "cloud-workflows-link" : null)" href="@($"/project/{ProjectId}/workflows")"><AppIcon Kind="chain" /><span>Workflows</span></a>
                 @if (Vm.Conversation.Messages.Count > 0)
                 {
                     @if (Vm.CanShareDemo) { <button type="button" class="chat-icon-button" aria-label="Share session" title="Share session" disabled="@Vm.NavigationLocked" @onclick="Vm.OpenDemoShareAsync"><AppIcon Kind="share" /></button> }
@@ -90,7 +96,7 @@
                         {
 							@if (Vm.Conversation.ProjectId == ProjectId && (Vm.WorkflowActivity is not null || Vm.DashboardJobActivity is not null))
 							{
-								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
+								<DashboardWorkflowActivity @key="ProjectId" ProjectId="ProjectId" Runs="Vm.WorkflowActivity" Jobs="Vm.DashboardJobActivity" PrioritizeAttention="CloudTenantExperience.IsEnabled(Configuration)" LoadMoreAsync="Vm.LoadMoreDashboardActivityAsync" />
 							}
 							<p class="dashboard-layout-status visually-hidden" role="status" aria-live="polite"></p>
                             <div class="dashboard-actions" @key="(Vm.Conversation.AgentId ?? DashboardSettings.DefaultAgentId)" aria-label="Dashboard tiles" data-max-tile-row="@DashboardLayout.MaxTileRow">
@@ -103,10 +109,10 @@
 								var chartDefinition = chart is null ? null : PlaceContext.Application.Features.ChartSpec.TryParse(chart.ChartJson);
 								var chartSize = chart is null ? null : chartDefinition?.Type is "number" or "gauge" or "bar-gauge" or "status" ? "compact" : "large";
                                 var title = action?.Title ?? chartDefinition?.Title ?? (key == "workflow" ? "Run a workflow" : key == "chat" ? DashboardLayout.StartChatTitle : key == "chart" ? "Add chart" : "Chart");
-                                var layoutDisabled = !Vm.HasSelectedModel || Vm.Locked || Vm.AgentLoading || Vm.AgentOpen;
+                                var layoutDisabled = !DashboardEditing || !Vm.HasSelectedModel || Vm.Locked || Vm.AgentLoading || Vm.AgentOpen;
                                 <article class="dashboard-tile tile-@Vm.DisplayedTiles.TileSize(key) @(Vm.DisplayedTiles.TileRowStarts.Contains(key) ? "tile-row-start" : "") @(chart is not null ? "dashboard-chart" : quickAction ? "dashboard-quick-action" : "")" @key="key" data-tile="@key" data-chart-size="@chartSize" data-tile-size="@Vm.DisplayedTiles.TileSize(key)" data-tile-column="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Column" data-tile-row="@Vm.DisplayedTiles.TilePositions.GetValueOrDefault(key)?.Row"
                                          data-move-enabled="@(!layoutDisabled ? "true" : "false")">
-                                    @if (Vm.HasSelectedModel)
+                                    @if (DashboardEditing && Vm.HasSelectedModel)
                                     {
                                         <div class="dashboard-move" aria-label="@($"Move {title}")">
                                             <button type="button" class="dashboard-drag-handle" disabled="@layoutDisabled" aria-label="@($"Move {title}")" title="Drag to rearrange · arrow keys also work">⠿ Move</button>
@@ -121,7 +127,7 @@
                                     }
                                     @if (chart is not null)
                                     {
-                                        <div class="dashboard-chart-heading"><h2>@title</h2>@if (Vm.CanUseSqlCharts) { <button class="chat-icon-button" aria-label="@(chart.Sql is null ? $"Use SQL for {title}" : $"Edit query for {title}")" title="@(chart.Sql is null ? "This chart uses built-in counts. Switch to a SQL query." : "Edit the saved SQL query")" disabled="@(Vm.Locked || Vm.AgentLoading)" @onclick="() => Vm.EditChartQueryAsync(chart)"><AppIcon Kind="edit" /></button> }<button class="chat-icon-button" aria-label="@($"Expand {title}")" disabled="@(chartResult?.Spec is null)" @onclick="() => Vm.OpenDashboardChart(chart)"><AppIcon Kind="external-link" /></button></div>
+                                        <div class="dashboard-chart-heading"><h2>@title</h2>@if (DashboardEditing && Vm.CanUseSqlCharts) { <button class="chat-icon-button" aria-label="@(chart.Sql is null ? $"Use SQL for {title}" : $"Edit query for {title}")" title="@(chart.Sql is null ? "This chart uses built-in counts. Switch to a SQL query." : "Edit the saved SQL query")" disabled="@(Vm.Locked || Vm.AgentLoading)" @onclick="() => Vm.EditChartQueryAsync(chart)"><AppIcon Kind="edit" /></button> }<button class="chat-icon-button" aria-label="@($"Expand {title}")" disabled="@(chartResult?.Spec is null)" @onclick="() => Vm.OpenDashboardChart(chart)"><AppIcon Kind="external-link" /></button></div>
                                         @if (chartResult?.UpdatedAt is { } updated)
 										{
 											<small class="dashboard-chart-date">Updated @Vm.Presentation.DateTime(updated)</small>
@@ -668,6 +674,18 @@
     private bool _focusComposer;
     private WorkflowQueryEditor? _chartQueryEditor;
 	private DashboardChartPicker? _chartPicker;
+	private Guid? _dashboardEditProject;
+	private bool DashboardEditing => _dashboardEditProject == ProjectId && !Vm.Loading && !Vm.ChatOpen && !Vm.PreviewRunActive
+		&& (Vm.CanUseSqlCharts || Vm.HasSelectedModel);
+
+	private void ToggleDashboardEditing() => _dashboardEditProject = DashboardEditing ? null : ProjectId;
+
+	private void SelectDashboardAgent(ChangeEventArgs args)
+	{
+		_dashboardEditProject = null;
+		Vm.SelectAgent(args.Value?.ToString());
+	}
+
 	private Task OpenDashboardChartPickerAsync() => Vm.CanAddDashboardChart && _chartPicker is not null
 		? _chartPicker.ShowAsync() : Task.CompletedTask;
 	private Task UseDashboardChartRecipeAsync((string SourceKey, string FieldName, string ChartType) choice)
@@ -693,6 +711,7 @@
     protected override async Task OnParametersSetAsync()
     {
 		if (_disposed) return;
+		_dashboardEditProject = null;
 		var ct = _chartRefresh.Token;
         await Vm.LoadAsync(ProjectId, ConversationId, RunId, SubmissionId, openRunWorkspace: RunView == "workspace");
 		if (ct.IsCancellationRequested) return;
@@ -721,6 +740,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
 		if (_disposed) return;
+		if (Vm.ChatOpen || Vm.PreviewRunActive) _dashboardEditProject = null;
 		var ct = _chartRefresh.Token;
         if (firstRender)
         {

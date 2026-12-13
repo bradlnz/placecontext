@@ -84,7 +84,7 @@ Its 20 saved charts query more than half a million synthetic records.
 
 **SQL analytics · SiteWatch monitoring demo**
 
-[![SiteWatch Analytics with transparent chart backgrounds, temperature trends, alert counts, a heatmap, and energy and water usage](docs/images/site-monitoring-analytics.png)](docs/images/site-monitoring-analytics.png)
+[![SiteWatch analytics with an alert heatmap and charts from fictional monitoring data](docs/images/cloud-site-monitoring-analytics.png)](docs/images/cloud-site-monitoring-analytics.png)
 
 *Temperature trends, alert counts, heatmaps, and resource usage from synthetic site data.*
 
@@ -115,9 +115,9 @@ in a queryable table.
 
 **Current workspace screenshots**
 
-| Dashboard · Site monitoring | Agents · Configuration | Workflows · Execution results |
+| Cloud dashboard · Site monitoring | Agents · Configuration | Workflows · Human review |
 | :---: | :---: | :---: |
-| [![SiteWatch dashboard with counts, gauges, energy usage, and fleet status](docs/images/site-monitoring-dashboard.png)](docs/images/site-monitoring-dashboard.png) | [![Agent configuration with model selection, instructions, access settings, and editable YAML](docs/images/agents-workspace.png)](docs/images/agents-workspace.png) | [![Completed .NET order workflow with step results and structured output](docs/images/workflow-run-current.png)](docs/images/workflow-run-current.png) |
+| [![Cloud dashboard with workflow activity, a pending review, and SiteWatch charts](docs/images/cloud-site-monitoring-dashboard.png)](docs/images/cloud-site-monitoring-dashboard.png) | [![Agent configuration with model selection, instructions, access settings, and editable YAML](docs/images/agents-workspace.png)](docs/images/agents-workspace.png) | [![Workflow canvas paused for a human decision with the evidence beside it](docs/images/cloud-workflow-review.png)](docs/images/cloud-workflow-review.png) |
 | Site counts, fleet gauges, and energy trends. | Model selection, instructions, and access settings. | Completed steps, human approval, and structured output. |
 
 The stills were captured from the running app on 7 December 2026. They show the

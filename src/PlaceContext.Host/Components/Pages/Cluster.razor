@@ -4,6 +4,7 @@
 @page "/settings/cluster"
 @layout PlaceContext.Host.Components.Layout.SettingsLayout
 @attribute [Authorize(Policy = Permission.SettingsManage)]
+@attribute [Authorize(Policy = Policies.SelfHostedInfrastructure)]
 @implements IDisposable
 @inject ClusterViewModel Vm
 

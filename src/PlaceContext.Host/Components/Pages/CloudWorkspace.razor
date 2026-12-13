@@ -8,6 +8,20 @@
 @implements IAsyncDisposable
 
 <PageTitle>PlaceContext Cloud</PageTitle>
+@if (Vm.ExternalCloud)
+{
+	<main class="cloud-workspace cloud-managed-account">
+		<header>
+			<div class="cloud-kicker">PLACECONTEXT CLOUD</div>
+			<h1>Billing &amp; account</h1>
+			<p>Manage your subscription and workspace account.</p>
+		</header>
+        <CloudAccountPanel Title="Manage your Cloud subscription"
+            Description="View your plan, invoices and payment details in the Cloud dashboard." />
+    </main>
+}
+else
+{
 <main class="cloud-workspace">
     <header>
         <div class="cloud-kicker">PLACECONTEXT CLOUD</div>
@@ -87,6 +101,7 @@
         }
     }
 </main>
+}
 
 @code {
     private readonly CancellationTokenSource _stop = new();

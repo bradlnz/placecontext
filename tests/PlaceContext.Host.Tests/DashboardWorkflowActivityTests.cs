@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PlaceContext.Application.Access.Models;
@@ -13,8 +14,10 @@ namespace PlaceContext.Host.Tests;
 
 public sealed partial class BuildChatTests
 {
-	[Fact]
-	public async Task Dashboard_links_to_current_project_responses_and_running_work_without_a_model()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Dashboard_links_to_current_project_responses_and_running_work_without_a_model(bool cloud)
 	{
 		await using var f = new Fixture();
 		var review = Guid.NewGuid();
@@ -40,10 +43,16 @@ public sealed partial class BuildChatTests
 			]
 		};
 		var vm = new BuildChatViewModel(f.Store, f.Connections, null!, new(), new NoJs(), new(dispatcher, null!, null!, null!), f.Permissions);
-		await using var provider = PageServices(vm).BuildServiceProvider();
+		var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+		{
+			["PlaceContext:Cloud:ManagedTenant"] = cloud.ToString()
+		}).Build();
+		await using var provider = PageServices(vm, config).BuildServiceProvider();
 		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
 		var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<BuildChat>(
 			ParameterView.FromDictionary(new Dictionary<string, object?> { ["ProjectId"] = f.ProjectId }))).ToHtmlString());
+		Assert.Equal(cloud, html.Contains("board-priority", StringComparison.Ordinal));
+		Assert.Equal(cloud, html.Contains("cloud-workflows-link", StringComparison.Ordinal));
 		Assert.Contains("Needs your attention", html);
 		Assert.True(html.IndexOf("Needs your attention", StringComparison.Ordinal) < html.IndexOf("Active workflows", StringComparison.Ordinal));
 		Assert.True(html.IndexOf("Active workflows", StringComparison.Ordinal) < html.IndexOf("Active jobs", StringComparison.Ordinal));

@@ -3,18 +3,20 @@
 @attribute [Authorize(Policy = Policies.DefaultAdmin)]
 @using PlaceContext.Host.Components.ViewModels
 @inject BackupSettingsViewModel Vm
+@inject IConfiguration Configuration
 @implements IDisposable
-<PageTitle>placecontext — Backup</PageTitle>
+<PageTitle>PlaceContext — @(CloudTenantExperience.IsEnabled(Configuration) ? "Import & export" : "Backup")</PageTitle>
 <div class="page">
-    <h2 class="title">Backup & restore</h2>
+    <h2 class="title">@(CloudTenantExperience.IsEnabled(Configuration) ? "Import & export" : "Backup & restore")</h2>
+    @if (CloudTenantExperience.IsEnabled(Configuration)) { <p>Export or import workspace definitions to move your work between workspaces. These files are not a complete backup of your hosted data.</p> }
     <div class="intro">
         Export this workspace's settings and job definitions to a single JSON manifest, or import one to bring a workspace up to date. Run history and vault secrets are never included.
     </div>
     <div class="export-grid">
         <div class="dccard card-export">
-            <div class="card-title">Export backup</div>
+            <div class="card-title">@(CloudTenantExperience.IsEnabled(Configuration) ? "Export workspace definitions" : "Export backup")</div>
             <div class="card-desc">Downloads projects, jobs, workflows, triggers, event types, data mappings, and workspace settings as one JSON file.</div>
-            <a class="dcbtn primary link-btn" href="/backup/export">Download backup</a>
+            <a class="dcbtn primary link-btn" href="/backup/export">Download definitions</a>
         </div>
         <div class="dccard card-export code-export">
             <div class="card-title">Export job code</div>
@@ -23,7 +25,7 @@
         </div>
     </div>
     <div class="dccard card-import">
-        <div class="card-title">Import backup</div>
+        <div class="card-title">Import workspace definitions</div>
         <div class="card-desc">Merges a manifest into this workspace; re-importing the same file is safe.</div>
         <InputFile OnChange="Vm.SelectFileAsync" accept="application/json" class="dcinput" style="padding:6px" />
         @if (Vm.Pending is not null)

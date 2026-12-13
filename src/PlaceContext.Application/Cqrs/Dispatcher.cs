@@ -22,14 +22,17 @@ public sealed class Dispatcher : IDispatcher
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IPermissionService _permissionService;
+    private readonly Hosting.CloudTenantPolicy? _cloud;
 
-    public Dispatcher(IServiceScopeFactory scopeFactory, IPermissionService permissionService) {
+    public Dispatcher(IServiceScopeFactory scopeFactory, IPermissionService permissionService, Hosting.CloudTenantPolicy? cloud = null) {
+        _cloud = cloud;
         _scopeFactory = scopeFactory;
         _permissionService = permissionService;
     }
     public async Task<TResult> Send<TResult>(ICommand<TResult> command, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        _cloud?.EnsureDispatchAllowed(command);
         await using var scope = _scopeFactory.CreateAsyncScope();
         if (command is IRequiresPermission gated)
         {
@@ -46,6 +49,7 @@ public sealed class Dispatcher : IDispatcher
     public async Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        _cloud?.EnsureDispatchAllowed(query);
         await using var scope = _scopeFactory.CreateAsyncScope();
         if (query is IRequiresPermission gated)
         {

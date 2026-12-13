@@ -14,7 +14,7 @@
     <header class="settings-head">
         <div>
             <h2>Access</h2>
-            <p>Manage members, project access, roles and permission overrides.</p>
+            <p>@(Vm.ExternalCloud ? "Manage project access for members who have signed in through Cloud." : "Manage members, project access, roles and permission overrides.")</p>
         </div>
 @if (_isImpersonating)
 {
@@ -44,6 +44,14 @@
             <div class="message">@Vm.Message</div>
         }
 
+        @if (Vm.ExternalCloud)
+        {
+            <CloudAccountPanel Title="Workspace account" Area="account" LinkText="Open Cloud settings"
+                Description="Your account and sign-in are managed in Cloud. Project permissions are managed here." />
+            <p role="status">Cloud member invitations are not available in this preview.</p>
+        }
+        else
+        {
         @* ── Invite ────────────────────────────────────────────────────────────────────────── *@
         <div class="dccard invite-card">
             <div class="invite-title">Invite a member</div>
@@ -74,10 +82,11 @@
         </div>
 
         @* ── Members ───────────────────────────────────────────────────────────────────────── *@
+        }
         @if (Vm.Members.Count == 0)
         {
             <div class="dccard empty-note">
-                No members yet — invite one above.
+                @(Vm.ExternalCloud ? "Members appear here after signing in through Cloud." : "No members yet — invite one above.")
             </div>
         }
         else
@@ -107,6 +116,9 @@
                                 </div>
                                 <div class="note-11">member since @Vm.MemberSince(m.CreatedAt)</div>
                             </div>
+                            @if (Vm.ExternalCloud) { <span class="flag-badge">@m.Role</span> }
+                            else
+                            {
                             <select class="dcinput role-select" value="@m.Role" disabled="@(Vm.Busy || m.IsDefaultAdmin)"
                                     @onchange="@(e => Vm.SetRoleAsync(m.Id, e))">
                                 @foreach (var r in Vm.AssignableRoles)
@@ -127,11 +139,12 @@
                                 <button type="submit" class="dcbtn"
                                         disabled="@(_isImpersonating || m.Id == Vm.CurrentUserId)">Impersonate</button>
                             </form>
+                            }
                             <button class="dcbtn perm-toggle" @onclick="@(() => Vm.ToggleMatrixAsync(m.Id))">
                                 @(Vm.Expanded == m.Id ? "Hide permissions" : "Permissions")
                             </button>
                             <button class="dcbtn" disabled="@(Vm.Busy || Vm.LoadingProjects)" @onclick="() => Vm.EditProjectsAsync(m.Id)">Projects</button>
-                            @if (Vm.CanRemoveMember(m))
+                            @if (!Vm.ExternalCloud && Vm.CanRemoveMember(m))
                             {
                                 @if (Vm.ConfirmRemoveId == m.Id)
                                 {
@@ -182,6 +195,8 @@
             </div>
         }
 
+        @if (!Vm.ExternalCloud)
+        {
         @* ── Roles & permissions ───────────────────────────────────────────────────────────── *@
         <div class="dccard roles-card">
             <div class="invite-title">Roles &amp; permissions</div>
@@ -271,6 +286,7 @@
                 </div>
             </div>
         </div>
+        }
     }
 </div>
 

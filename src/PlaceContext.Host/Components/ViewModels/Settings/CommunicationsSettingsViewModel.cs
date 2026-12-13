@@ -9,9 +9,11 @@ namespace PlaceContext.Host.Components.ViewModels;
 
 public sealed class CommunicationsSettingsViewModel(
     IServiceScopeFactory ScopeFactory,
-    PortalUiState Ui
+    PortalUiState Ui,
+    IConfiguration? configuration = null
 ) : PageViewModel
 {
+    public bool ExternalCloud => CloudTenantExperience.IsEnabled(configuration);
     public const string EmailChannel = "email";
     public const string SmsChannel = "sms";
     public const string PostmarkKind = "postmark";

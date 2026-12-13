@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -67,8 +68,9 @@ public sealed partial class BuildChatTests
 		Assert.Equal(Guid.Empty, vm.Conversation.ProjectId);
 	}
 
-    private static IServiceCollection PageServices(BuildChatViewModel vm) =>
+    private static IServiceCollection PageServices(BuildChatViewModel vm, IConfiguration? configuration = null) =>
         new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton<IJSRuntime, NoJs>()
+            .AddSingleton<IConfiguration>(configuration ?? new ConfigurationBuilder().Build())
             .AddTransient<ChainPipelineViewModel>().AddTransient<ChainCanvasViewModel>()
             .AddTransient(_ => new ExecutionApprovalViewModel(new NoExecutionApprovals(), new Permissions()));
 
@@ -1702,9 +1704,10 @@ public sealed partial class BuildChatTests
         Assert.Contains("Run a workflow", html);
         Assert.DoesNotContain("dashboard-row-drop", html);
         Assert.DoesNotContain("draggable=", html);
-        Assert.Contains("dashboard-drag-handle", html);
-        Assert.Contains("dashboard-resize", html);
-        Assert.Contains("Remove Run a workflow from dashboard", html);
+        Assert.Contains("Edit dashboard", html);
+        Assert.DoesNotContain("dashboard-drag-handle", html);
+        Assert.DoesNotContain("dashboard-resize", html);
+        Assert.DoesNotContain("Remove Run a workflow from dashboard", html);
         Assert.DoesNotContain("Arrange tiles", html);
         Assert.DoesNotContain("aria-label=\"Agent settings\"", html);
         Assert.Contains("Job statistics", html);
@@ -2607,7 +2610,9 @@ public sealed partial class BuildChatTests
         var ui = new PortalUiState();
         ui.SetProject(fixture.ProjectId, "Test project");
         var vm = new BuildChatViewModel(fixture.Store, fixture.Connections, null!, ui, new NoJs(), fixture.Service, fixture.Permissions);
-        var services = new ServiceCollection().AddLogging().AddSingleton(vm).AddSingleton(ui).AddSingleton<IJSRuntime, NoJs>().AddTransient<RunOutputViewModel>();
+        var services = PageServices(vm).AddSingleton(ui)
+            .AddSingleton(new DashboardViewModel(fixture.Service, new DashboardNavigation("/"), ui, fixture.Permissions))
+            .AddTransient<RunOutputViewModel>();
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
@@ -3062,6 +3067,8 @@ public sealed partial class BuildChatTests
 
     private sealed class ToolDispatcher(Guid projectId) : IDispatcher
     {
+        private ProjectSummaryView Project => new(projectId, "test", "/tmp", "Registered", false, 0, 0, 0);
+
         public Dictionary<string, int> Counts = new() { ["Running"] = 3 };
         public PlaceContext.Application.ProjectData.ProjectQueryResult Data = new(["status", "total"], [["Ready", "2"]], 0, false);
         public TaskCompletionSource<PlaceContext.Application.ProjectData.ProjectQueryResult>? PendingData;
@@ -3113,7 +3120,8 @@ public sealed partial class BuildChatTests
             }
             object result = query switch
             {
-                GetProjectByIdQuery => new ProjectSummaryView(projectId, "test", "/tmp", "Registered", false, 0, 0, 0),
+                GetProjectsQuery => new[] { Project },
+                GetProjectByIdQuery => Project,
                 ListJobsQuery => Jobs,
                 GetProjectRunCountsQuery => Counts,
                 ListProjectTableSchemasQuery => TableSchemas,

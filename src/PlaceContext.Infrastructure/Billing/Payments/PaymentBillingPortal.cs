@@ -14,7 +14,7 @@ namespace PlaceContext.Infrastructure.Billing;
 /// server and never accepted as arbitrary client-supplied IDs.</summary>
 public sealed class PaymentBillingPortal(
     IHttpClientFactory clients, IOptions<PaymentBillingOptions> settings,
-    AppDbContext db, ICurrentTenant tenant, IPermissionService permissions) : IRunBillingPortal
+    AppDbContext db, ICurrentTenant tenant, IPermissionService permissions, PlaceContext.Application.Hosting.CloudTenantPolicy? cloud = null) : IRunBillingPortal
 {
     public Uri? EnterpriseSalesUrl =>
         Uri.TryCreate(settings.Value.EnterpriseSalesUrl, UriKind.Absolute, out var url)
@@ -28,6 +28,7 @@ public sealed class PaymentBillingPortal(
 
     private async Task<Uri> PostAsync(string type, string? plan, Uri returnBase, CancellationToken ct)
     {
+        cloud?.RequireSelfHosted("Subscription billing");
         if (!tenant.IsResolved || !await permissions.HasAsync(Permission.SettingsManage, ct))
         {
             throw new UnauthorizedAccessException("Billing administration is required.");

@@ -4,10 +4,11 @@ using PlaceContext.Application.Tenancy;
 namespace PlaceContext.Application.DatabaseInspection;
 
 public sealed class DatabaseInspectionAccess(
-    ICurrentTenant tenant, ICurrentUser user, IWorkspaceAdministratorReader administrators)
+    ICurrentTenant tenant, ICurrentUser user, IWorkspaceAdministratorReader administrators, Hosting.CloudTenantPolicy? cloud = null)
 {
     public Task<bool> CanReadAsync(CancellationToken ct = default)
     {
+        if (cloud?.ManagedTenant == true) return Task.FromResult(false);
         if (!tenant.IsResolved || tenant.TenantId == Guid.Empty || !user.IsAuthenticated || user.UserId == Guid.Empty)
         {
             return Task.FromResult(false);

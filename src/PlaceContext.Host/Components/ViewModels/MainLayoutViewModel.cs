@@ -105,6 +105,24 @@ public sealed class MainLayoutViewModel : PageViewModel, IDisposable
     public bool HasSubNav => _ui.HasSubNav;
     public IReadOnlyList<ProjectSummaryView> Projects => _projects;
     public IEnumerable<ResolvedMenuItem> TopLevel => _menu.Where(item => item.Parent is null);
+	public string NavigationPath => GetCurrentPath();
+
+	public IEnumerable<IGrouping<string?, ResolvedMenuItem>> GroupedNavigation()
+	{
+		string? explicitSection = null;
+		var items = new List<(string? Section, ResolvedMenuItem Item)>();
+		foreach (var item in TopLevel)
+		{
+			if (IsSection(item))
+			{
+				explicitSection = item.Label;
+				continue;
+			}
+			var section = item.Id == "build.chat" ? null : item.Section ?? explicitSection;
+			items.Add((section, item));
+		}
+		return items.GroupBy(entry => entry.Section, entry => entry.Item);
+	}
     public IReadOnlyList<string> Entities => _entities;
     public bool SearchOpen
     {
@@ -126,6 +144,7 @@ public sealed class MainLayoutViewModel : PageViewModel, IDisposable
     public string ThemeToggleLabel => Theme == ThemeNames.Dark ? "light" : "dark";
     public bool IsLightTheme => Theme == ThemeNames.Light;
     public string BrandCssOverrides => Brand.CssOverrides();
+    public bool IsCloudTenant => CloudTenantExperience.IsEnabled(_configuration);
     public string ProductName => Brand.ProductName ?? "PlaceContext";
     public bool HasLogo => Brand.LogoDataUri is not null;
 
@@ -414,7 +433,9 @@ public sealed class MainLayoutViewModel : PageViewModel, IDisposable
             );
             if (menu.Count > 0)
             {
-                _menu = menu;
+                _menu = IsCloudTenant
+                    ? menu.Where(item => item.Id is not ("cluster" or "networking")).ToArray()
+                    : menu;
             }
         }
         catch { }

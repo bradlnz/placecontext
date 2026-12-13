@@ -20,12 +20,13 @@ public sealed class CommunicationProviderService
     private readonly IUnitOfWork _uow;
     private readonly IProjectSecretRepository _secrets;
     private readonly ISecretProtector _protector;
+    private readonly Hosting.CloudTenantPolicy? _cloud;
 
     public CommunicationProviderService(
         ICommunicationProviderStore store, IUnitOfWork uow,
         IProjectSecretRepository secrets,
-        ISecretProtector protector)
-        => (_store, _uow, _secrets, _protector) = (store, uow, secrets, protector);
+        ISecretProtector protector, Hosting.CloudTenantPolicy? cloud = null)
+        => (_store, _uow, _secrets, _protector, _cloud) = (store, uow, secrets, protector, cloud);
 
     public async Task<IReadOnlyList<CommunicationProviderView>> ListAsync(CancellationToken ct = default)
     {
@@ -101,6 +102,7 @@ public sealed class CommunicationProviderService
     public async Task<CommunicationProviderView> SetTwoFactorAsync(
         Guid id, bool enabled, CancellationToken ct = default)
     {
+        _cloud?.RequireSelfHosted("Account verification providers");
         var row = await _store.GetAsync(id, ct)
             ?? throw new InvalidOperationException("Communication provider not found.");
         if (enabled)

@@ -346,6 +346,8 @@ builder.Services
         JobDataAuthenticationHandler.SchemeName, _ => { });
 builder.Services.AddAuthorization(o =>
 {
+    o.AddPolicy(Policies.SelfHostedInfrastructure, p => p.RequireAuthenticatedUser()
+        .RequireAssertion(_ => !CloudTenantExperience.IsEnabled(builder.Configuration)));
     // Any authenticated member can read (Viewer+).  The Blazor SignalR hubs (/_blazor,
     // /_blazor/negotiate, /_blazor/initializers) are mapped internally by
     // AddInteractiveServerRenderMode() and don't carry [AllowAnonymous], so the fallback policy
@@ -372,6 +374,7 @@ builder.Services.AddAuthorization(o =>
     o.AddPolicy(Policies.DefaultAdmin, p => p.RequireAuthenticatedUser()
         .AddRequirements(new DefaultAdminRequirement()));
     o.AddPolicy(Policies.DatabaseInspection, p => p.RequireAuthenticatedUser()
+        .RequireAssertion(_ => !CloudTenantExperience.IsEnabled(builder.Configuration))
         .AddRequirements(new DefaultAdminRequirement(includeOwners: true)));
     foreach (var scope in CoreApiScopes.All)
     {
@@ -492,6 +495,15 @@ await BootstrapEncryptionAsync();
 
 app.UseResponseCompression();
 app.UseWebSockets();
+app.Use(async (context, next) =>
+{
+    if (CloudTenantExperience.IsUnavailablePath(context.Request.Path.Value ?? "", app.Configuration))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next(context);
+});
 app.UseMiddleware<ServiceAppGateway>();
 app.UseRouting();
 // Keep service-app routing first; portal assets skip tenant/database work.

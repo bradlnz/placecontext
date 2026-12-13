@@ -14,6 +14,7 @@ public static class StatusHelper
             "partial" => "var(--warn)",
             "failed" => "var(--bad)",
             "running" => "var(--running)",
+            "waiting" => "var(--waiting, var(--text-3))",
             _ => "var(--text-3)",
         };
 
@@ -24,6 +25,7 @@ public static class StatusHelper
             "partial" => "var(--warn-bg)",
             "failed" => "var(--bad-bg)",
             "running" => "var(--running-bg)",
+            "waiting" => "var(--waiting-bg, var(--card-2))",
             _ => "var(--card-2)",
         };
 }

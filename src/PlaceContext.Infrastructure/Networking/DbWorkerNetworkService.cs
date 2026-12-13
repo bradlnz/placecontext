@@ -12,10 +12,11 @@ using PlaceContext.Application.Access;
 
 namespace PlaceContext.Infrastructure.Networking;
 
-public sealed class DbWorkerNetworkService(AppDbContext db, ICurrentTenant tenant, IPermissionService permissions) : IWorkerNetworkService
+public sealed class DbWorkerNetworkService(AppDbContext db, ICurrentTenant tenant, IPermissionService permissions, PlaceContext.Application.Hosting.CloudTenantPolicy? cloud = null) : IWorkerNetworkService
 {
     public async Task<WorkerNetworkState> LoadAsync(Guid projectId, CancellationToken ct = default)
     {
+        if (cloud?.ManagedTenant == true) return new WorkerNetworkState([], []);
         await db.EnsureProjectAccessAsync(projectId, ct);
         if (!tenant.IsResolved || (!await permissions.HasAsync(Permission.SettingsManage, ct) && !await permissions.HasAsync(Permission.BackupManage, ct)))
         {
@@ -157,6 +158,7 @@ public sealed class DbWorkerNetworkService(AppDbContext db, ICurrentTenant tenan
 
     private async Task RequireAsync(CancellationToken ct)
     {
+        cloud?.RequireSelfHosted("Network administration");
         if (!tenant.IsResolved || !await permissions.HasAsync(Permission.SettingsManage, ct))
         {
             throw new UnauthorizedAccessException("Network administration permission is required.");
