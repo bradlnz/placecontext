@@ -20,16 +20,19 @@ LABEL org.opencontainers.image.source="https://github.com/bradlnz/placecontext" 
       org.opencontainers.image.description="Self-hosted agentic workflow orchestration engine" \
       org.opencontainers.image.licenses="Apache-2.0"
 # QEMU uses software emulation by default; prepared desktop images are supplied by the operator.
-# Refresh installed runtime packages from Ubuntu security. Keep existing glibc and util-linux floors.
+# Refresh installed runtime packages from Ubuntu security and enforce their version floors.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libgssapi-krb5-2 qemu-system-x86 && \
-    apt-get install -y --only-upgrade libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux libicu74 libzstd1 tar && \
+    apt-get install -y --only-upgrade libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux libicu74 libzstd1 tar gcc-14-base libgcc-s1 libstdc++6 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.39-0ubuntu8.13 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.39-0ubuntu8.13 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libmount1)" ge 2.39.3-9ubuntu6.7 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libicu74)" ge 74.2-1ubuntu3.3 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge 1.5.5+dfsg2-2ubuntu0.1 && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' tar)" ge 1.35+dfsg-3ubuntu0.5 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' gcc-14-base)" ge 14.2.0-4ubuntu2~24.04.2 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libgcc-s1)" ge 14.2.0-4ubuntu2~24.04.2 && \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libstdc++6)" ge 14.2.0-4ubuntu2~24.04.2 && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/host ./host/
