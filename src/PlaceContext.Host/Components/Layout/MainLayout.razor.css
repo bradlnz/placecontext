@@ -698,26 +698,3 @@
 @media (min-width: 951px) and (max-width: 1240px) {
 	.cloud-top-nav .user-detail { display: none; }
 }
-
-@media (min-width: 951px) {
-	.cloud-top-nav { --cloud-nav-accent: #8dc4ff; }
-
-	html[data-pc-theme="light"] .cloud-top-nav,
-	html:not([data-pc-theme]) .cloud-top-nav[data-theme="light"] {
-		--cloud-nav-accent: #1855a4;
-	}
-
-	.cloud-nav-list ::deep .dcnav.active,
-	.cloud-section-trigger:has(+ .cloud-nav-popover:popover-open) {
-		background: color-mix(in srgb, var(--cloud-nav-accent) 12%, var(--panel));
-		color: var(--cloud-nav-accent);
-	}
-
-	.cloud-nav-list ::deep .dcnav.active {
-		box-shadow: inset 0 -2px var(--cloud-nav-accent);
-	}
-
-	.cloud-nav-list ::deep .dcnav:focus-visible {
-		outline-color: var(--cloud-nav-accent);
-	}
-}
