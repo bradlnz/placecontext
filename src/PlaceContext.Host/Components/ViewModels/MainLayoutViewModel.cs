@@ -105,6 +105,24 @@ public sealed class MainLayoutViewModel : PageViewModel, IDisposable
     public bool HasSubNav => _ui.HasSubNav;
     public IReadOnlyList<ProjectSummaryView> Projects => _projects;
     public IEnumerable<ResolvedMenuItem> TopLevel => _menu.Where(item => item.Parent is null);
+	public string NavigationPath => GetCurrentPath();
+
+	public IEnumerable<IGrouping<string?, ResolvedMenuItem>> GroupedNavigation()
+	{
+		string? explicitSection = null;
+		var items = new List<(string? Section, ResolvedMenuItem Item)>();
+		foreach (var item in TopLevel)
+		{
+			if (IsSection(item))
+			{
+				explicitSection = item.Label;
+				continue;
+			}
+			var section = item.Id == "build.chat" ? null : item.Section ?? explicitSection;
+			items.Add((section, item));
+		}
+		return items.GroupBy(entry => entry.Section, entry => entry.Item);
+	}
     public IReadOnlyList<string> Entities => _entities;
     public bool SearchOpen
     {

@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @using Microsoft.Extensions.DependencyInjection
+@using PlaceContext.Application.Organization
 @inject MainLayoutViewModel Vm
 
 
@@ -23,7 +24,39 @@
             <button class="sidebar-close" @onclick="Vm.CloseNavigation" aria-label="Close navigation"><AppIcon Kind="close" /></button>
         </div>
 
-        <nav class="nav-list" aria-label="Workspace">
+		@if (Vm.IsCloudTenant)
+		{
+			<nav class="nav-list cloud-nav-list" aria-label="Workspace" @key="Vm.NavigationPath">
+				@{
+					var sectionIndex = 0;
+				}
+				@foreach (var section in Vm.GroupedNavigation())
+				{
+					if (section.Key is null)
+					{
+						foreach (var item in section)
+						{
+							@NavigationItem(item, "cloud")
+						}
+						continue;
+					}
+
+					var panelId = $"cloud-nav-section-{sectionIndex++}";
+					var active = section.Any(item => Vm.IsGroup(item) ? Vm.IsGroupActive(item) : Vm.IsNavigationActive(item));
+					<button type="button" class="dcnav cloud-section-trigger @(active ? "active" : null)"
+							popovertarget="@panelId" aria-controls="@panelId">
+						<span>@section.Key</span><AppIcon Kind="chevron-down" />
+					</button>
+					<div id="@panelId" class="cloud-nav-popover" popover="auto" role="group" aria-label="@section.Key">
+						@foreach (var item in section)
+						{
+							@NavigationItem(item, "cloud")
+						}
+					</div>
+				}
+			</nav>
+		}
+        <nav class="nav-list sidebar-nav-list" aria-label="Workspace">
             @{
                 string? lastSection = null;
             }
@@ -43,50 +76,7 @@
                     lastSection = item.Section;
                     <div class="nav-section">@item.Section</div>
                 }
-                @* Keep a leading '/' so links stay absolute. Relative hrefs break under deep
-                   routes like /project/{id}/entity/{name} (resolve under the entity segment). *@
-                var href = Vm.AbsoluteHref(item.Href);
-                if (!isGroup)
-                {
-                <NavLink class="@(Vm.IsNavigationActive(item) ? "dcnav active" : "dcnav")" href="@(href ?? "/")" Match="@Vm.MatchFor(href)" title="@item.Label">
-                    <span class="bar"></span>@((MarkupString)Vm.IconMarkup(string.IsNullOrWhiteSpace(item.Icon) ? item.Id : item.Icon))<span class="nav-label">@item.Label</span>
-                        @if (Vm.IsMcp(item))
-                        {
-                            <span class="mcp-dot"></span>
-                        }
-                    </NavLink>
-                    continue;
-                }
-                var expanded = Vm.IsExpanded(item.Id);
-                var groupActive = Vm.IsGroupActive(item);
-                <div class="nav-group">
-            <button class="dcnav nav-group-toggle@(groupActive ? " active" : null)"
-                            @onclick="@(() => Vm.ToggleGroup(item.Id))" title="@item.Label"
-                            aria-expanded="@(expanded ? "true" : "false")" aria-controls="@($"nav-{Uri.EscapeDataString(item.Id)}")">
-                <span class="bar"></span>@((MarkupString)Vm.IconMarkup(string.IsNullOrWhiteSpace(item.Icon) ? item.Id : item.Icon))<span class="nav-label">@item.Label</span>
-                        <span class="nav-caret-icon @(expanded ? "open" : null)">@((MarkupString)MainLayoutViewModel.CaretMarkup)</span>
-                    </button>
-                        <div class="nav-children" id="@($"nav-{Uri.EscapeDataString(item.Id)}")" hidden="@(!expanded)">
-                            @foreach (var child in children)
-                            {
-                                var childHref = Vm.AbsoluteHref(child.Href) ?? "/";
-                                    <NavLink class="@(Vm.IsNavigationActive(child) ? "dcnav nav-child active" : "dcnav nav-child")" href="@childHref" Match="@Vm.MatchFor(childHref)" title="@child.Label">
-                                    <span class="bar"></span><span class="nav-label">@child.Label</span>
-                                </NavLink>
-                            }
-                            @if (Vm.IsEntitiesGroup(item))
-                            {
-                                @foreach (var e in Vm.Entities)
-                                {
-                                    var entityPath = $"/project/{Vm.CurrentProjectId}/entity/{Uri.EscapeDataString(e)}";
-                                        <button class="dcnav nav-child @(Vm.IsEntityActive(e) ? "active" : "")"
-                                            @onclick="@(() => Vm.GoTo(entityPath))" title="@e">
-                                        <span class="bar"></span><span class="nav-label">@e</span>
-                                    </button>
-                                }
-                            }
-                        </div>
-                </div>
+				@NavigationItem(item, "sidebar")
             }
         </nav>
 
@@ -217,6 +207,53 @@
 </div>
 
 @code {
+	private RenderFragment NavigationItem(ResolvedMenuItem item, string surface) => @<text>
+		@if (!Vm.IsGroup(item))
+		{
+			var href = Vm.AbsoluteHref(item.Href);
+			<NavLink class="@(Vm.IsNavigationActive(item) ? "dcnav active" : "dcnav")" href="@(href ?? "/")" Match="@Vm.MatchFor(href)" title="@item.Label">
+				<span class="bar"></span>@((MarkupString)Vm.IconMarkup(string.IsNullOrWhiteSpace(item.Icon) ? item.Id : item.Icon))<span class="nav-label">@item.Label</span>
+				@if (Vm.IsMcp(item))
+				{
+					<span class="mcp-dot"></span>
+				}
+			</NavLink>
+		}
+		else
+		{
+			var expanded = Vm.IsExpanded(item.Id);
+			var groupId = $"{surface}-nav-{Uri.EscapeDataString(item.Id)}";
+			<div class="nav-group">
+				<button type="button" class="dcnav nav-group-toggle@(Vm.IsGroupActive(item) ? " active" : null)"
+						@onclick="() => Vm.ToggleGroup(item.Id)" title="@item.Label"
+						aria-expanded="@(expanded ? "true" : "false")" aria-controls="@groupId">
+					<span class="bar"></span>@((MarkupString)Vm.IconMarkup(string.IsNullOrWhiteSpace(item.Icon) ? item.Id : item.Icon))<span class="nav-label">@item.Label</span>
+					<span class="nav-caret-icon @(expanded ? "open" : null)">@((MarkupString)MainLayoutViewModel.CaretMarkup)</span>
+				</button>
+				<div class="nav-children" id="@groupId" hidden="@(!expanded)">
+					@foreach (var child in Vm.ChildrenOf(item.Id))
+					{
+						var childHref = Vm.AbsoluteHref(child.Href) ?? "/";
+						<NavLink class="@(Vm.IsNavigationActive(child) ? "dcnav nav-child active" : "dcnav nav-child")" href="@childHref" Match="@Vm.MatchFor(childHref)" title="@child.Label">
+							<span class="bar"></span><span class="nav-label">@child.Label</span>
+						</NavLink>
+					}
+					@if (Vm.IsEntitiesGroup(item))
+					{
+						@foreach (var entity in Vm.Entities)
+						{
+							var path = $"/project/{Vm.CurrentProjectId}/entity/{Uri.EscapeDataString(entity)}";
+							<button type="button" class="dcnav nav-child @(Vm.IsEntityActive(entity) ? "active" : null)"
+									@onclick="() => Vm.GoTo(path)" title="@entity">
+								<span class="bar"></span><span class="nav-label">@entity</span>
+							</button>
+						}
+					}
+				</div>
+			</div>
+		}
+	</text>;
+
     private ElementReference _searchInput;
     protected override void OnInitialized() => Vm.Attach(() => InvokeAsync(StateHasChanged));
     protected override Task OnInitializedAsync() => Vm.InitializeAsync();
