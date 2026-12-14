@@ -1,6 +1,22 @@
 # Workflow screenshot provenance
 
-## Current README stills — 7 December 2026
+## Cloud preview stills — 13 December 2026
+
+Unedited Chromium screenshots of the running local Cloud-mode app built at
+[`c6e416b`](https://github.com/bradlnz/placecontext/commit/c6e416b8f4dcd6d992dbaea8b56c6656c2b6e36d),
+using fictional SiteWatch monitoring data. These are source-build previews,
+not captures of a deployed Cloud instance or the public v0.1.26 package.
+
+| Image | What it shows |
+| --- | --- |
+| [Cloud dashboard](cloud-site-monitoring-dashboard.png) | Activity and approval cards alongside counts, gauges and monitoring charts. Run states were seeded for the preview. |
+| [SiteWatch analytics](cloud-site-monitoring-analytics.png) | An alert heatmap and charts backed by queries over the sample monitoring data. |
+| [Human review](cloud-workflow-review.png) | A seeded critical pump alert awaiting a human decision, with its evidence beside the canvas. No response was submitted. |
+
+All three screenshots are 1440 × 1080. The Agents still and order-workflow
+recording are from separate captures.
+
+## Agents and earlier monitoring stills — 7 December 2026
 
 Captured from the local running Blazor app in dark mode with the transparent plot
 background fix. These are direct browser screenshots, with no generated UI,
