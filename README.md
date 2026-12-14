@@ -118,11 +118,11 @@ in a queryable table.
 | Cloud dashboard · Site monitoring | Agents · Configuration | Workflows · Human review |
 | :---: | :---: | :---: |
 | [![Cloud dashboard with workflow activity, a pending review, and SiteWatch charts](docs/images/cloud-site-monitoring-dashboard.png)](docs/images/cloud-site-monitoring-dashboard.png) | [![Agent configuration with model selection, instructions, access settings, and editable YAML](docs/images/agents-workspace.png)](docs/images/agents-workspace.png) | [![Workflow canvas paused for a human decision with the evidence beside it](docs/images/cloud-workflow-review.png)](docs/images/cloud-workflow-review.png) |
-| Site counts, fleet gauges, and energy trends. | Model selection, instructions, and access settings. | Completed steps, human approval, and structured output. |
+| Site counts, fleet gauges, and energy trends. | Model selection, instructions, and access settings. | Workflow canvas and evidence awaiting a human decision. |
 
-The stills were captured from the running app on 7 December 2026. They show the
-synthetic monitoring demo, the separate Agents section, and a recorded .NET sample
-run. Select one to see it at full size. [Capture details](docs/images/workflow-screenshots.md).
+The dashboard and human-review stills show a local Cloud preview with fictional
+SiteWatch data and seeded run states. The Agents still comes from a separate
+capture. Select an image to see it at full size. [Capture details](docs/images/workflow-screenshots.md).
 
 ## How to run PlaceContext
 
