@@ -31,9 +31,9 @@ public sealed class PersistentWorkloadRunner(
         {
             throw new InvalidOperationException("Persistent Rust jobs require inline Rust source or a registered migration image, without reduce mounts.");
         }
-        if (!request.Env.TryGetValue("OSSEN_JOB", out var stage) || string.IsNullOrWhiteSpace(stage))
+        if (!request.Env.TryGetValue("PLACECONTEXT_JOB", out var stage) || string.IsNullOrWhiteSpace(stage))
         {
-            throw new InvalidOperationException("Persistent native jobs require OSSEN_JOB.");
+            throw new InvalidOperationException("Persistent native jobs require PLACECONTEXT_JOB.");
         }
         if (_options.PersistentRunnerUrls.Length == 0 || _options.PersistentRunnerToken.Length < 32)
         {

@@ -93,7 +93,7 @@ public sealed class ProjectDefinitionInventoryTests
 			Calls++;
 			object? result = query switch
 			{
-				GetProjectByIdQuery item when item.ProjectId == projectId => new ProjectSummaryView(projectId, "Ossen", "/project", "Registered", false, 0, 0, 0),
+				GetProjectByIdQuery item when item.ProjectId == projectId => new ProjectSummaryView(projectId, "Example project", "/project", "Registered", false, 0, 0, 0),
 				GetProjectByIdQuery => null,
 				ListJobsQuery item when item.ProjectId == projectId => new[] { job! },
 				ListJobChainsQuery item when item.ProjectId == projectId => new[] { workflow! },

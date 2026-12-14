@@ -9,9 +9,9 @@ namespace PlaceContext.Infrastructure.Tests;
 
 public class PersistentWorkloadRunnerTests
 {
-    private const string Image = "registry.example/ossen-native@sha256:abc";
+    private const string Image = "registry.example/native-worker@sha256:abc";
     private static WorkloadRunRequest Request(string image = Image) => new(
-        image, "{\"site\":{}}", new Dictionary<string, string> { ["OSSEN_JOB"] = "site-screen" },
+        image, "{\"site\":{}}", new Dictionary<string, string> { ["PLACECONTEXT_JOB"] = "site-screen" },
         [], "run-123", null, null, null, AllowNetworkEgress: false);
 
     [Fact]

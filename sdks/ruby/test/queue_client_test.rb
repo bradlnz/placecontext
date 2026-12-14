@@ -22,12 +22,12 @@ class QueueClientTest < Minitest::Test
 			assert_equal 'POST', request.method
 			assert_equal PATH, request.path
 			assert_equal 'application/json', request['Content-Type']
-			assert_equal 'ossen-report:42', request['Idempotency-Key']
+			assert_equal 'report:42', request['Idempotency-Key']
 			assert_equal '2026-12-02T12:00:00.125+10:00', request['X-Execute-At']
 			assert_equal({ 'report' => { 'id' => '42' } }, JSON.parse(request.body))
 		}) do
 			time = Time.iso8601('2026-12-02T12:00:00.125+10:00')
-			assert_equal RECEIPT, @queue.submit({ report: { id: '42' } }, idempotency_key: 'ossen-report:42', execute_at: time)
+			assert_equal RECEIPT, @queue.submit({ report: { id: '42' } }, idempotency_key: 'report:42', execute_at: time)
 		end
 	end
 
@@ -35,7 +35,7 @@ class QueueClientTest < Minitest::Test
 		mock_request('202', JSON.generate(RECEIPT), check: ->(request) {
 			assert_nil request['X-Execute-At']
 		}) do
-			assert_equal TRACKING, @queue.submit({}, idempotency_key: 'ossen-report:42').fetch('trackingId')
+			assert_equal TRACKING, @queue.submit({}, idempotency_key: 'report:42').fetch('trackingId')
 		end
 	end
 

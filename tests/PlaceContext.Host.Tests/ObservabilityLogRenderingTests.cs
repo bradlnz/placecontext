@@ -22,7 +22,7 @@ public sealed class ObservabilityLogRenderingTests
         var run = new JobRunDetailView(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Succeeded",
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [new(0, 0, "Succeeded", null, message, [])], null,
             new("code", "rust", null, null, null, 1, 1, false));
-        var report = new RunReportView(run.JobId, "Large report", "Ossen", run);
+        var report = new RunReportView(run.JobId, "Large report", "Example project", run);
         var service = new PlaceContextService(new Reports(report), null!, null!, null!);
         var vm = new ObservabilityViewModel(service, new PortalUiState(), new Navigation(),
             new OperationCenter(null!, default), null!, new InMemoryWorkloadOutputBuffer(), null!)
