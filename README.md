@@ -26,7 +26,7 @@
 
 </details>
 
-The .NET workflow uses [TypeSafe’s Jev](https://docs.typesafe.ai/introduction/quickstart)
+The .NET workflow can use [TypeSafe’s Jev](https://docs.typesafe.ai/introduction/quickstart)
 to check proposed data labels and sends low-confidence cases for human review.
 
 **Try Jev in your project.** Add your TypeSafe API key to the project Vault as
